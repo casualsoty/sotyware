@@ -180,8 +180,8 @@ to `noteEditing.ts`: `cloud-ui.sh overlay` (test-profile build, its
 private Xvfb display with real XTest input; real keys typed into the
 editor, Enter continuing a list, the Emojis menu) passed 67/67 three
 times. Not run: a desktop driver of the Notes page (none drives it yet),
-`windows-overlay.ps1`, native Windows, GitHub's runners, macOS. Committed on the branch `feat/notes-on-the-dashboard`, not
-pushed.
+`windows-overlay.ps1`, native Windows, GitHub's runners, macOS. Committed on the branch `feat/notes-on-the-dashboard` and merged
+into `main` (a fast-forward to `d4f9ae0`) the same day; not pushed.
 
 ### The multipart upload test on a busy runner (2026-11-26)
 
