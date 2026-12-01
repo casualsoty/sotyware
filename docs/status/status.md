@@ -175,10 +175,12 @@ of which change; every guard), `cargo fmt --check` and `cargo clippy
 --all-targets -- -D warnings`. The page was looked at in
 headless Edge through a mocked Vite harness (dark and light, edit and
 preview; Chromium, not the app in WebView2 or WebKitGTK), which found two
-spacing defects, fixed. Not run: any desktop driver (none drives the
-Notes page yet; the overlay's drivers were not rerun after its editor
-code moved to `noteEditing.ts`), native Windows, GitHub's runners,
-macOS. Committed on the branch `feat/notes-on-the-dashboard`, not
+spacing defects, fixed. The overlay itself after its editor code moved
+to `noteEditing.ts`: `cloud-ui.sh overlay` (test-profile build, its
+private Xvfb display with real XTest input; real keys typed into the
+editor, Enter continuing a list, the Emojis menu) passed 67/67 three
+times. Not run: a desktop driver of the Notes page (none drives it yet),
+`windows-overlay.ps1`, native Windows, GitHub's runners, macOS. Committed on the branch `feat/notes-on-the-dashboard`, not
 pushed.
 
 ### The multipart upload test on a busy runner (2026-11-26)
