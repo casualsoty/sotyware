@@ -28,7 +28,8 @@ shows and edits them through commands.
 | feature | `src-tauri/src/features/notes_overlay.rs` | The built-in feature `notes-overlay` (off by default), through `overlay::LINK` |
 | capability | `src-tauri/capabilities/overlay.json` | `notes-overlay`: what the overlay's window may call |
 | page | `overlay.html`, `src/overlayMain.ts`, `src/NotesOverlay.svelte`, `src/NoteView.svelte` | The overlay's own page: title bar, tabs, search, the note rendered and edited, the formatting bar, menus |
-| page logic | `src/noteMarkdown.ts`, `src/noteAutosave.ts`, `src/notesOverlay.ts` | The Markdown subset and the editor's keys; the autosave; the typed commands with checked responses |
+| page logic | `src/noteMarkdown.ts`, `src/noteEditing.ts`, `src/noteAutosave.ts`, `src/notesOverlay.ts` | The Markdown subset; formatting, emojis and the editor's keys applied to a textarea (both pages); the autosave; the typed commands with checked responses |
+| Notes page | `src/Notes.svelte` | The dashboard's **Notes** section: the same notes listed, searched and edited (Edit/Preview), created, pinned, moved, duplicated and deleted, whether or not the overlay runs |
 | settings | `src/NotesOverlaySettings.svelte`, `src/overlayModel.svelte.ts` | Settings › Notes overlay, the Overview's card, the dashboard's live status |
 
 ## Lifecycle
@@ -187,10 +188,21 @@ feature stops, so with the feature off there is no overlay webview.
   unpinning at the front of the others, a copy right behind its original.
   Every change renumbers positions to the display order and stores only
   what changed, in one transaction.
+- **Two editors**: the overlay's page and the dashboard's Notes page
+  (2026-12-01) edit the same notes through the same commands. Rust knows
+  which window called (`Origin::of`) and tells the *other* one through
+  the status: a change through the overlay bumps `dashboardNotesSeq`, one
+  through the dashboard bumps `notesSeq`, a shortcut both; a page reads
+  the notes again when its own sequence moves, keeping text not saved
+  yet. A note created or duplicated on the dashboard does not become the
+  overlay's note (unless the overlay had none), and the dashboard never
+  calls `select_note`. The notes work whether or not the feature runs.
 - **Saving**: `save_note(id, title, body, revision)` refuses another
-  revision (`conflict`) and saves nothing. The page is the notes' only
-  editor: after a conflict it reads Rust's revision and saves the user's
-  text again. The page's autosave (`noteAutosave.ts`) saves half a second
+  revision (`conflict`) and saves nothing. After a conflict a page reads
+  Rust's revision and saves the user's text again, so when both windows
+  change the same note at the same moment the last save wins for the
+  whole note ([limitation](../status/limitations.md#notes-overlay-adr-052)).
+  Each page's autosave (`noteAutosave.ts`) saves half a second
   after typing stops and at least every two seconds while typing goes on,
   one save at a time per note (typing during a save is saved after it), at
   once after a checkbox tick, a note switch, a copy, hiding, a mode
@@ -198,8 +210,8 @@ feature stops, so with the feature off there is no overlay webview.
   the page being hidden or unloaded. A failed save keeps the text pending
   ("Not saved" and the reason), tried again after 5 s, or at the next
   change when the text itself was refused.
-- **What Rust does on its own** (a shortcut) reaches the page through the
-  status: `notesSeq` (read the notes again, keeping text not saved yet),
+- **What Rust does on its own** (a shortcut) or the dashboard did reaches
+  the overlay's page through the status: `notesSeq` (read the notes again, keeping text not saved yet),
   `activeSeq` (show the note Rust chose), `focusSeq`/`focusTarget` (focus
   the title or the note). The page's own choices (`select_note`) are
   remembered for the next start and for next/previous without bumping
@@ -351,14 +363,17 @@ window (capability `notes-overlay`, `capabilities/overlay.json`):
 `core:window:allow-start-resize-dragging`. The dashboard (`default`):
 `watch_overlay`, `unwatch_overlay`, `overlay_config`,
 `save_overlay_settings`, `reset_overlay`, `set_overlay_visible`,
-`set_overlay_mode`. Errors are `{ kind, message }` with the kinds
+`set_overlay_mode`, and for the Notes page `open_note_link`,
+`list_notes`, `create_note`, `save_note`, `delete_note`,
+`duplicate_note`, `set_note_pinned`, `move_note` (not `select_note`:
+which note the overlay shows stays its own choice). Errors are `{ kind, message }` with the kinds
 `invalid-input`, `not-found`, `conflict`, `limit`, `feature-off`,
 `storage`, `window`.
 
 The status (`watch_overlay`, a per-call channel, sent at once and then at
 most every 40 ms when something changed): `running`, `visible`, `mode`,
 `collapsed`, `opacity`, `textSize`, `activeNote` with `activeSeq`,
-`notesSeq`, `focusSeq` and `focusTarget`, `settingsSeq` (the overlay
+`notesSeq` and `dashboardNotesSeq`, `focusSeq` and `focusTarget`, `settingsSeq` (the overlay
 asked for its settings: the dashboard opens Settings › Notes overlay),
 `noteCount`, the shortcuts with their keys and registration,
 `shortcutsNote`, `notice`, `storageError`.
@@ -388,6 +403,9 @@ asked for its settings: the dashboard opens Settings › Notes overlay),
 - **Frontend**: `src/noteMarkdown.test.ts` (parsing, emojis, editing
   keys, search), `src/noteEmoji.test.ts` (the set, what the menu types), `src/noteAutosave.test.ts` (timing, ordering, failures, on
   fake timers), `src/NotesOverlay.test.ts` (the overlay's page),
+  `src/Notes.test.ts` (the dashboard's Notes page: editing, formatting,
+  checklists, links, the note actions, search, following the overlay's
+  changes, a conflict, the overlay off),
   `src/NotesOverlaySettings.test.ts` (the settings tab), `src/App.test.ts`
   (the Overview's card, the settings request).
 - **On X11, for real** (opt-in): the `overlay` phase of

@@ -159,7 +159,8 @@ Boundaries that hold today:
   `set_overlay_opacity`, `open_overlay_settings`, `open_note_link` (only an
   `http`/`https` address the note holds), `list_notes`, `create_note`,
   `save_note`, `delete_note`, `duplicate_note`, `set_note_pinned`,
-  `move_note`, `select_note` (the overlay's window only, capability
+  `move_note` (both windows: the dashboard's Notes page edits the same
+  notes), `select_note` (the overlay's window only, capability
   `notes-overlay`; [notes-overlay.md](notes-overlay.md#commands));
   none returns a stored credential (a share link carries the access key
   id, never the secret), none accepts a local path, and only the folder

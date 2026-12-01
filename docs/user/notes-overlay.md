@@ -66,6 +66,24 @@ below), **opacity**, **collapse**, **settings** and **hide**.
 - **Search** (the magnifier, or Ctrl+F): finds every word in titles and
   text, ignoring case and accents. Enter opens the first match.
 
+### In sotyware's window
+
+The same notes are in sotyware's own window too: **Notes** in the
+sidebar (or Ctrl+5). It works whether the overlay is on or off, so you can
+prepare notes before you play.
+
+- The notes are listed on the left, pinned ones first, with a search
+  field above them. Click one to open it.
+- **Edit** shows the note's text with the same formatting bar, keys and
+  emojis as the overlay; **Preview** shows it as the overlay does (tick
+  checklist items and open links there too).
+- The buttons next to the title pin, move up or down, duplicate and
+  delete the note (delete asks first). **New note** is at the top.
+- Changes are saved as you type and show in the overlay at once, and
+  changes made in the overlay show here. If you change the **same** note
+  in both places within a second or two, the later change replaces the
+  earlier one.
+
 ### Formatting
 
 Notes are written in Markdown, which reads fine as plain text too: what

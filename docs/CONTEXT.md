@@ -55,7 +55,10 @@ takes the keyboard, never stuck: the mode shortcut, Make interactive, a
 restart); global shortcuts Ctrl+Shift+F1 to F5 (show/hide, mode, new
 note, previous/next) through a second instance of the autoclicker's
 backend (Windows, X11), the two features sharing who holds which chord
-(`automation::claims`); Settings › Notes overlay; 19 commands (148 in
+(`automation::claims`); Settings › Notes overlay; the dashboard's
+**Notes** section edits the same notes, with or without the overlay
+(2026-12-01, [status](status/status.md#notes-edited-on-the-dashboard-2026-12-01));
+19 commands (148 in
 all). On Windows sotyware shows, hides and styles the window itself (a
 tool window, `SWP_NOACTIVATE`): tao's `SW_SHOW` activates a window even
 with `WS_EX_NOACTIVATE`, which a probe and the Windows driver showed.
@@ -535,8 +538,9 @@ Full map: [repository-map.md](architecture/repository-map.md).
   the 20 account commands of ADR-032, the six update commands of
   ADR-033/ADR-036, the 16 folder sync commands of ADR-043,
   `open_github_page` of ADR-049, the 29 automation commands of ADR-050
-  and the 19 overlay commands of ADR-052 (the notes ones only for the
-  overlay's own window, capability `notes-overlay`)
+  and the 19 overlay commands of ADR-052 (the notes ones for both
+  windows, `select_note` and the window ones only for the overlay's own
+  window, capability `notes-overlay`)
   (148 in all; listed in
   [overview.md](architecture/overview.md#components-and-boundaries); one
   `allow-<command>` permission each; no `dialog:`/`fs:`/`updater:` permission) and, in tray

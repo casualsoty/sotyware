@@ -1,7 +1,8 @@
 <script lang="ts">
   import { parseBlocks, plainText, type Block, type Inline } from "./noteMarkdown";
 
-  // A note as read in the overlay (ADR-052): its Markdown drawn with
+  // A note as read in the overlay and on the dashboard's Notes page
+  // (ADR-052): its Markdown drawn with
   // Svelte's own elements, never as HTML. Checkboxes toggle the item in
   // the text; links open in the browser through Rust; a click anywhere
   // else starts editing at the line clicked. Passive, it only shows.
@@ -203,7 +204,7 @@
   li.done > .task-text {
     color: var(--ov-subtle);
     text-decoration: line-through;
-    text-decoration-color: rgb(255 255 255 / 35%);
+    text-decoration-color: var(--ov-done-line, rgb(255 255 255 / 35%));
   }
 
   blockquote {
@@ -215,14 +216,14 @@
   pre {
     padding: 0.4em 0.6em;
     border-radius: var(--radius-sm);
-    background: rgb(0 0 0 / 30%);
+    background: var(--ov-pre-bg, rgb(0 0 0 / 30%));
     white-space: pre-wrap;
   }
 
   code {
     padding: 0.05em 0.3em;
     border-radius: 4px;
-    background: rgb(255 255 255 / 9%);
+    background: var(--ov-code-bg, rgb(255 255 255 / 9%));
     font-size: 0.9em;
   }
 

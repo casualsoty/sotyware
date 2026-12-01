@@ -458,7 +458,13 @@ fn notes_are_created_edited_duplicated_and_deleted() {
     assert_eq!(o.status().active_note.as_deref(), Some(c.id.as_str()));
 
     let saved = o
-        .save_note(&b.id, "Boss strategy", "- [ ] heal\n- [x] gear", 1)
+        .save_note(
+            &b.id,
+            "Boss strategy",
+            "- [ ] heal\n- [x] gear",
+            1,
+            Origin::Overlay,
+        )
         .unwrap();
     assert_eq!(saved.revision, 2);
     let stored = rig.store.note(&b.id).unwrap();
@@ -467,11 +473,13 @@ fn notes_are_created_edited_duplicated_and_deleted() {
         ("Boss strategy", "- [ ] heal\n- [x] gear", 2)
     );
     // A save of an older revision is refused and changes nothing.
-    let e = o.save_note(&b.id, "stale", "stale", 1).unwrap_err();
+    let e = o
+        .save_note(&b.id, "stale", "stale", 1, Origin::Overlay)
+        .unwrap_err();
     assert_eq!(e.kind, ErrorKind::Conflict);
     assert_eq!(rig.store.note(&b.id).unwrap().title, "Boss strategy");
 
-    let d = o.duplicate_note(&b.id).unwrap();
+    let d = o.duplicate_note(&b.id, Origin::Overlay).unwrap();
     assert_eq!(d.note.title, "Boss strategy (2)");
     assert_eq!(d.note.body, "- [ ] heal\n- [x] gear");
     let ids: Vec<&str> = d.order.iter().map(|x| x.id.as_str()).collect();
@@ -487,21 +495,97 @@ fn notes_are_created_edited_duplicated_and_deleted() {
     assert_eq!(o.status().active_note.as_deref(), Some(d.note.id.as_str()));
 
     // Deleting the note shown shows the one after it, else the one before.
-    let gone = o.delete_note(&d.note.id).unwrap();
+    let gone = o.delete_note(&d.note.id, Origin::Overlay).unwrap();
     assert_eq!(gone.active_note.as_deref(), Some(c.id.as_str()));
     assert!(rig.store.note(&d.note.id).is_none());
-    let gone = o.delete_note(&c.id).unwrap();
+    let gone = o.delete_note(&c.id, Origin::Overlay).unwrap();
     assert_eq!(gone.active_note.as_deref(), Some(b.id.as_str()));
-    assert_eq!(o.delete_note(&c.id).unwrap_err().kind, ErrorKind::NotFound);
     assert_eq!(
-        o.save_note(&c.id, "x", "y", 1).unwrap_err().kind,
+        o.delete_note(&c.id, Origin::Overlay).unwrap_err().kind,
         ErrorKind::NotFound
     );
     assert_eq!(
-        o.duplicate_note(&c.id).unwrap_err().kind,
+        o.save_note(&c.id, "x", "y", 1, Origin::Overlay)
+            .unwrap_err()
+            .kind,
+        ErrorKind::NotFound
+    );
+    assert_eq!(
+        o.duplicate_note(&c.id, Origin::Overlay).unwrap_err().kind,
         ErrorKind::NotFound
     );
     assert_eq!(o.status().note_count, 2);
+}
+
+#[test]
+fn each_page_is_told_of_the_note_changes_the_other_one_made() {
+    // The dashboard's Notes page and the overlay edit the same notes: a
+    // change through one bumps the other's sequence only, so each page
+    // reads the notes again when, and only when, someone else changed them.
+    let rig = Rig::new();
+    let o = &rig.overlay;
+    let seqs = || {
+        let s = o.status();
+        (s.notes_seq, s.dashboard_notes_seq)
+    };
+    let a = o
+        .create_note(Some("Route".into()), Origin::Overlay)
+        .unwrap();
+    assert_eq!(
+        seqs(),
+        (0, 1),
+        "the overlay's own note: only the dashboard reads again"
+    );
+    o.save_note(&a.id, "Route", "1. bridge", 1, Origin::Overlay)
+        .unwrap();
+    assert_eq!(seqs(), (0, 2));
+
+    let b = o
+        .create_note(Some("Loot".into()), Origin::Dashboard)
+        .unwrap();
+    assert_eq!(
+        seqs(),
+        (1, 2),
+        "the dashboard's note: only the overlay reads again"
+    );
+    assert_eq!(
+        o.status().active_note.as_deref(),
+        Some(a.id.as_str()),
+        "a note made in the dashboard does not take over the overlay"
+    );
+    o.save_note(&a.id, "Route", "1. bridge\n2. cave", 2, Origin::Dashboard)
+        .unwrap();
+    assert_eq!(seqs(), (2, 2));
+    assert_eq!(rig.store.note(&a.id).unwrap().body, "1. bridge\n2. cave");
+    // The overlay's next save of what it read before is a conflict.
+    assert_eq!(
+        o.save_note(&a.id, "Route", "stale", 2, Origin::Overlay)
+            .unwrap_err()
+            .kind,
+        ErrorKind::Conflict
+    );
+    assert_eq!(seqs(), (2, 2), "a refused save changes nothing");
+
+    let d = o.duplicate_note(&b.id, Origin::Dashboard).unwrap();
+    assert_eq!(seqs(), (3, 2));
+    assert_eq!(o.status().active_note.as_deref(), Some(a.id.as_str()));
+    o.set_pinned(&d.note.id, true, Origin::Dashboard).unwrap();
+    o.move_note(&b.id, 1, Origin::Dashboard).unwrap();
+    assert_eq!(seqs(), (5, 2));
+    // Moving a note to where it already is changes nothing.
+    o.move_note(&b.id, 1, Origin::Dashboard).unwrap();
+    assert_eq!(seqs(), (5, 2));
+    o.delete_note(&d.note.id, Origin::Dashboard).unwrap();
+    assert_eq!(seqs(), (6, 2));
+    o.delete_note(&b.id, Origin::Overlay).unwrap();
+    assert_eq!(seqs(), (6, 3));
+}
+
+#[test]
+fn a_note_made_in_the_dashboard_is_shown_by_an_overlay_without_one() {
+    let rig = Rig::new();
+    let n = rig.overlay.create_note(None, Origin::Dashboard).unwrap();
+    assert_eq!(rig.status().active_note.as_deref(), Some(n.id.as_str()));
 }
 
 #[test]
@@ -524,13 +608,21 @@ fn titles_and_text_are_checked_before_anything_is_stored() {
     let writes = rig.store.writes();
     let long = "x".repeat(MAX_TITLE_CHARS + 1);
     assert_eq!(
-        o.save_note(&n.id, &long, "", 1).unwrap_err().kind,
+        o.save_note(&n.id, &long, "", 1, Origin::Overlay)
+            .unwrap_err()
+            .kind,
         ErrorKind::InvalidInput
     );
     assert_eq!(
-        o.save_note(&n.id, "t", &"y".repeat(MAX_BODY_CHARS + 1), 1)
-            .unwrap_err()
-            .kind,
+        o.save_note(
+            &n.id,
+            "t",
+            &"y".repeat(MAX_BODY_CHARS + 1),
+            1,
+            Origin::Overlay
+        )
+        .unwrap_err()
+        .kind,
         ErrorKind::InvalidInput
     );
     assert_eq!(
@@ -539,7 +631,8 @@ fn titles_and_text_are_checked_before_anything_is_stored() {
     );
     assert_eq!(rig.store.writes(), writes);
     // A title's line break becomes a space; Windows line ends become \n.
-    o.save_note(&n.id, "a\nb", "1\r\n2", 1).unwrap();
+    o.save_note(&n.id, "a\nb", "1\r\n2", 1, Origin::Overlay)
+        .unwrap();
     let stored = rig.store.note(&n.id).unwrap();
     assert_eq!(
         (stored.title.as_str(), stored.body.as_str()),
@@ -566,10 +659,13 @@ fn there_are_at_most_max_notes() {
     let e = rig.overlay.create_note(None, Origin::Overlay).unwrap_err();
     assert_eq!(e.kind, ErrorKind::Limit);
     assert_eq!(
-        rig.overlay.duplicate_note("n1").unwrap_err().kind,
+        rig.overlay
+            .duplicate_note("n1", Origin::Overlay)
+            .unwrap_err()
+            .kind,
         ErrorKind::Limit
     );
-    rig.overlay.delete_note("n0").unwrap();
+    rig.overlay.delete_note("n0", Origin::Overlay).unwrap();
     assert!(rig.overlay.create_note(None, Origin::Overlay).is_ok());
 }
 
@@ -585,7 +681,7 @@ fn pinning_and_moving_change_the_order_in_the_database() {
                 .id
         })
         .collect();
-    let order = o.set_pinned(&ids[2], true).unwrap();
+    let order = o.set_pinned(&ids[2], true, Origin::Overlay).unwrap();
     assert_eq!(
         order
             .iter()
@@ -597,7 +693,7 @@ fn pinning_and_moving_change_the_order_in_the_database() {
             (ids[1].as_str(), false)
         ]
     );
-    let order = o.move_note(&ids[1], 1).unwrap();
+    let order = o.move_note(&ids[1], 1, Origin::Overlay).unwrap();
     assert_eq!(
         order.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(),
         [ids[2].as_str(), ids[1].as_str(), ids[0].as_str()]
@@ -609,11 +705,13 @@ fn pinning_and_moving_change_the_order_in_the_database() {
     assert_eq!(titles, ["C", "B", "A"]);
     assert!(list.notes[0].pinned);
     assert_eq!(
-        o.move_note("nope", 0).unwrap_err().kind,
+        o.move_note("nope", 0, Origin::Overlay).unwrap_err().kind,
         ErrorKind::NotFound
     );
     assert_eq!(
-        o.set_pinned("nope", true).unwrap_err().kind,
+        o.set_pinned("nope", true, Origin::Overlay)
+            .unwrap_err()
+            .kind,
         ErrorKind::NotFound
     );
 }
@@ -642,7 +740,7 @@ fn notes_settings_and_state_survive_a_restart() {
         .create_note(Some("Route".into()), Origin::Overlay)
         .unwrap();
     let b = o.create_note(Some("Loot".into()), Origin::Overlay).unwrap();
-    o.save_note(&a.id, "Route", "1. bridge\n2. cave", 1)
+    o.save_note(&a.id, "Route", "1. bridge\n2. cave", 1, Origin::Overlay)
         .unwrap();
     o.select_note(&a.id).unwrap();
     let mut s = OverlaySettings {
@@ -1570,6 +1668,11 @@ fn the_new_note_shortcut_creates_one_and_gives_it_the_keyboard() {
         before.notes_seq + 1,
         "the page reads the notes again"
     );
+    assert_eq!(
+        s.dashboard_notes_seq,
+        before.dashboard_notes_seq + 1,
+        "so does the dashboard's Notes page"
+    );
     assert_eq!(s.active_seq, before.active_seq + 1);
     assert_eq!(s.focus_target, FocusTarget::Title);
     assert!(s.focus_seq > before.focus_seq);
@@ -1590,7 +1693,7 @@ fn next_and_previous_go_round_the_notes_in_order() {
                 .id
         })
         .collect();
-    o.set_pinned(&ids[2], true).unwrap();
+    o.set_pinned(&ids[2], true, Origin::Overlay).unwrap();
     o.select_note(&ids[0]).unwrap();
     // Order: C (pinned), A, B.
     let seq = rig.status().active_seq;
@@ -1623,7 +1726,13 @@ fn links_open_only_when_the_note_holds_them() {
     let rig = Rig::new().running();
     let n = rig.overlay.create_note(None, Origin::Overlay).unwrap();
     rig.overlay
-        .save_note(&n.id, "Guide", "[map](https://example.com/map)", 1)
+        .save_note(
+            &n.id,
+            "Guide",
+            "[map](https://example.com/map)",
+            1,
+            Origin::Overlay,
+        )
         .unwrap();
     rig.overlay
         .open_link(&n.id, "https://example.com/map")
@@ -1705,6 +1814,7 @@ fn the_pages_receive_the_status_in_this_shape() {
             "activeNote",
             "activeSeq",
             "collapsed",
+            "dashboardNotesSeq",
             "focusSeq",
             "focusTarget",
             "hotkeys",

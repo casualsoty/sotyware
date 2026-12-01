@@ -76,6 +76,7 @@ function overlayStatus(over: Record<string, unknown> = {}): Record<string, unkno
     activeNote: null,
     activeSeq: 0,
     notesSeq: 0,
+    dashboardNotesSeq: 0,
     focusSeq: 0,
     focusTarget: "content",
     settingsSeq: 0,

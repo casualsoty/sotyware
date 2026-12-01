@@ -4,25 +4,10 @@
   import Icon from "./Icon.svelte";
   import Modal from "./Modal.svelte";
   import NoteView from "./NoteView.svelte";
-  import { EMOJI_ROWS, emojiInsert, type Emoji } from "./noteEmoji";
+  import { EMOJI_ROWS, type Emoji } from "./noteEmoji";
   import { Autosave, type Recovery, type SaveState } from "./noteAutosave";
-  import {
-    continueList,
-    indentLines,
-    insertLink,
-    lineAt,
-    lineRange,
-    parseItem,
-    plainText,
-    parseInline,
-    searchNotes,
-    setLineKind,
-    taskProgress,
-    toggleTask,
-    toggleWrap,
-    type Edit,
-    type LineKind,
-  } from "./noteMarkdown";
+  import { applyEdit as applyTo, editorKey, emojiEdit, formatEdit, FORMATS, type FormatKind } from "./noteEditing";
+  import { lineRange, parseItem, plainText, parseInline, searchNotes, taskProgress, toggleTask, type Edit } from "./noteMarkdown";
   import {
     BODY_MAX,
     createNote,
@@ -91,18 +76,6 @@
   const shownNotice = $derived(status?.notice !== null && status?.notice !== dismissedNotice ? (status?.notice ?? null) : null);
   const saving = $derived(active === null ? "saved" : (saveStates[active.id] ?? "saved"));
 
-  /** The formatting bar's buttons: what they do, their icon, their name. */
-  const FORMATS = [
-    ["heading", "heading", "Heading"],
-    ["bold", "bold", "Bold (Ctrl+B)"],
-    ["italic", "italic", "Italic (Ctrl+I)"],
-    ["strike", "strike", "Strikethrough (Ctrl+Shift+X)"],
-    ["bullet", "list-bullet", "Bulleted list"],
-    ["number", "list-number", "Numbered list"],
-    ["task", "checklist", "Checklist (Ctrl+Enter ticks an item)"],
-    ["link", "link", "Link (Ctrl+K)"],
-  ] as const;
-
   // What the status said last, to follow only what changed.
   let seen = { activeSeq: -1, notesSeq: -1, focusSeq: -1 };
   let following: Promise<void> = Promise.resolve();
@@ -148,8 +121,9 @@
   });
 
   /** After a failed save: Rust's revision after a conflict (what the user
-   * typed wins: this page is the notes' only editor), nothing for a note
-   * deleted meanwhile, a message otherwise. */
+   * typed here wins, also over a change made meanwhile on the dashboard's
+   * Notes page), nothing for a note deleted meanwhile, a message
+   * otherwise. */
   async function recover(id: string, e: unknown): Promise<Recovery> {
     if (e instanceof OverlayError && e.kind === "not-found") {
       return "drop";
@@ -426,54 +400,22 @@
     if (t === undefined || active === null) {
       return;
     }
-    const old = t.value;
-    let from = 0;
-    while (from < old.length && from < edit.value.length && old[from] === edit.value[from]) {
-      from += 1;
-    }
-    let tail = 0;
-    while (
-      tail < old.length - from &&
-      tail < edit.value.length - from &&
-      old[old.length - 1 - tail] === edit.value[edit.value.length - 1 - tail]
-    ) {
-      tail += 1;
-    }
-    t.setSelectionRange(from, old.length - tail);
-    const insert = edit.value.slice(from, edit.value.length - tail);
-    const typed = typeof document.execCommand === "function" && document.execCommand("insertText", false, insert);
-    if (!typed || t.value !== edit.value) {
-      t.value = edit.value;
-    }
-    t.setSelectionRange(edit.start, edit.end);
-    active.body = t.value;
+    active.body = applyTo(t, edit);
     edited();
   }
 
-  function format(kind: "bold" | "italic" | "strike" | "code" | "link" | LineKind): void {
-    const t = editor;
-    if (t === undefined) {
-      return;
+  function format(kind: FormatKind): void {
+    if (editor !== undefined) {
+      applyEdit(formatEdit(editor, kind));
     }
-    const [s, e] = [t.selectionStart, t.selectionEnd];
-    const marks: Record<string, string> = { bold: "**", italic: "*", strike: "~~", code: "`" };
-    const mark = marks[kind];
-    applyEdit(
-      mark !== undefined ? toggleWrap(t.value, s, e, mark) : kind === "link" ? insertLink(t.value, s, e) : setLineKind(t.value, s, e, kind as LineKind),
-    );
   }
 
   /** Types the emoji's shortcode over the selection; the menu stays open
    * for the next one. */
   function insertEmoji(emoji: Emoji): void {
-    const t = editor;
-    if (t === undefined) {
-      return;
+    if (editor !== undefined) {
+      applyEdit(emojiEdit(editor, emoji));
     }
-    const [s, e] = [t.selectionStart, t.selectionEnd];
-    const insert = emojiInsert(t.value, s, emoji.id);
-    const at = s + insert.length;
-    applyEdit({ value: t.value.slice(0, s) + insert + t.value.slice(e), start: at, end: at });
   }
 
   function onEditorKey(e: KeyboardEvent): void {
@@ -481,39 +423,22 @@
     if (t === undefined) {
       return;
     }
-    const mod = e.ctrlKey || e.metaKey;
-    const key = e.key.toLowerCase();
-    let edit: Edit | null = null;
-    if (e.key === "Escape") {
-      e.preventDefault();
+    const k = editorKey(e, t);
+    if (k === null) {
+      return;
+    }
+    e.preventDefault();
+    if (k.kind === "escape") {
       e.stopPropagation();
       if (emojiOpen) {
         emojiOpen = false;
       } else {
         closeEditor(true);
       }
-      return;
-    }
-    if (e.key === "Enter" && mod) {
-      const v = toggleTask(t.value, lineAt(t.value, t.selectionStart));
-      edit = v === t.value ? null : { value: v, start: t.selectionStart, end: t.selectionEnd };
-    } else if (e.key === "Enter" && !e.shiftKey && !e.altKey && t.selectionStart === t.selectionEnd) {
-      edit = continueList(t.value, t.selectionStart);
-    } else if (e.key === "Tab" && !mod && !e.altKey) {
-      edit = indentLines(t.value, t.selectionStart, t.selectionEnd, e.shiftKey);
-    } else if (mod && !e.altKey && !e.shiftKey && (key === "b" || key === "i" || key === "k")) {
-      const kind = key === "b" ? "bold" : key === "i" ? "italic" : "link";
-      e.preventDefault();
-      format(kind);
-      return;
-    } else if (mod && e.shiftKey && !e.altKey && key === "x") {
-      e.preventDefault();
-      format("strike");
-      return;
-    }
-    if (edit !== null) {
-      e.preventDefault();
-      applyEdit(edit);
+    } else if (k.kind === "format") {
+      format(k.format);
+    } else {
+      applyEdit(k.edit);
     }
   }
 

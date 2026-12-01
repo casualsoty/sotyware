@@ -1,7 +1,7 @@
 // Typed access to the gaming notes overlay (ADR-052;
 // src-tauri/src/overlay/mod.rs). Notes, settings and the window live in
-// Rust: the overlay's page edits notes through these commands, the
-// dashboard's Settings › Notes overlay configures it, and both watch the
+// Rust: the overlay's page and the dashboard's Notes page edit notes
+// through these commands, Settings › Notes overlay configures it, and both watch the
 // status on a channel (`watchOverlay`). Every response is checked, so a
 // Rust / TypeScript mismatch fails loudly.
 import { Channel, invoke } from "@tauri-apps/api/core";
@@ -110,8 +110,12 @@ export interface OverlayStatus {
   activeNote: string | null;
   /** Bumped when Rust chose another note (a shortcut). */
   activeSeq: number;
-  /** Bumped when Rust changed the notes (a note created by shortcut). */
+  /** Bumped when the notes changed other than through the overlay's page
+   * (a shortcut, the dashboard's Notes page). */
   notesSeq: number;
+  /** Bumped when the notes changed other than through the dashboard's
+   * Notes page (the overlay, a shortcut). */
+  dashboardNotesSeq: number;
   /** Bumped when the page should give the keyboard to `focusTarget`. */
   focusSeq: number;
   focusTarget: FocusTarget;
@@ -315,6 +319,7 @@ export function parseStatus(value: unknown): OverlayStatus {
     activeNote: optStr(w, v, "activeNote"),
     activeSeq: num(w, v, "activeSeq"),
     notesSeq: num(w, v, "notesSeq"),
+    dashboardNotesSeq: num(w, v, "dashboardNotesSeq"),
     focusSeq: num(w, v, "focusSeq"),
     focusTarget: oneOf(w, FOCUS_TARGETS, v, "focusTarget"),
     settingsSeq: num(w, v, "settingsSeq"),

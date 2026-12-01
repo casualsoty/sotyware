@@ -410,7 +410,11 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `notes-overlay` (`capabilities/overlay.json`, the overlay's window
   only), page `overlay.html` (`src/overlayMain.ts`,
   `src/NotesOverlay.svelte`, `src/NoteView.svelte`, `src/noteMarkdown.ts`,
-  `src/noteAutosave.ts`), its settings `src/NotesOverlaySettings.svelte`.
+  `src/noteAutosave.ts`, `src/noteEditing.ts`), its settings
+  `src/NotesOverlaySettings.svelte`, and the dashboard's **Notes** page
+  `src/Notes.svelte`, which edits the same notes whether or not the
+  feature runs (each window told of the other's changes through the
+  status: `notesSeq`, `dashboardNotesSeq`).
 - **macOS menu bar** (ADR-037): `src-tauri/src/app_menu.rs` (Quit ⌘Q
   through `AppControl::quit`, Edit for the webview's clipboard keys,
   Window); `RunEvent::Reopen` (Dock click) shows the dashboard; credentials
@@ -480,11 +484,12 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   and the 19 overlay commands of ADR-052 (`watch_overlay`,
   `unwatch_overlay`, `overlay_config`, `save_overlay_settings`,
   `reset_overlay`, `set_overlay_visible`, `set_overlay_mode` for the
-  dashboard; `set_overlay_collapsed`, `set_overlay_opacity`,
-  `open_overlay_settings`, `open_note_link`, `list_notes`, `create_note`,
-  `save_note`, `delete_note`, `duplicate_note`, `set_note_pinned`,
-  `move_note`, `select_note` and four of the dashboard's for the overlay's
-  window only, through the capability `notes-overlay` in
+  dashboard; `open_note_link`, `list_notes`, `create_note`, `save_note`,
+  `delete_note`, `duplicate_note`, `set_note_pinned`, `move_note` for both
+  windows (the dashboard's Notes page edits the same notes);
+  `set_overlay_collapsed`, `set_overlay_opacity`,
+  `open_overlay_settings`, `select_note` and four of the dashboard's for
+  the overlay's window, through the capability `notes-overlay` in
   `src-tauri/capabilities/overlay.json`, with `core:window:allow-start-dragging`
   and `core:window:allow-start-resize-dragging`)
   (one `allow-<command>` permission each in

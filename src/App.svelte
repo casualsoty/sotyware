@@ -14,6 +14,7 @@
   import { formatSize } from "./format";
   import Icon from "./Icon.svelte";
   import { SECTION_TITLES, shellShortcut, type Section, type SettingsTab } from "./navigation";
+  import Notes from "./Notes.svelte";
   import Overview from "./Overview.svelte";
   import { OverlayModel } from "./overlayModel.svelte";
   import Settings from "./Settings.svelte";
@@ -76,7 +77,7 @@
    * loaded right after startup so opening it stays instant. */
   let autoclickerPage = $state<Promise<typeof import("./Autoclicker.svelte")> | null>(null);
   /** The gaming notes overlay's live state (ADR-052): Settings › Notes
-   * overlay and the Overview's card. The overlay asking for its settings
+   * overlay, the Overview's card and the Notes page. The overlay asking for its settings
    * opens them here. */
   const overlay = new OverlayModel();
   overlay.onsettings = () => openSettings("overlay");
@@ -370,6 +371,8 @@
           <p class="page callout danger" role="alert">The Autoclicker page could not be loaded: {String(e)}</p>
         {/await}
       {/if}
+    {:else if section === "notes"}
+      <Notes {overlay} onopensettings={() => openSettings("overlay")} />
     {:else if section === "account"}
       <Account />
     {:else}

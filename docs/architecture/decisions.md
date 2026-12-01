@@ -3156,3 +3156,53 @@ Status: Accepted (2026-11-26). Code: `src/noteEmoji.ts`,
 - **Consequences:** about 190 KB more in the overlay's page; no new
   dependency, command or permission. Notes with shortcodes read as
   shortcodes in older versions.
+
+## ADR-054: The dashboard edits the notes overlay's notes too, each window told of the other's changes
+
+Status: Accepted (2026-12-01). Amends ADR-052 (the notes were edited only
+in the overlay's window). Code: `src-tauri/src/overlay/mod.rs`
+(`Origin`, `notes_changed`, the note commands),
+`src-tauri/capabilities/default.json`, `src/Notes.svelte`,
+`src/noteEditing.ts`. Details:
+[notes-overlay.md](notes-overlay.md#notes).
+
+- **Context:** the maintainer asked that notes can also be edited
+  directly in sotyware's own window, not only in the overlay over a game.
+  ADR-052 gave the dashboard only the commands that configure and drive
+  the overlay; its page assumed it was the notes' only editor and reread
+  them only after a shortcut created one.
+- **Decision:**
+  - **A Notes section in the dashboard** (sidebar, Ctrl+5) edits the same
+    `notes.sqlite3` through the same commands, whether or not the
+    `notes-overlay` feature runs: the notes are data, the feature is the
+    window and its shortcuts. The dashboard's capability gains
+    `open_note_link`, `list_notes`, `create_note`, `save_note`,
+    `delete_note`, `duplicate_note`, `set_note_pinned` and `move_note`
+    (Rust still checks that a link is in the note). Not `select_note`:
+    which note the overlay shows stays the overlay's choice, and a note
+    created or duplicated on the dashboard does not take the overlay over
+    (unless it had none). No new command.
+  - **Each window is told of the other's changes** through the status it
+    already watches: the note commands take the calling window
+    (`Origin::of`), and a change bumps the sequence of every *other*
+    page (`notesSeq` for the overlay, the new `dashboardNotesSeq` for the
+    dashboard; a shortcut bumps both). Two counters instead of one plus
+    "who changed it", because status sends are gathered for 40 ms: a
+    page would miss the other's change when its own came in the same
+    batch. A page never rereads after its own save, so the text being
+    typed is not replaced under the cursor.
+  - **Conflicts stay whole-note, last save wins**: both pages keep what
+    they have not saved yet when they reread, and after a `conflict`
+    save again with Rust's revision. With one person at one computer,
+    typing the same note in two windows within a second or two is rare;
+    a merge or a conflict copy would cost a second editor model for that
+    case ([limitation](../status/limitations.md#gaming-notes-overlay-adr-052)).
+  - **One editor's rules for both pages**: formatting, emojis and the
+    editor's keys moved from `NotesOverlay.svelte` to `noteEditing.ts`;
+    `NoteView.svelte` reads its code, preformatted and checked-item
+    colours from variables, so the dashboard draws it in its own theme.
+- **Consequences:** every note change now sends a status (before, a save
+  sent none), at most one per 40 ms; while one window autosaves, the
+  other rereads the list (at most every two seconds of typing). No new
+  dependency or command; two capability files' tests and the status
+  shape test changed.

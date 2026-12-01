@@ -57,6 +57,7 @@
     { id: "cloud-storage", title: "Cloud Storage", icon: "cloud", key: "2" },
     { id: "backups", title: "Backups", icon: "backup", key: "3" },
     { id: "autoclicker", title: "Autoclicker", icon: "pointer", key: "4" },
+    { id: "notes", title: "Notes", icon: "note", key: "5" },
   ];
 
   const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);

@@ -1258,6 +1258,15 @@ server only; no real provider was asked.
 
 ## Gaming notes overlay (ADR-052)
 
+- **Two editors, last save wins**: the dashboard's Notes page and the
+  overlay edit the same notes (2026-12-01). Each reads the notes again
+  when the other changed them, but text one of them has not saved yet is
+  kept and then saved over the other's change: when both windows change
+  the same note within the same second or two, the later save replaces
+  the whole note (title and text), with no merge and no copy of the
+  other version. Tested headless only (Rust service tests, the Notes
+  page with Tauri's IPC mocks); no desktop driver runs the Notes page
+  yet.
 - **Where it was tested** ([status](status.md#gaming-notes-overlay-2026-11-23)):
   the service, its storage and its pages headless (a fake window, the
   autoclicker's mock backend, Tauri's IPC mocks) on WSL2 and on native

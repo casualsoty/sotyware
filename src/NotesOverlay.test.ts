@@ -52,6 +52,7 @@ function status(over: Record<string, unknown> = {}): Record<string, unknown> {
     activeNote: "boss",
     activeSeq: 0,
     notesSeq: 0,
+    dashboardNotesSeq: 0,
     focusSeq: 0,
     focusTarget: "content",
     settingsSeq: 0,

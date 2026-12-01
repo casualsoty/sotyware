@@ -154,6 +154,17 @@ fn not_found() -> OverlayError {
     OverlayError::new(ErrorKind::NotFound, "this note does not exist any more")
 }
 
+/// The notes changed through `origin`: every other page reads them again
+/// (a page knows what it changed itself).
+fn notes_changed(inner: &mut Inner, origin: Origin) {
+    if origin != Origin::Overlay {
+        inner.notes_seq += 1;
+    }
+    if origin != Origin::Dashboard {
+        inner.dashboard_notes_seq += 1;
+    }
+}
+
 fn feature_off() -> OverlayError {
     OverlayError::new(
         ErrorKind::FeatureOff,
@@ -290,9 +301,14 @@ pub struct OverlayStatus {
     /// Bumped when Rust chose another note on its own (a shortcut); the
     /// page then shows `active_note`.
     pub active_seq: u64,
-    /// Bumped when Rust changed the notes on its own (a note created by
-    /// shortcut); the page then reads them again.
+    /// Bumped when the notes changed other than through the overlay's
+    /// page (a shortcut, the dashboard's Notes page); the overlay's page
+    /// then reads them again.
     pub notes_seq: u64,
+    /// Bumped when the notes changed other than through the dashboard's
+    /// Notes page (the overlay, a shortcut); that page then reads them
+    /// again.
+    pub dashboard_notes_seq: u64,
     /// Bumped when the page should give the keyboard to `focus_target`.
     pub focus_seq: u64,
     pub focus_target: FocusTarget,
@@ -431,6 +447,7 @@ struct Inner {
     dispatcher: Option<Dispatcher>,
     active_seq: u64,
     notes_seq: u64,
+    dashboard_notes_seq: u64,
     focus_seq: u64,
     focus_target: FocusTarget,
     settings_seq: u64,
@@ -566,6 +583,7 @@ impl NotesOverlay {
                 dispatcher: None,
                 active_seq: 0,
                 notes_seq: 0,
+                dashboard_notes_seq: 0,
                 focus_seq: 0,
                 focus_target: FocusTarget::Content,
                 settings_seq: 0,
@@ -1387,8 +1405,9 @@ impl NotesOverlay {
         })
     }
 
-    /// A new note at the end of the list, shown at once. From a shortcut
-    /// the page is told to read the notes again.
+    /// A new note at the end of the list. From the overlay or a shortcut
+    /// the overlay shows it at once (from a shortcut its page is told to);
+    /// from the dashboard the overlay keeps the note it shows.
     pub fn create_note(&self, title: Option<String>, origin: Origin) -> Result<Note> {
         let title = match title {
             Some(t) if !t.trim().is_empty() => model::clean_title(&t).map_err(invalid)?,
@@ -1415,12 +1434,14 @@ impl NotesOverlay {
         };
         self.with_store(|s| s.insert_note(&note, &[]))?;
         inner.notes.push(note.meta());
-        inner.active = Some(note.id.clone());
+        if origin != Origin::Dashboard || inner.active.is_none() {
+            inner.active = Some(note.id.clone());
+        }
         if origin == Origin::Shortcut {
-            // The page reads the notes again and shows this one.
-            inner.notes_seq += 1;
+            // The page shows this one once it has read the notes again.
             inner.active_seq += 1;
         }
+        notes_changed(&mut inner, origin);
         drop(inner);
         self.touch();
         Ok(note)
@@ -1429,7 +1450,14 @@ impl NotesOverlay {
     /// Saves a note's title and text (the page's autosave). `revision` is
     /// the one the page edited; another one means the note changed
     /// meanwhile, and nothing is saved.
-    pub fn save_note(&self, id: &str, title: &str, body: &str, revision: u64) -> Result<SavedNote> {
+    pub fn save_note(
+        &self,
+        id: &str,
+        title: &str,
+        body: &str,
+        revision: u64,
+        origin: Origin,
+    ) -> Result<SavedNote> {
         let title = model::clean_title(title).map_err(invalid)?;
         let body = model::clean_body(body).map_err(invalid)?;
         let mut inner = self.lock();
@@ -1452,6 +1480,9 @@ impl NotesOverlay {
         let meta = &mut inner.notes[i];
         meta.title = title;
         meta.revision = next;
+        notes_changed(&mut inner, origin);
+        drop(inner);
+        self.touch();
         Ok(SavedNote {
             revision: next,
             updated_ms: now,
@@ -1460,7 +1491,7 @@ impl NotesOverlay {
 
     /// Deletes a note; the note shown becomes the one after it (else the
     /// one before).
-    pub fn delete_note(&self, id: &str) -> Result<Deleted> {
+    pub fn delete_note(&self, id: &str, origin: Origin) -> Result<Deleted> {
         let mut inner = self.lock();
         let order = model::display_order(&inner.notes);
         let Some(at) = order.iter().position(|x| x == id) else {
@@ -1475,6 +1506,7 @@ impl NotesOverlay {
                 .cloned();
         }
         let active = inner.active.clone();
+        notes_changed(&mut inner, origin);
         drop(inner);
         self.touch();
         Ok(Deleted {
@@ -1482,8 +1514,9 @@ impl NotesOverlay {
         })
     }
 
-    /// A copy of a note right behind it, shown at once.
-    pub fn duplicate_note(&self, id: &str) -> Result<Duplicated> {
+    /// A copy of a note right behind it, shown at once (in the overlay
+    /// only when the overlay made it).
+    pub fn duplicate_note(&self, id: &str, origin: Origin) -> Result<Duplicated> {
         let original = self.with_store(|s| s.note(id))?.ok_or_else(not_found)?;
         let mut inner = self.lock();
         if inner.notes.len() >= MAX_NOTES {
@@ -1509,36 +1542,45 @@ impl NotesOverlay {
         self.with_store(|s| s.insert_note(&note, &moved))?;
         notes.push(note.meta());
         inner.notes = notes;
-        inner.active = Some(note.id.clone());
+        if origin != Origin::Dashboard || inner.active.is_none() {
+            inner.active = Some(note.id.clone());
+        }
         let order = model::orders(&inner.notes);
+        notes_changed(&mut inner, origin);
         drop(inner);
         self.touch();
         Ok(Duplicated { note, order })
     }
 
     /// Pins or unpins a note; every note's place afterwards.
-    pub fn set_pinned(&self, id: &str, pinned: bool) -> Result<Vec<NoteOrder>> {
-        self.reorder(|notes| model::set_pinned(notes, id, pinned))
+    pub fn set_pinned(&self, id: &str, pinned: bool, origin: Origin) -> Result<Vec<NoteOrder>> {
+        self.reorder(origin, |notes| model::set_pinned(notes, id, pinned))
     }
 
     /// Moves a note to `index` of the display order (inside its group);
     /// every note's place afterwards.
-    pub fn move_note(&self, id: &str, index: usize) -> Result<Vec<NoteOrder>> {
-        self.reorder(|notes| model::move_note(notes, id, index))
+    pub fn move_note(&self, id: &str, index: usize, origin: Origin) -> Result<Vec<NoteOrder>> {
+        self.reorder(origin, |notes| model::move_note(notes, id, index))
     }
 
     fn reorder(
         &self,
+        origin: Origin,
         f: impl FnOnce(&mut [NoteMeta]) -> Option<Vec<NoteOrder>>,
     ) -> Result<Vec<NoteOrder>> {
         let mut inner = self.lock();
         let mut notes = inner.notes.clone();
         let changed = f(&mut notes).ok_or_else(not_found)?;
-        if !changed.is_empty() {
-            self.with_store(|s| s.update_order(&changed))?;
+        if changed.is_empty() {
+            return Ok(model::orders(&inner.notes));
         }
+        self.with_store(|s| s.update_order(&changed))?;
         inner.notes = notes;
-        Ok(model::orders(&inner.notes))
+        let order = model::orders(&inner.notes);
+        notes_changed(&mut inner, origin);
+        drop(inner);
+        self.touch();
+        Ok(order)
     }
 
     /// The page shows note `id` now (remembered for the next start and as
@@ -1681,6 +1723,7 @@ impl NotesOverlay {
             active_note: inner.active.clone(),
             active_seq: inner.active_seq,
             notes_seq: inner.notes_seq,
+            dashboard_notes_seq: inner.dashboard_notes_seq,
             focus_seq: inner.focus_seq,
             focus_target: inner.focus_target,
             settings_seq: inner.settings_seq,
@@ -1850,7 +1893,7 @@ pub async fn open_overlay_settings(state: State<'_, Arc<NotesOverlay>>) -> Resul
 }
 
 /// Opens a web address written in note `id` in the browser. Allowed for
-/// the overlay by `allow-open-note-link`.
+/// both windows by `allow-open-note-link`.
 #[tauri::command]
 pub async fn open_note_link(
     state: State<'_, Arc<NotesOverlay>>,
@@ -1860,67 +1903,88 @@ pub async fn open_note_link(
     blocking(&state, move |o| o.open_link(&id, &url)).await
 }
 
-/// Every note with its text, in display order. Allowed for the overlay
+/// Every note with its text, in display order. Allowed for both windows
 /// by `allow-list-notes`.
 #[tauri::command]
 pub async fn list_notes(state: State<'_, Arc<NotesOverlay>>) -> Result<NotesList> {
     blocking(&state, |o| o.list_notes()).await
 }
 
-/// A new note. Allowed for the overlay by `allow-create-note`.
+/// A new note. Allowed for both windows by `allow-create-note`.
 #[tauri::command]
 pub async fn create_note(
+    window: WebviewWindow,
     state: State<'_, Arc<NotesOverlay>>,
     title: Option<String>,
 ) -> Result<Note> {
-    blocking(&state, move |o| o.create_note(title, Origin::Overlay)).await
+    let origin = Origin::of(&window);
+    blocking(&state, move |o| o.create_note(title, origin)).await
 }
 
-/// Saves a note's title and text. Allowed for the overlay by
+/// Saves a note's title and text. Allowed for both windows by
 /// `allow-save-note`.
 #[tauri::command]
 pub async fn save_note(
+    window: WebviewWindow,
     state: State<'_, Arc<NotesOverlay>>,
     id: String,
     title: String,
     body: String,
     revision: u64,
 ) -> Result<SavedNote> {
-    blocking(&state, move |o| o.save_note(&id, &title, &body, revision)).await
+    let origin = Origin::of(&window);
+    blocking(&state, move |o| {
+        o.save_note(&id, &title, &body, revision, origin)
+    })
+    .await
 }
 
-/// Deletes a note (the page asked the user first). Allowed for the
-/// overlay by `allow-delete-note`.
+/// Deletes a note (the page asked the user first). Allowed for both
+/// windows by `allow-delete-note`.
 #[tauri::command]
-pub async fn delete_note(state: State<'_, Arc<NotesOverlay>>, id: String) -> Result<Deleted> {
-    blocking(&state, move |o| o.delete_note(&id)).await
+pub async fn delete_note(
+    window: WebviewWindow,
+    state: State<'_, Arc<NotesOverlay>>,
+    id: String,
+) -> Result<Deleted> {
+    let origin = Origin::of(&window);
+    blocking(&state, move |o| o.delete_note(&id, origin)).await
 }
 
-/// A copy of a note. Allowed for the overlay by `allow-duplicate-note`.
+/// A copy of a note. Allowed for both windows by `allow-duplicate-note`.
 #[tauri::command]
-pub async fn duplicate_note(state: State<'_, Arc<NotesOverlay>>, id: String) -> Result<Duplicated> {
-    blocking(&state, move |o| o.duplicate_note(&id)).await
+pub async fn duplicate_note(
+    window: WebviewWindow,
+    state: State<'_, Arc<NotesOverlay>>,
+    id: String,
+) -> Result<Duplicated> {
+    let origin = Origin::of(&window);
+    blocking(&state, move |o| o.duplicate_note(&id, origin)).await
 }
 
-/// Pins or unpins a note. Allowed for the overlay by
+/// Pins or unpins a note. Allowed for both windows by
 /// `allow-set-note-pinned`.
 #[tauri::command]
 pub async fn set_note_pinned(
+    window: WebviewWindow,
     state: State<'_, Arc<NotesOverlay>>,
     id: String,
     pinned: bool,
 ) -> Result<Vec<NoteOrder>> {
-    blocking(&state, move |o| o.set_pinned(&id, pinned)).await
+    let origin = Origin::of(&window);
+    blocking(&state, move |o| o.set_pinned(&id, pinned, origin)).await
 }
 
-/// Moves a note. Allowed for the overlay by `allow-move-note`.
+/// Moves a note. Allowed for both windows by `allow-move-note`.
 #[tauri::command]
 pub async fn move_note(
+    window: WebviewWindow,
     state: State<'_, Arc<NotesOverlay>>,
     id: String,
     index: usize,
 ) -> Result<Vec<NoteOrder>> {
-    blocking(&state, move |o| o.move_note(&id, index)).await
+    let origin = Origin::of(&window);
+    blocking(&state, move |o| o.move_note(&id, index, origin)).await
 }
 
 /// The note the page shows. Allowed for the overlay by

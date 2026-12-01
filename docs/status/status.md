@@ -152,6 +152,35 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Notes edited on the dashboard (2026-12-01)
+
+At the maintainer's request, the notes overlay's notes can also be edited
+in sotyware's own window (ADR-054): a **Notes** section in the sidebar
+(Ctrl+5) lists them (pinned first, searchable) and edits the one chosen,
+with the overlay's formatting bar, keys and emojis (now shared in
+`src/noteEditing.ts`) or as a preview where items tick and links open,
+pins, moves, duplicates and deletes them, and autosaves like the overlay,
+whether or not the `notes-overlay` feature runs. The dashboard's
+capability gains the eight note commands (not `select_note`). Rust tells
+each window of the other's changes through the status (`notesSeq` for
+the overlay, the new `dashboardNotesSeq` for the dashboard, both for a
+shortcut), and a note made on the dashboard does not take the overlay
+over. Both windows changing the same note at once: the later save wins
+([limitation](limitations.md#gaming-notes-overlay-adr-052)).
+
+Tests (WSL2): `npm run check` clean, `npm run build`, `npm run
+test:headless` passed (Vitest 464 with the new `src/Notes.test.ts`, 13
+tests; Rust 863 + 32 ignored, with two new service tests of who is told
+of which change; every guard), `cargo fmt --check` and `cargo clippy
+--all-targets -- -D warnings`. The page was looked at in
+headless Edge through a mocked Vite harness (dark and light, edit and
+preview; Chromium, not the app in WebView2 or WebKitGTK), which found two
+spacing defects, fixed. Not run: any desktop driver (none drives the
+Notes page yet; the overlay's drivers were not rerun after its editor
+code moved to `noteEditing.ts`), native Windows, GitHub's runners,
+macOS. Committed on the branch `feat/notes-on-the-dashboard`, not
+pushed.
+
 ### The multipart upload test on a busy runner (2026-11-26)
 
 Test code only; nothing the app does changed.
