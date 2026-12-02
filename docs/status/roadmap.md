@@ -279,12 +279,8 @@ ADR-026; public ACLs do not).
   monitors with different scalings.
 - Notes for each program (ADR-055,
   [status](status.md#notes-for-each-program-2026-12-02)): with the
-  maintainer's go-ahead, the Windows hook's report of a window coming to
-  the front with real input: Windows refused the opt-in test's window
-  the foreground on their desktop (2026-12-02, their foreground lock
-  timeout is the maximum), so its window needs a click, from the test
-  (as the other real-desktop tests do) or from the person;
-  program checks in `windows-overlay.ps1` (its real-input run has a game
+  maintainer's go-ahead, program checks in `windows-overlay.ps1` (its
+  real-input run has a game
   window of the driver); Guild Wars 2 itself (its window title, its
   launcher sharing `Gw2-64.exe`, a hidden window at exit).
 - Possible later work, each a decision of its own: macOS (see-through

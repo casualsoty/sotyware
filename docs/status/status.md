@@ -222,9 +222,14 @@ test window the foreground (`SetForegroundWindow` false). Their
 foreground lock timeout is the maximum (2147483647 ms), so a program in
 the background never gets the foreground there, and it did not either
 with the test's thread attached to the input of the window in front
-(`AttachThreadInput` succeeded; tried, not kept). So the Windows hook's
-report of a window coming to the front is still unverified: its window
-needs the foreground from a click, the way a game gets it. Not run either: `windows-overlay.ps1` (it has no
+(`AttachThreadInput` succeeded; tried, not kept). With their go-ahead
+the test now clicks once into its own window when Windows does not give
+it the foreground, as a person brings a game to the front (only where
+the window is, the pointer put back after): it **passed** on their
+desktop the same day (one run, started after 3 s without input): the
+window coming to the front was reported by the WinEvent hook as one of
+sotyware's own with this program's file, and the window in front
+agreed. Not run either: `windows-overlay.ps1` (it has no
 program checks yet), a real game (Guild Wars 2 included), a real Linux
 desktop, Wayland, macOS, GitHub's runners. Committed on the branch
 `feat/overlay-notes-per-program`; not pushed.

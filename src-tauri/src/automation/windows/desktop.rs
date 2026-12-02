@@ -12,7 +12,8 @@
 //!
 //! `the_end_of_a_tracked_window_is_reported` needs no foreground and can
 //! run on a private desktop; `the_window_coming_to_the_front_is_reported`
-//! only takes the foreground (no pointer, no key).
+//! takes the foreground, with one click into its own window when Windows
+//! does not give it (no key).
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
@@ -589,19 +590,38 @@ fn the_end_of_a_tracked_window_is_reported() {
 
 /// The window coming to the front, for the notes overlay's programs
 /// (ADR-055): the test window is reported, as one of this process's own.
-/// Takes the foreground (no pointer, no key): the real desktop only, as
-/// Windows gives none on a private one.
+/// Takes the foreground: the real desktop only, as Windows gives none on a
+/// private one. Windows lets a program in the background take it only
+/// within its foreground lock (never where the lock's timeout is the
+/// maximum, as on the maintainer's desktop), so when it does not, one
+/// click into the window brings it to the front, as a person brings a game
+/// to the front; no key.
 #[test]
-#[ignore = "takes the foreground of the real desktop; run with --ignored"]
+#[ignore = "takes the foreground of the real desktop, with one click into its own window if needed; run with --ignored"]
 fn the_window_coming_to_the_front_is_reported() {
+    // Dropped last, after the backend and the window.
+    let _pointer_back = PointerBack::here();
     let backend = WindowsBackend::open(Arc::new(|_| {})).unwrap();
     let events = FrontEvents::watch(&backend);
     let window = TestWindow::open();
     let id = hwnd_id(window.hwnd);
-    assert!(
-        window.has_keyboard(),
-        "Windows did not give the test window the foreground"
-    );
+    if !window.has_keyboard() {
+        let center = Point::new(400, 350);
+        assert!(
+            window.under(center),
+            "the test window is not under {center:?}; nothing was clicked"
+        );
+        let clicks = LEFT.load(Ordering::SeqCst);
+        backend
+            .send(&[
+                Synth::Move(center),
+                Synth::Button(MouseButton::Left, Press::Down),
+                Synth::Button(MouseButton::Left, Press::Up),
+            ])
+            .unwrap();
+        wait_for("the click", || LEFT.load(Ordering::SeqCst) == clicks + 1);
+        wait_for("the foreground", || window.has_keyboard());
+    }
     let Some(FrontEvent::Front(w)) =
         events.next(|e| matches!(e, FrontEvent::Front(w) if w.id == id))
     else {

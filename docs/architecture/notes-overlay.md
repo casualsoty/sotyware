@@ -505,7 +505,8 @@ they are (`program`).
   on Windows, `automation::windows::desktop::the_end_of_a_tracked_window_is_reported`
   (a private desktop will do) and
   `the_window_coming_to_the_front_is_reported` (takes the foreground of
-  the real desktop).
+  the real desktop, with one click into its own window when Windows does
+  not give it).
 - **Storage** (`storage/notes.rs`): reopen, exact text, the two
   documents, a newer or corrupt database refused and left alone, the
   schema.

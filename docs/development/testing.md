@@ -1957,12 +1957,14 @@ Linux, a private Xvfb where the test sets the root's
 `_NET_ACTIVE_WINDOW` as a window manager would, and destroys windows; on
 Windows, the end of a tracked window (runs on a private desktop too) and
 a window coming to the front (takes the foreground: the real desktop
-only, as Windows gives none on a private one; ask first on someone's
-desktop). Windows lets a background program take the foreground only
-within its foreground lock: while someone uses the desktop, and never
-where the lock timeout is the maximum, it is refused and the test fails
-before its check (it did on the maintainer's desktop on 2026-12-02, also
-with the thread attached to the input of the window in front):
+only, as Windows gives none on a private one). Windows lets a background
+program take the foreground only within its foreground lock (refused
+while someone uses the desktop, and always where the lock's timeout is
+the maximum, as on the maintainer's desktop, also with the thread
+attached to the input of the window in front), so the test then clicks
+once into its own window, only where that window is, and puts the
+pointer back: real input, ask first on someone's desktop, and start it
+when nobody moves the mouse:
 
 ```bash
 cd src-tauri && cargo test --lib automation::x11 -- --ignored --test-threads=1
