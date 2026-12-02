@@ -59,8 +59,9 @@ backend (Windows, X11), the two features sharing who holds which chord
 **Notes** section edits the same notes, with or without the overlay
 (2026-12-01, [status](status/status.md#notes-edited-on-the-dashboard-2026-12-01));
 **notes for each program** (ADR-055, 2026-12-02,
-[status](status/status.md#notes-for-each-program-2026-12-02); branch
-`feat/overlay-notes-per-program`): tabs are the notes open (closing one
+[status](status/status.md#notes-for-each-program-2026-12-02); on
+`main` since 2026-12-02, a fast-forward to `3adbaa3`, pushed): tabs are
+the notes open (closing one
 keeps the note; the search reopens it), and each game or program the
 user keeps notes for (one click in the overlay's program menu, or
 Settings › Notes overlay › Notes for each program; by file name and
