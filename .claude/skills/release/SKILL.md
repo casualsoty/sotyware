@@ -115,7 +115,9 @@ npm run test:headless
 
 Also:
 
-- `cd src-tauri && cargo clippy --all-targets --features test-profile -- -D warnings`
+- `cd src-tauri && cargo clippy --all-targets --features test-profile --target-dir target/test-profile -- -D warnings`
+  (as `ci.yml` runs it; `build.rs` refuses the feature in any other target
+  directory, ADR-027)
 - `npm run build:release -- --bundles deb` (proves the release build and its
   path guard on Linux)
 - `npm run test:update-manifest` and `npm run test:release-assemble` (the
