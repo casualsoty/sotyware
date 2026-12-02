@@ -153,6 +153,22 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Hosted runs at `06a0b98`: the macOS build fixed (2026-12-02)
+
+Pushed to `main` with the maintainer's approval (`d2266ea..06a0b98`: the
+fix `c3fbef2` and the record below). Both workflows the push starts
+passed at the first attempt:
+[`macos.yml`](https://github.com/casualsoty/sotyware/actions/runs/46853297149)
+(Apple Silicon and Intel: clippy, Vitest 480, Rust 875 + 30 ignored
+each, the Keychain round trip; the package job skipped, as on every
+push), the notes per program's first build on both Macs, and
+[`ci.yml`](https://github.com/casualsoty/sotyware/actions/runs/46853297131)
+(Ubuntu 22.04: Vitest 480, Rust 886 + 33 ignored, recorder build 915 +
+33, the standalone recovery script; Windows: Vitest 480, Rust 867 + 33
+ignored; the account service job). `isolation-guard.yml` did not run
+(no driver changed). Not run: `desktop-virtual.yml`, `release-build.yml`
+(manual).
+
 ### Hosted runs at `d2266ea`: notes per program on `main` (2026-12-02)
 
 Pushed to `main` with the maintainer's approval (`994010e..d2266ea`).
@@ -172,8 +188,9 @@ Intel). Fixed in `c3fbef2` as `RawEvent` and `RawKind` in the same file
 already were: `FrontWindow` and `FrontEvent` allow dead code where there
 is no backend. Checked on WSL2 (`cargo fmt --check`, clippy for the
 default and the test-profile build, the overlay and automation tests),
-not yet on a Mac: `c3fbef2` is not pushed. Not run: `desktop-virtual.yml`,
-`release-build.yml` (manual).
+not on a Mac before it was pushed; there it passed at `06a0b98`
+([above](#hosted-runs-at-06a0b98-the-macos-build-fixed-2026-12-02)).
+Not run: `desktop-virtual.yml`, `release-build.yml` (manual).
 
 ### Notes for each program (2026-12-02)
 

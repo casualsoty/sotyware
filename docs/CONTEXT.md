@@ -63,8 +63,9 @@ backend (Windows, X11), the two features sharing who holds which chord
 `main` since 2026-12-02, a fast-forward to `3adbaa3`, pushed; at
 `d2266ea` `ci.yml` and `isolation-guard.yml` passed and `macos.yml`
 failed to build on dead code where no backend exists, fixed in
-`c3fbef2`, not pushed,
-[runs](status/status.md#hosted-runs-at-d2266ea-notes-per-program-on-main-2026-12-02)):
+`c3fbef2`: at `06a0b98` `ci.yml` and `macos.yml` passed on Ubuntu 22.04,
+Windows and both Macs,
+[runs](status/status.md#hosted-runs-at-06a0b98-the-macos-build-fixed-2026-12-02)):
 tabs are the notes open (closing one
 keeps the note; the search reopens it), and each game or program the
 user keeps notes for (one click in the overlay's program menu, or
