@@ -459,7 +459,10 @@
         <p class="small-text">No program yet: the overlay shows the same notes whatever is in front.</p>
       {:else}
         <ul class="programs">
-          {#each s.programs as p, i (p.id === "" ? `new-${i}` : p.id)}
+          <!-- Not keyed by id: a program added here gets its id from Rust
+               when it is saved, and a keyed row would then be built anew
+               under the cursor of someone typing in it. -->
+          {#each s.programs as p, i}
             {@const key = p.id === "" ? `new-${i}` : p.id}
             <li class="program">
               <div class="program-head">
@@ -474,6 +477,7 @@
                   <input
                     id="program-name-{key}"
                     type="text"
+                    aria-label="Name of {p.name}"
                     value={p.name}
                     maxlength={limits.maxProgramNameChars}
                     onchange={(e) => editProgram(p, "name", e.currentTarget as HTMLInputElement)}
@@ -484,6 +488,7 @@
                   <input
                     id="program-file-{key}"
                     type="text"
+                    aria-label="Program file of {p.name}"
                     value={p.process}
                     spellcheck="false"
                     onchange={(e) => editProgram(p, "process", e.currentTarget as HTMLInputElement)}
@@ -494,6 +499,7 @@
                   <input
                     id="program-title-{key}"
                     type="text"
+                    aria-label="Window title part of {p.name}"
                     value={p.title ?? ""}
                     placeholder="Any window"
                     onchange={(e) => editProgram(p, "title", e.currentTarget as HTMLInputElement)}
@@ -503,6 +509,7 @@
               <label class="check top">
                 <input
                   type="checkbox"
+                  aria-label="Show the overlay with {p.name}"
                   checked={p.showOverlay}
                   onchange={(e) => setProgram(p, { showOverlay: (e.currentTarget as HTMLInputElement).checked })}
                 />
@@ -543,7 +550,7 @@
             <input id="new-program-file" type="text" placeholder="Gw2-64.exe" spellcheck="false" bind:value={newProcess} />
           </div>
           <div class="field">
-            <label for="new-program-name">Name</label>
+            <label for="new-program-name">Its name</label>
             <input id="new-program-name" type="text" placeholder="Guild Wars 2" maxlength={limits.maxProgramNameChars} bind:value={newName} />
           </div>
           <button type="submit">Add</button>

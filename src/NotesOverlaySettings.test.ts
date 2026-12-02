@@ -157,9 +157,13 @@ beforeEach(() => {
       case "overlay_config":
         return cfg;
       case "save_overlay_settings": {
+        // As Rust does: a program saved without an id gets one.
         const store = (): unknown => {
-          cfg = { ...cfg, settings: p["settings"] };
-          return p["settings"];
+          const sent = p["settings"] as Record<string, unknown>;
+          const programs = ((sent["programs"] ?? []) as Record<string, unknown>[]).map((q, i) => (q["id"] === "" ? { ...q, id: `program-${i + 1}` } : q));
+          const saved = { ...sent, programs };
+          cfg = { ...cfg, settings: saved };
+          return saved;
         };
         const waiting = held;
         if (waiting !== null) {
@@ -599,6 +603,12 @@ describe("notes for each program", () => {
     current = status({ program: { id: "program-1", name: "Guild Wars 2" } });
     await render();
     expect(root.querySelector(".program-name")?.textContent).toContain("Its notes are shown");
+    // Each program's fields are named after it, so a screen reader (and a
+    // driver) tells them apart.
+    expect(
+      ["program-name-program-1", "program-file-program-1", "program-title-program-1"].map((id) => field(id).getAttribute("aria-label")),
+    ).toEqual(["Name of Guild Wars 2", "Program file of Guild Wars 2", "Window title part of Guild Wars 2"]);
+    expect(root.querySelector(".program input[type='checkbox']")?.getAttribute("aria-label")).toBe("Show the overlay with Guild Wars 2");
     changeTo("program-name-program-1", "  GW2 ");
     await settle();
     expect(saved().at(-1)?.["programs"]).toEqual([gw2({ name: "GW2" })]);
@@ -636,6 +646,24 @@ describe("notes for each program", () => {
     expect(saved().at(-1)?.["programs"]).toEqual([{ id: "", name: "Guild Wars 2", process: "Gw2-64.exe", title: null, showOverlay: true }]);
     // Rust gave it an id; it is not offered again.
     expect(offered()).toEqual(["firefox firefox.exe Add"]);
+  });
+
+  it("keeps a new program's row, and the field typed in, when Rust gives it its id", async () => {
+    current = status({ recentPrograms: [seen("Guild Wars 2", "Gw2-64.exe")] });
+    await render();
+    held = [];
+    button("Add Guild Wars 2").click();
+    await settle();
+    // Shown at once, before Rust saved it (and gave it its id).
+    const field = root.querySelector<HTMLInputElement>("input[aria-label='Window title part of Guild Wars 2']");
+    expect(field).not.toBeNull();
+    field?.focus();
+    await answer();
+    expect(saved().at(-1)?.["programs"]).toEqual([{ id: "", name: "Guild Wars 2", process: "Gw2-64.exe", title: null, showOverlay: true }]);
+    expect((cfg["settings"] as Record<string, unknown>)["programs"]).toEqual([expect.objectContaining({ id: "program-1" })]);
+    // The same field, still focused: not built anew under the cursor.
+    expect(root.querySelector("input[aria-label='Window title part of Guild Wars 2']")).toBe(field);
+    expect(document.activeElement).toBe(field);
   });
 
   it("adds a program by its file, named after it unless given a name", async () => {
