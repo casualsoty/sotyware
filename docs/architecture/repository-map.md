@@ -8,6 +8,7 @@ Where things are. Generated and ignored paths are listed in
 ├── AGENTS.md                 Canonical instructions for coding agents
 ├── CLAUDE.md                 Claude Code entry point (imports AGENTS.md)
 ├── README.md                 Human-facing overview and quick start
+├── .claude/skills/release/SKILL.md  Claude Code's /release X.Y.Z skill: merges and deletes branches with the maintainer's go-ahead, checks, raises the version, tags and follows release.yml (the rest of .claude/ is local and untracked)
 ├── .gitattributes            Keeps the signed update fixtures (update/, update-github/) byte-exact (no line-ending conversion)
 ├── .github/
 │   ├── ISSUE_TEMPLATE/       Issue forms the app's feedback buttons open (ADR-049): bug_report.yml (fields version and os, filled from the URL), feedback.yml, config.yml (privacy questions go to privacy@sotyware.com)

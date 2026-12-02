@@ -250,6 +250,11 @@ gh api repos/casualsoty/sotyware/environments --jq '.environments[] | {name, pro
 
 ### Publishing a release
 
+Claude Code sessions can follow these steps with the `/release X.Y.Z` skill
+([`.claude/skills/release/SKILL.md`](../../.claude/skills/release/SKILL.md)),
+which also merges every branch into `main` and deletes the merged ones,
+asking before each push, tag, deletion or merge.
+
 1. Raise the version in `package.json`, `package-lock.json` (`npm version
    --no-git-tag-version X.Y.Z` does both), `src-tauri/Cargo.toml`,
    `src-tauri/Cargo.lock` (`cargo update -p sotyware`) and
