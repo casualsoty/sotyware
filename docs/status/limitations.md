@@ -1283,6 +1283,16 @@ server only; no real provider was asked.
   - **Programs seen in front** are kept in memory while the feature runs
     (the last eight, with their window titles), never stored, and only
     shown on sotyware's own pages.
+  - **Going back to 0.1.6 or older** (read in the code, not run;
+    [status](status.md#release-017-prepared-2026-12-02)): the notes stay
+    readable (the notes database's schema did not change), but every
+    overlay settings document 0.1.7 saves carries `programs` and every
+    state it saves carries `openNotes`, fields 0.1.6 refuses
+    (`deny_unknown_fields`). 0.1.6 then opens the overlay with its
+    default settings and place, overwrites the state when it saves its
+    own (which notes each program had open is lost) and drops the
+    programs once its settings are saved. The `v0.1.7` release notes
+    say so.
   - **Where it was tested**: the rules headless (Rust service and model
     tests, both pages with Tauri's IPC mocks; WSL2 and native Windows
     11), the X11 backend's reports on a private Xvfb (an opt-in test

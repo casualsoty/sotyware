@@ -9,9 +9,11 @@ the details and win if anything here disagrees. Rules for agents:
 A desktop app that runs in the background, lives in the system tray and opens
 a dashboard window on demand. On Linux without a tray host it runs as a plain
 window (dashboard-only mode). Built with Tauri 2 (Rust) and Svelte 5 +
-TypeScript. Version 0.1.6, **released on 2026-11-26** as `v0.1.6`, with
-Guild Wars 2 profession emojis in the notes overlay and the GFDL text
-their licence asks for in every installer
+TypeScript. Version 0.1.7, **released on 2026-12-02** as `v0.1.7`, with
+the notes overlay's notes for each program and its notes edited on the
+dashboard ([status](status/status.md#release-017-2026-12-02)), after
+`v0.1.6` on 2026-11-26, with Guild Wars 2 profession emojis in the notes
+overlay and the GFDL text their licence asks for in every installer
 ([status](status/status.md#release-016-2026-11-26)), after `v0.1.5` on
 2026-11-25, with four more places for the notes overlay to open at and settings that keep
 the keyboard while a change is saved
@@ -57,9 +59,13 @@ note, previous/next) through a second instance of the autoclicker's
 backend (Windows, X11), the two features sharing who holds which chord
 (`automation::claims`); Settings › Notes overlay; the dashboard's
 **Notes** section edits the same notes, with or without the overlay
-(2026-12-01, [status](status/status.md#notes-edited-on-the-dashboard-2026-12-01));
+(2026-12-01, [status](status/status.md#notes-edited-on-the-dashboard-2026-12-01);
+**released in `v0.1.7`** on 2026-12-02,
+[status](status/status.md#release-017-2026-12-02));
 **notes for each program** (ADR-055, 2026-12-02,
-[status](status/status.md#notes-for-each-program-2026-12-02); on
+[status](status/status.md#notes-for-each-program-2026-12-02); **released
+in `v0.1.7`** on 2026-12-02,
+[status](status/status.md#release-017-2026-12-02); on
 `main` since 2026-12-02, a fast-forward to `3adbaa3`, pushed; at
 `d2266ea` `ci.yml` and `isolation-guard.yml` passed and `macos.yml`
 failed to build on dead code where no backend exists, fixed in
