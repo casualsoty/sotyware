@@ -153,6 +153,28 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Hosted runs at `d2266ea`: notes per program on `main` (2026-12-02)
+
+Pushed to `main` with the maintainer's approval (`994010e..d2266ea`).
+[`ci.yml`](https://github.com/casualsoty/sotyware/actions/runs/46851455789)
+passed at the first attempt (Ubuntu 22.04: Vitest 480, Rust 886 + 33
+ignored, recorder build 915 + 33, the standalone recovery script;
+Windows: Vitest 480, Rust 867 + 33 ignored; the account service job),
+and so did
+[`isolation-guard.yml`](https://github.com/casualsoty/sotyware/actions/runs/46851455809).
+[`macos.yml`](https://github.com/casualsoty/sotyware/actions/runs/46851455778)
+**failed** on both Macs at `cargo clippy`, before any test: macOS
+compiles no input backend, so nothing outside the tests constructs
+`FrontEvent`'s variants, and `-D warnings` made that dead code an error
+("variants `Front` and `Gone` are never constructed",
+`automation/input.rs`; the same single error on Apple Silicon and
+Intel). Fixed in `c3fbef2` as `RawEvent` and `RawKind` in the same file
+already were: `FrontWindow` and `FrontEvent` allow dead code where there
+is no backend. Checked on WSL2 (`cargo fmt --check`, clippy for the
+default and the test-profile build, the overlay and automation tests),
+not yet on a Mac: `c3fbef2` is not pushed. Not run: `desktop-virtual.yml`,
+`release-build.yml` (manual).
+
 ### Notes for each program (2026-12-02)
 
 At the maintainer's request ("if I open Guild Wars 2, the notes I had
@@ -233,8 +255,8 @@ agreed. Not run either: `windows-overlay.ps1` (it has no
 program checks yet), a real game (Guild Wars 2 included), a real Linux
 desktop, Wayland, macOS, GitHub's runners. Committed on the branch
 `feat/overlay-notes-per-program` and merged into `main` (a fast-forward
-to `3adbaa3`) the same day, then pushed with this record; the hosted
-runs it starts are not recorded yet.
+to `3adbaa3`) the same day, then pushed; its hosted runs, where macOS
+failed to build, are [above](#hosted-runs-at-d2266ea-notes-per-program-on-main-2026-12-02).
 
 ### Hosted runs at `66b984a`: notes on the dashboard on `main` (2026-12-01)
 

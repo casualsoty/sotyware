@@ -1295,7 +1295,9 @@ server only; no real provider was asked.
     another program in front only on X11). **Not yet**:
     `windows-overlay.ps1`
     (no program checks), a real game (Guild Wars 2 included), a real
-    Linux desktop, GitHub's runners.
+    Linux desktop, a build on macOS (`macos.yml` failed at `d2266ea` on
+    dead code where no backend exists, fixed in `c3fbef2`, not yet run
+    there).
 - **Two editors, last save wins**: the dashboard's Notes page and the
   overlay edit the same notes (2026-12-01). Each reads the notes again
   when the other changed them, but text one of them has not saved yet is

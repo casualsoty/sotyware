@@ -60,8 +60,12 @@ backend (Windows, X11), the two features sharing who holds which chord
 (2026-12-01, [status](status/status.md#notes-edited-on-the-dashboard-2026-12-01));
 **notes for each program** (ADR-055, 2026-12-02,
 [status](status/status.md#notes-for-each-program-2026-12-02); on
-`main` since 2026-12-02, a fast-forward to `3adbaa3`, pushed): tabs are
-the notes open (closing one
+`main` since 2026-12-02, a fast-forward to `3adbaa3`, pushed; at
+`d2266ea` `ci.yml` and `isolation-guard.yml` passed and `macos.yml`
+failed to build on dead code where no backend exists, fixed in
+`c3fbef2`, not pushed,
+[runs](status/status.md#hosted-runs-at-d2266ea-notes-per-program-on-main-2026-12-02)):
+tabs are the notes open (closing one
 keeps the note; the search reopens it), and each game or program the
 user keeps notes for (one click in the overlay's program menu, or
 Settings › Notes overlay › Notes for each program; by file name and
