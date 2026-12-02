@@ -75,8 +75,10 @@ pub struct Support {
 pub type HotkeySink = Arc<dyn Fn(u32) + Send + Sync>;
 
 /// A window that came to the front, as [`Backend::watch_front`] reports
-/// it (the notes overlay's programs, ADR-055).
+/// it (the notes overlay's programs, ADR-055). Only a platform backend
+/// makes them (none on macOS yet).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub struct FrontWindow {
     /// The window's handle (Windows `HWND`, X11 window id): only compared,
     /// and passed back to [`Backend::track_window`].
@@ -88,8 +90,10 @@ pub struct FrontWindow {
     pub own: bool,
 }
 
-/// What [`Backend::watch_front`] reports.
+/// What [`Backend::watch_front`] reports. Only a platform backend makes
+/// them (none on macOS yet).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub enum FrontEvent {
     /// This window came to the front.
     Front(FrontWindow),
