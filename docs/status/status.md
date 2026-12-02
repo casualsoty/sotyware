@@ -152,6 +152,19 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Hosted runs at `66b984a`: notes on the dashboard on `main` (2026-12-01)
+
+Pushed to `main` with the maintainer's approval (`94b1e46..66b984a`).
+Both automatic workflows passed at the first attempt:
+[`ci.yml`](https://github.com/casualsoty/sotyware/actions/runs/46764934271)
+(Ubuntu 22.04: Vitest 464, Rust 863 + 32 ignored, recorder build 892 +
+32; Windows: Vitest 464, Rust 844 + 31 ignored; the account service job)
+and [`macos.yml`](https://github.com/casualsoty/sotyware/actions/runs/46764934373)
+(Apple Silicon and Intel: Vitest 464, Rust 852 + 30 ignored each; the
+package job skipped, as on every push), the Notes page's and
+`noteEditing.ts`'s first builds on Windows and both Macs. Not run there:
+`desktop-virtual.yml`, `release-build.yml` (manual).
+
 ### Notes edited on the dashboard (2026-12-01)
 
 At the maintainer's request, the notes overlay's notes can also be edited
@@ -180,7 +193,8 @@ to `noteEditing.ts`: `cloud-ui.sh overlay` (test-profile build, its
 private Xvfb display with real XTest input; real keys typed into the
 editor, Enter continuing a list, the Emojis menu) passed 67/67 three
 times. Not run: a desktop driver of the Notes page (none drives it yet),
-`windows-overlay.ps1`, native Windows, GitHub's runners, macOS. Committed on the branch `feat/notes-on-the-dashboard` and merged
+`windows-overlay.ps1`, native Windows, macOS on a Mac a person used
+(GitHub's runners passed at `66b984a`, above). Committed on the branch `feat/notes-on-the-dashboard` and merged
 into `main` (a fast-forward to `d4f9ae0`) the same day; not pushed.
 
 ### The multipart upload test on a busy runner (2026-11-26)
