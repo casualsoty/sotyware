@@ -311,7 +311,13 @@ when that program comes to the front.
   the shortcut connection (reported once per window). Each report carries
   the window's id, its program's file (Windows
   `QueryFullProcessImageNameW`, X11 `_NET_WM_PID` and `/proc/<pid>/exe`),
-  its title, and whether it is sotyware's own; the dispatcher thread
+  its title, and whether it is sotyware's own. On Windows the reported
+  window is its top-level window (`GetAncestor(GA_ROOT)`), and it is
+  sotyware's own when that window or its owner (`GA_ROOTOWNER`) is: the
+  event can name WebView2's content window ("Chrome Legacy Window"),
+  which belongs to `msedgewebview2.exe` though it sits in sotyware's
+  window, and which the Windows desktop test saw become "the program in
+  front" before this rule (2026-12-02). The dispatcher thread
   handles it (`NotesOverlay::on_front`). At start, the window in front
   then is handled the same way.
 - **Switching**: a program's window in front shows its set (the note

@@ -69,13 +69,14 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, CallNextHookEx, EVENT_OBJECT_DESTROY, EVENT_SYSTEM_FOREGROUND, GA_ROOT,
-    GetAncestor, GetClientRect, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowTextW,
-    GetWindowThreadProcessId, HC_ACTION, HHOOK, IsWindow, KBDLLHOOKSTRUCT, LLKHF_EXTENDED,
-    LLKHF_UP, MONITORINFOF_PRIMARY, MSG, MSLLHOOKSTRUCT, OBJID_WINDOW, PM_NOREMOVE, PeekMessageW,
-    PostThreadMessageW, SetCursorPos, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL,
-    WH_MOUSE_LL, WINEVENT_OUTOFCONTEXT, WM_APP, WM_HOTKEY, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_QUIT,
-    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_USER, WM_XBUTTONDOWN, WM_XBUTTONUP, WindowFromPoint, XBUTTON1,
+    GA_ROOTOWNER, GetAncestor, GetClientRect, GetCursorPos, GetForegroundWindow, GetMessageW,
+    GetWindowTextW, GetWindowThreadProcessId, HC_ACTION, HHOOK, IsWindow, KBDLLHOOKSTRUCT,
+    LLKHF_EXTENDED, LLKHF_UP, MONITORINFOF_PRIMARY, MSG, MSLLHOOKSTRUCT, OBJID_WINDOW, PM_NOREMOVE,
+    PeekMessageW, PostThreadMessageW, SetCursorPos, SetWindowsHookExW, UnhookWindowsHookEx,
+    WH_KEYBOARD_LL, WH_MOUSE_LL, WINEVENT_OUTOFCONTEXT, WM_APP, WM_HOTKEY, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_USER, WM_XBUTTONDOWN, WM_XBUTTONUP, WindowFromPoint,
+    XBUTTON1,
 };
 
 use super::input::{
@@ -298,15 +299,29 @@ fn window_title(w: HWND) -> String {
     String::from_utf16_lossy(&title[..n.max(0) as usize])
 }
 
-/// A window as `watch_front` reports it. sotyware's own windows get no
-/// title: reading it would send a message to the event loop's thread.
+/// A window as `watch_front` reports it: its top-level window, since the
+/// event can name a child window another process hosts in it (WebView2's
+/// content, "Chrome Legacy Window", belongs to msedgewebview2.exe, its
+/// frame to sotyware: seen by the Windows desktop test, where sotyware's
+/// own pages became "the program in front"). A window is sotyware's own
+/// when its top-level window, or the window that owns it (WebView2's
+/// popups), is; those get no title, which would be read by sending a
+/// message to the event loop's thread.
 fn front_info(w: HWND) -> FrontWindow {
-    let pid = window_pid(w);
-    let own = pid != 0 && pid == std::process::id();
+    // SAFETY: plain queries of a window handle (any).
+    let (root, owner) = unsafe { (GetAncestor(w, GA_ROOT), GetAncestor(w, GA_ROOTOWNER)) };
+    let root = if root.is_null() { w } else { root };
+    let me = std::process::id();
+    let pid = window_pid(root);
+    let own = (pid != 0 && pid == me) || (!owner.is_null() && window_pid(owner) == me);
     FrontWindow {
-        id: hwnd_id(w),
+        id: hwnd_id(root),
         process: process_name(pid),
-        title: if own { String::new() } else { window_title(w) },
+        title: if own {
+            String::new()
+        } else {
+            window_title(root)
+        },
         own,
     }
 }
