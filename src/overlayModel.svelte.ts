@@ -3,7 +3,8 @@
 // whenever it changes, and the configuration, read when the settings are
 // shown. The overlay itself runs in Rust whether or not anything here
 // listens. When the overlay asks for its settings, `onsettings` runs (the
-// shell opens Settings › Notes overlay).
+// shell opens Settings › Notes overlay). When the overlay kept its notes
+// for a program (ADR-055), the configuration is read again.
 import {
   overlayConfig,
   resetOverlay,
@@ -27,6 +28,7 @@ export class OverlayModel {
   private subscription: number | null = null;
   private stopped = false;
   private settingsSeq: number | null = null;
+  private programsSeq: number | null = null;
 
   async start(): Promise<void> {
     this.stopped = false;
@@ -57,10 +59,15 @@ export class OverlayModel {
       return;
     }
     const before = this.settingsSeq;
+    const programsBefore = this.programsSeq;
     this.status = s;
     this.settingsSeq = s.settingsSeq;
+    this.programsSeq = s.programsSeq;
     if (before !== null && s.settingsSeq !== before) {
       this.onsettings?.();
+    }
+    if (programsBefore !== null && s.programsSeq !== programsBefore && this.config !== null) {
+      void this.loadConfig();
     }
   }
 

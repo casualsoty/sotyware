@@ -1258,6 +1258,43 @@ server only; no real provider was asked.
 
 ## Gaming notes overlay (ADR-052)
 
+- **Notes for each program** (ADR-055, 2026-12-02, [status](status.md#notes-for-each-program-2026-12-02)):
+  - **Only the window in front counts**: a program's notes come when
+    one of its windows comes to the front, not when it starts in the
+    background, and stay until the window that brought them is destroyed
+    (also while the program is minimized or another program is in
+    front; its end is reported by the system, so the general notes come
+    back at once). A program that hides its window instead of closing it
+    keeps its notes until that window is destroyed.
+  - **Needs the native backend**: Windows and Linux on X11. On Wayland
+    and macOS the program in front cannot be told (the settings and the
+    overlay say why); the notes stay the general ones there. On Linux the
+    program is the file `_NET_WM_PID` names: a window without it, or a
+    window manager that does not set `_NET_ACTIVE_WINDOW`, is not seen,
+    and every Wine or Proton game is the Wine loader (part of the window
+    title tells them apart). On Windows a program sotyware cannot open
+    for reading its file name (a protected process) has none and is
+    never a program.
+  - **Programs are matched by file name and title only**: two programs
+    with the same file name (a launcher and its game sharing one, two
+    versions of a game) are one program unless a part of the title tells
+    them apart; a title that changes while the window stays in front is
+    read only when the window comes to the front.
+  - **Programs seen in front** are kept in memory while the feature runs
+    (the last eight, with their window titles), never stored, and only
+    shown on sotyware's own pages.
+  - **Where it was tested**: the rules headless (Rust service and model
+    tests, both pages with Tauri's IPC mocks; WSL2 and native Windows
+    11), the X11 backend's reports on a private Xvfb (an opt-in test
+    playing the window manager), the app on the private display of
+    `cloud-ui.sh overlay` with openbox and real input (a window of the
+    driver as the game, another with a `sleep` child's pid as another
+    program), and on native Windows 11 the end of a tracked window on a
+    private desktop. **Not yet**: the Windows foreground hook against
+    real foreground changes (its opt-in test needs the real desktop:
+    Windows gives no foreground on a private one), `windows-overlay.ps1`
+    (no program checks), a real game (Guild Wars 2 included), a real
+    Linux desktop, GitHub's runners.
 - **Two editors, last save wins**: the dashboard's Notes page and the
   overlay edit the same notes (2026-12-01). Each reads the notes again
   when the other changed them, but text one of them has not saved yet is

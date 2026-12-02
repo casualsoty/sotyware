@@ -1925,7 +1925,17 @@ where it was while the game keeps the keyboard; interactive, a click on
 the overlay stays there; Ctrl+Shift+F2 makes it passive and the same click
 reaches the game; back to interactive it takes the keyboard; Ctrl+Shift+F3
 creates a note with the cursor in its title; Ctrl+Shift+F5 and F4 switch
-notes. Then collapse and expand, three new places moving the open
+notes. Then the notes of the program in front (ADR-055): the overlay's
+program menu keeps the notes open for the game (stored in the settings
+as a program named after its window), a tab closed there leaves one, a
+window of another program in front (a window of the driver whose
+`_NET_WM_PID` is a `sleep` child's) changes nothing, the game's window
+destroyed brings the general notes back, and a new game window, the
+overlay hidden, brings the game's notes back and shows the overlay
+without taking the keyboard, which hides again when that window is
+destroyed; Settings › Notes overlay lists the game and offers the other
+program seen in front, and Remove deletes the program. Then collapse
+and expand, three new places moving the open
 overlay (Centre left, Mid centre right, Top left), several Downs in a row
 on the Opens at select, focused once and never again (four half a second
 apart, four in one burst, then Home), the select keeping the keyboard and
@@ -1936,10 +1946,24 @@ Features, focused once and never again: two in one burst switch it off
 and on again in turn (a new overlay window, the shortcuts registered
 again, the choice saved in `preferences.sqlite3`), three half a second
 apart leave it off, which destroys the window and releases every
-shortcut, the checkbox keeping the keyboard throughout. About 40 seconds:
+shortcut, the checkbox keeping the keyboard throughout. About 45 seconds:
 
 ```bash
 npm run build:test-profile && tests/desktop/cloud-ui.sh overlay
+```
+
+**The window in front, from the platform itself** (opt-in, ADR-055): on
+Linux, a private Xvfb where the test sets the root's
+`_NET_ACTIVE_WINDOW` as a window manager would, and destroys windows; on
+Windows, the end of a tracked window (runs on a private desktop too) and
+a window coming to the front (takes the foreground: the real desktop
+only, as Windows gives none on a private one; ask first on someone's
+desktop):
+
+```bash
+cd src-tauri && cargo test --lib automation::x11 -- --ignored --test-threads=1
+cargo test --lib automation::windows::desktop::the_end_of_a_tracked_window_is_reported -- --ignored
+cargo test --lib automation::windows::desktop::the_window_coming_to_the_front_is_reported -- --ignored
 ```
 
 **Windows** (opt-in, never in CI): `tests/desktop/windows-overlay.ps1`

@@ -60,11 +60,48 @@ below), **opacity**, **collapse**, **settings** and **hide**.
 - **Edit**: click the note (the cursor goes to the line you clicked), or
   **Edit**. **Escape** or **Done** shows it again. Everything is saved as
   you type, a moment after you stop.
-- **⋯** next to the title: **Pin to the front** (pinned notes stay first,
-  marked with a pin), **Duplicate**, **Move left** / **Move right** (or
-  drag a tab), **Delete…** (asks first; it cannot be undone).
-- **Search** (the magnifier, or Ctrl+F): finds every word in titles and
-  text, ignoring case and accents. Enter opens the first match.
+- **⋯** next to the title: **Close tab** (the note stays, see below),
+  **Pin to the front** (pinned notes stay first, marked with a pin),
+  **Duplicate**, **Move left** / **Move right** (or drag a tab),
+  **Delete…** (asks first; it cannot be undone).
+- **Close a tab** you do not need now: **Close tab** in **⋯**, **Delete**
+  on the tab, a **middle click** on it, or **Ctrl+W**. The note is kept,
+  only its tab goes.
+- **Open or search notes** (the magnifier, or Ctrl+F): with nothing typed
+  it lists the notes whose tabs are closed; click one to open it again.
+  Type to find every word in titles and text, ignoring case and accents;
+  Enter opens the first match.
+
+### Notes for each game
+
+The overlay can keep a different set of open notes for each game (or any
+other program): your Guild Wars 2 routes when you play Guild Wars 2, your
+other game's notes with that one, and your everyday notes otherwise.
+
+- **Set it up once**, while the game is running: show the overlay, click
+  the **first button of the tab bar** (a note icon: **General notes**) and
+  choose **Keep these notes for Guild Wars 2** (the game's window title).
+  The tabs open now are the game's from then on, and the button turns
+  into a gamepad saying **Notes for Guild Wars 2**.
+- **From then on**, when the game's window comes to the front, the
+  overlay shows the notes you had open with it last time, on the note you
+  looked at last. Open and close tabs while its notes are shown: the game
+  remembers them.
+- **Switching to another program** (a browser to look something up,
+  Discord) leaves the game's notes as they are. Only a program you added
+  changes them.
+- **When the game's window closes**, the overlay goes back to the general
+  notes (the ones it shows when none of your games is in front).
+- **The overlay comes with the game**: if it was hidden, it shows when the
+  game's notes open, without taking the keyboard, and hides again when
+  the game closes. Turn this off per game in the settings.
+- Settings › Notes overlay › **Notes for each program** lists your games:
+  rename them, change the program's file name, add part of the window
+  title for programs that share one file (Java games, emulators), turn
+  off **Show the overlay…**, or **Remove** one (its notes stay). **Add a
+  program** offers the programs you brought to the front while the
+  overlay was on, or takes a file name (`Gw2-64.exe`). A new game starts
+  with the notes open in the overlay at that moment.
 
 ### In sotyware's window
 
@@ -137,8 +174,8 @@ passive).
 | Ctrl+Shift+F1 | Show or hide the overlay |
 | Ctrl+Shift+F2 | Switch between interactive and passive |
 | Ctrl+Shift+F3 | New note |
-| Ctrl+Shift+F4 | Previous note |
-| Ctrl+Shift+F5 | Next note |
+| Ctrl+Shift+F4 | Previous note (of the tabs open) |
+| Ctrl+Shift+F5 | Next note (of the tabs open) |
 
 They work in every program while the overlay is on. Change them in
 Settings › Notes overlay › Shortcuts: click a field and press the keys
@@ -161,7 +198,7 @@ across the screen from that side); **Open where it was last**, what a
 **shows when it starts** (the last one, or the first pinned one), and
 **Reset overlay settings…**, which puts all of these and the shortcuts
 back to their defaults and forgets where the overlay was. Reset keeps your
-notes.
+notes and your games' notes ([Notes for each game](#notes-for-each-game)).
 
 ## Where your notes are
 
@@ -192,5 +229,12 @@ to keep a copy).
 - **macOS**: no global shortcuts yet, and its background is not
   see-through.
 - Links open only web addresses (`http`, `https`) written in the note.
+- **Notes for each game** follow the window in front, so they need what
+  the shortcuts need: Windows, or Linux on X11 (not Wayland, not macOS).
+  sotyware remembers which programs were in front only while the overlay
+  is on, and only to offer them in the settings; it stores only the
+  programs you add. On Linux, games run through Wine or Proton all show
+  the same program file: add part of the window title to tell them
+  apart.
 
 More: [limitations.md](../status/limitations.md#gaming-notes-overlay-adr-052).

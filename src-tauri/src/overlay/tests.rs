@@ -13,7 +13,7 @@ use super::model::*;
 use super::*;
 use crate::automation::claims::{Claims, Owner};
 use crate::automation::input::mock::MockBackend;
-use crate::automation::input::{Backend, HotkeySink};
+use crate::automation::input::{Backend, FrontWindow, HotkeySink};
 use crate::automation::keys::Chord;
 use crate::automation::model::Binding;
 use crate::features::StoreError;
@@ -1719,6 +1719,554 @@ fn a_shortcut_that_fails_says_so_in_the_status() {
         && n.contains("WebView2"))));
 }
 
+// ------------------------------------------------- open notes, programs
+
+fn window(id: u64, process: &str, title: &str) -> FrontWindow {
+    FrontWindow {
+        id,
+        process: process.into(),
+        title: title.into(),
+        own: false,
+    }
+}
+
+/// A window of sotyware's own (the dashboard, the overlay).
+fn own_window(id: u64) -> FrontWindow {
+    FrontWindow {
+        id,
+        process: "sotyware.exe".into(),
+        title: String::new(),
+        own: true,
+    }
+}
+
+fn gw2(id: u64) -> FrontWindow {
+    window(id, "Gw2-64.exe", "Guild Wars 2")
+}
+
+fn program(id: &str, process: &str, show_overlay: bool) -> Program {
+    Program {
+        id: id.into(),
+        name: id.to_uppercase(),
+        process: process.into(),
+        title: None,
+        show_overlay,
+    }
+}
+
+/// A store holding notes `titles` (ids `n-<title>`, in that order) and
+/// settings with `programs`.
+fn seeded(titles: &[&str], programs: Vec<Program>) -> MemoryStore {
+    let store = MemoryStore::default();
+    {
+        let mut d = store.data.lock().unwrap();
+        for (i, t) in titles.iter().enumerate() {
+            d.notes.push(Note {
+                id: format!("n-{t}"),
+                title: (*t).into(),
+                body: String::new(),
+                pinned: false,
+                position: i as i64,
+                created_ms: 1,
+                updated_ms: 1,
+                revision: 1,
+            });
+        }
+        let settings = OverlaySettings {
+            programs,
+            ..OverlaySettings::default()
+        };
+        d.docs
+            .insert("settings".into(), serde_json::to_string(&settings).unwrap());
+    }
+    store
+}
+
+fn state_doc(store: &MemoryStore) -> OverlayState {
+    OverlayState::parse(&store.doc("state").expect("a state document")).expect("readable")
+}
+
+fn open(o: &NotesOverlay) -> Vec<String> {
+    o.list_notes().unwrap().open
+}
+
+fn ids(list: &[&str]) -> Vec<String> {
+    list.iter().map(|t| format!("n-{t}")).collect()
+}
+
+fn program_shown(rig: &Rig) -> Option<String> {
+    rig.status().program.map(|p| p.id)
+}
+
+#[test]
+fn an_older_state_had_every_note_open_and_a_closed_tab_keeps_its_note() {
+    let store = seeded(&["a", "b", "c"], Vec::new());
+    store.data.lock().unwrap().docs.insert(
+        "state".into(),
+        r#"{"formatVersion":1,"collapsed":false,"activeNote":"n-b","placement":null}"#.into(),
+    );
+    let rig = Rig::with_store(store.clone());
+    let o = &rig.overlay;
+    let list = o.list_notes().unwrap();
+    assert_eq!(list.open, ids(&["a", "b", "c"]), "every note, as before");
+    assert_eq!(list.active_note.as_deref(), Some("n-b"));
+    assert_eq!(list.program, None);
+
+    let closed = o.close_note("n-b").unwrap();
+    assert_eq!(closed.open, ids(&["a", "c"]));
+    assert_eq!(
+        closed.active_note.as_deref(),
+        Some("n-c"),
+        "the one after it"
+    );
+    assert!(store.note("n-b").is_some(), "the note stays");
+    assert_eq!(state_doc(&store).open_notes, Some(ids(&["a", "c"])));
+    assert_eq!(o.list_notes().unwrap().notes.len(), 3, "listed still");
+    assert_eq!(o.status().note_count, 3);
+
+    // Selecting a closed note opens it again.
+    let shown = o.select_note("n-b").unwrap();
+    assert_eq!(shown.open, ids(&["a", "b", "c"]));
+    assert_eq!(shown.active_note.as_deref(), Some("n-b"));
+    o.close_note("n-a").unwrap();
+    assert_eq!(o.close_note("gone").unwrap_err().kind, ErrorKind::NotFound);
+    assert_eq!(o.select_note("gone").unwrap_err().kind, ErrorKind::NotFound);
+    o.shutdown();
+
+    let again = Rig::with_store(store);
+    let list = again.overlay.list_notes().unwrap();
+    assert_eq!(list.open, ids(&["b", "c"]), "remembered");
+    assert_eq!(list.active_note.as_deref(), Some("n-b"));
+}
+
+#[test]
+fn closing_every_tab_leaves_no_note_shown_and_a_new_note_opens_in_the_shown_ones() {
+    let rig = Rig::with_store(seeded(&["a", "b"], Vec::new())).running();
+    let o = &rig.overlay;
+    o.close_note("n-a").unwrap();
+    let none = o.close_note("n-b").unwrap();
+    assert_eq!((none.open.len(), none.active_note), (0, None));
+    assert_eq!(rig.status().active_note, None);
+    // From the overlay: open and shown.
+    let c = o.create_note(None, Origin::Overlay).unwrap();
+    assert_eq!(open(o), [c.id.as_str()]);
+    assert_eq!(rig.status().active_note.as_deref(), Some(c.id.as_str()));
+    // From the dashboard: open in the overlay too, not shown.
+    let d = o.create_note(None, Origin::Dashboard).unwrap();
+    assert_eq!(open(o), [c.id.as_str(), d.id.as_str()]);
+    assert_eq!(rig.status().active_note.as_deref(), Some(c.id.as_str()));
+    let copy = o.duplicate_note(&d.id, Origin::Dashboard).unwrap().note;
+    assert!(open(o).contains(&copy.id));
+    assert_eq!(rig.status().active_note.as_deref(), Some(c.id.as_str()));
+    let copy = o.duplicate_note(&d.id, Origin::Overlay).unwrap().note;
+    assert_eq!(rig.status().active_note.as_deref(), Some(copy.id.as_str()));
+    // The closed notes stay closed.
+    assert!(!open(o).contains(&"n-a".to_owned()));
+}
+
+#[test]
+fn next_and_previous_skip_the_closed_notes() {
+    let rig = Rig::with_store(seeded(&["a", "b", "c"], Vec::new())).running();
+    let o = &rig.overlay;
+    o.close_note("n-b").unwrap();
+    o.select_note("n-a").unwrap();
+    let seq = rig.status().active_seq;
+    rig.press("Ctrl+Shift+F5");
+    assert!(eventually(|| rig.status().active_seq == seq + 1));
+    assert_eq!(rig.status().active_note.as_deref(), Some("n-c"));
+    rig.press("Ctrl+Shift+F5");
+    assert!(eventually(|| rig.status().active_seq == seq + 2));
+    assert_eq!(rig.status().active_note.as_deref(), Some("n-a"));
+}
+
+#[test]
+fn a_programs_window_brings_its_notes_back_and_other_programs_change_nothing() {
+    let store = seeded(&["a", "b", "c"], vec![program("gw2", "Gw2-64.exe", false)]);
+    let rig = Rig::with_store(store.clone()).running();
+    let o = &rig.overlay;
+    o.select_note("n-a").unwrap();
+    let before = rig.status();
+
+    o.on_front(gw2(1));
+    let st = rig.status();
+    assert_eq!(st.program.as_ref().map(|p| p.name.as_str()), Some("GW2"));
+    assert_eq!(
+        st.notes_seq,
+        before.notes_seq + 1,
+        "the page reads the notes again"
+    );
+    assert_eq!(
+        st.active_seq,
+        before.active_seq + 1,
+        "and shows the set's note"
+    );
+    assert_eq!(*rig.backend.tracked.lock().unwrap(), Some(1));
+    let list = o.list_notes().unwrap();
+    assert_eq!(list.program.map(|p| p.id).as_deref(), Some("gw2"));
+    assert_eq!(
+        list.open,
+        ids(&["a", "b", "c"]),
+        "a new program starts with the notes open"
+    );
+    // Its own tabs from now on.
+    o.close_note("n-a").unwrap();
+    o.close_note("n-c").unwrap();
+    assert_eq!(open(o), ids(&["b"]));
+
+    // A browser in front (looking something up): the game's notes stay.
+    o.on_front(window(2, "firefox.exe", "Guild Wars 2 Wiki"));
+    assert_eq!(program_shown(&rig).as_deref(), Some("gw2"));
+    assert_eq!(*rig.backend.tracked.lock().unwrap(), Some(1));
+    let st = rig.status();
+    assert_eq!(
+        st.front.as_ref().map(|f| f.process.as_str()),
+        Some("firefox.exe")
+    );
+    // sotyware's own windows never count.
+    o.on_front(own_window(3));
+    assert_eq!(
+        rig.status().front.map(|f| f.process),
+        Some("firefox.exe".to_owned())
+    );
+    assert_eq!(program_shown(&rig).as_deref(), Some("gw2"));
+    // A window that is not the tracked one closing changes nothing.
+    o.on_gone(2);
+    assert_eq!(program_shown(&rig).as_deref(), Some("gw2"));
+
+    // The game's window closes: the general notes come back, as they were.
+    o.on_gone(1);
+    assert_eq!(program_shown(&rig), None);
+    let list = o.list_notes().unwrap();
+    assert_eq!(list.open, ids(&["a", "b", "c"]));
+    assert_eq!(list.active_note.as_deref(), Some("n-a"));
+    assert_eq!(
+        rig.status().front.map(|f| f.process),
+        Some("firefox.exe".into())
+    );
+
+    // The game again: its notes as it left them.
+    o.on_front(gw2(4));
+    assert_eq!(open(o), ids(&["b"]));
+    assert_eq!(rig.status().active_note.as_deref(), Some("n-b"));
+    o.shutdown();
+    let doc = state_doc(&store);
+    assert_eq!(doc.programs["gw2"].open, ids(&["b"]));
+    assert_eq!(doc.open_notes, Some(ids(&["a", "b", "c"])));
+
+    // After a restart: the general notes until the game comes to the front.
+    let again = Rig::with_store(store).running();
+    assert_eq!(program_shown(&again), None);
+    again.overlay.on_front(gw2(9));
+    assert_eq!(open(&again.overlay), ids(&["b"]));
+}
+
+#[test]
+fn another_window_of_the_program_keeps_its_notes_when_one_closes() {
+    let rig = Rig::with_store(seeded(&["a"], vec![program("gw2", "Gw2-64.exe", false)])).running();
+    let o = &rig.overlay;
+    o.on_front(window(1, "Gw2-64.exe", "Guild Wars 2 launcher"));
+    o.on_front(gw2(5));
+    assert_eq!(
+        *rig.backend.tracked.lock().unwrap(),
+        Some(5),
+        "the latest window"
+    );
+    o.on_gone(1);
+    assert_eq!(program_shown(&rig).as_deref(), Some("gw2"));
+    // Its window closes while another of its windows is in front.
+    *rig.backend.front.lock().unwrap() = Some(gw2(6));
+    o.on_gone(5);
+    assert_eq!(program_shown(&rig).as_deref(), Some("gw2"));
+    assert_eq!(*rig.backend.tracked.lock().unwrap(), Some(6));
+    // The last one closes: another program is in front now.
+    *rig.backend.front.lock().unwrap() = Some(window(7, "explorer.exe", ""));
+    o.on_gone(6);
+    assert_eq!(program_shown(&rig), None);
+}
+
+#[test]
+fn a_program_can_bring_the_overlay_and_take_it_away_again() {
+    let rig = Rig::with_store(seeded(
+        &["a"],
+        vec![
+            program("gw2", "Gw2-64.exe", true),
+            program("quiet", "quiet.exe", false),
+        ],
+    ))
+    .running();
+    let o = &rig.overlay;
+    o.set_visible(false).unwrap();
+    rig.host.clear();
+    o.on_front(gw2(1));
+    assert!(rig.status().visible);
+    assert!(
+        rig.host
+            .calls()
+            .contains(&"show Interactive activate=false".to_owned()),
+        "shown without taking the keyboard from the game: {:?}",
+        rig.host.calls()
+    );
+    o.on_front(window(2, "firefox.exe", "Wiki"));
+    assert!(rig.status().visible, "another program changes nothing");
+    o.on_gone(1);
+    assert!(!rig.status().visible, "hidden again, as it was before");
+    assert_eq!(program_shown(&rig), None);
+
+    // Shown before the program came: it stays when its window closes.
+    o.set_visible(true).unwrap();
+    o.on_front(gw2(3));
+    o.on_gone(3);
+    assert!(rig.status().visible);
+    // A program that does not ask for it leaves the overlay hidden.
+    o.set_visible(false).unwrap();
+    o.on_front(window(4, "quiet.exe", ""));
+    assert_eq!(program_shown(&rig).as_deref(), Some("quiet"));
+    assert!(!rig.status().visible);
+    // Hidden by the user meanwhile: nothing to take away.
+    o.on_front(gw2(5));
+    assert!(rig.status().visible);
+    o.set_visible(false).unwrap();
+    rig.host.clear();
+    o.on_gone(5);
+    assert!(!rig.host.calls().contains(&"hide".to_owned()));
+}
+
+#[test]
+fn the_notes_of_the_program_in_front_can_be_kept_with_one_command() {
+    let store = seeded(&["a", "b"], Vec::new());
+    let rig = Rig::with_store(store.clone()).running();
+    let o = &rig.overlay;
+    assert_eq!(
+        o.keep_notes_for_program().unwrap_err().kind,
+        ErrorKind::InvalidInput,
+        "no program in front yet"
+    );
+    o.on_front(window(1, "", "a window of no known program"));
+    assert!(o.keep_notes_for_program().is_err());
+    assert!(rig.status().front.is_none(), "nothing to name");
+    o.on_front(gw2(2));
+    o.close_note("n-a").unwrap();
+    assert_eq!(rig.status().front.and_then(|f| f.program), None);
+
+    let kept = o.keep_notes_for_program().unwrap();
+    assert_eq!(kept.name, "Guild Wars 2");
+    assert!(kept.id.starts_with("program-"), "{}", kept.id);
+    let st = rig.status();
+    assert_eq!(st.program.as_ref(), Some(&kept));
+    assert_eq!(st.programs_seq, 1, "the settings read the programs again");
+    assert_eq!(st.front.and_then(|f| f.program).as_ref(), Some(&kept.id));
+    assert_eq!(st.recent_programs[0].program.as_ref(), Some(&kept.id));
+    assert_eq!(*rig.backend.tracked.lock().unwrap(), Some(2));
+    let settings = o.config().settings;
+    assert_eq!(
+        settings.programs,
+        [Program {
+            id: kept.id.clone(),
+            name: "Guild Wars 2".into(),
+            process: "Gw2-64.exe".into(),
+            title: None,
+            show_overlay: true,
+        }]
+    );
+    let stored: OverlaySettings = serde_json::from_str(&store.doc("settings").unwrap()).unwrap();
+    assert_eq!(stored.programs, settings.programs);
+    assert_eq!(open(o), ids(&["b"]), "the notes open now");
+    assert_eq!(state_doc(&store).programs[&kept.id].open, ids(&["b"]));
+    // Its window closes: the general notes, still with "b" only (they
+    // were the notes open when it was kept).
+    o.on_gone(2);
+    assert_eq!(program_shown(&rig), None);
+    assert_eq!(open(o), ids(&["b"]));
+    o.select_note("n-a").unwrap();
+    o.on_front(gw2(3));
+    assert_eq!(open(o), ids(&["b"]), "the program's own");
+    // Kept again: the same program.
+    assert_eq!(o.keep_notes_for_program().unwrap(), kept);
+    assert_eq!(o.config().settings.programs.len(), 1);
+}
+
+#[test]
+fn keeping_notes_for_one_program_too_many_is_refused() {
+    let programs: Vec<Program> = (0..MAX_PROGRAMS)
+        .map(|i| program(&format!("p{i}"), &format!("game{i}.exe"), false))
+        .collect();
+    let rig = Rig::with_store(seeded(&["a"], programs)).running();
+    rig.overlay.on_front(gw2(1));
+    assert_eq!(
+        rig.overlay.keep_notes_for_program().unwrap_err().kind,
+        ErrorKind::Limit
+    );
+}
+
+#[test]
+fn programs_saved_in_the_settings_get_an_id_and_the_notes_open_now() {
+    let store = seeded(&["a", "b"], Vec::new());
+    let rig = Rig::with_store(store.clone()).running();
+    let o = &rig.overlay;
+    o.close_note("n-a").unwrap();
+    let mut s = o.config().settings;
+    s.programs.push(Program {
+        id: String::new(),
+        name: " Guild Wars 2 ".into(),
+        process: "Gw2-64.exe".into(),
+        title: Some(String::new()),
+        show_overlay: true,
+    });
+    let saved = o.save_settings(s).unwrap();
+    let p = saved.programs[0].clone();
+    assert!(p.id.starts_with("program-"), "{}", p.id);
+    assert_eq!((p.name.as_str(), p.title), ("Guild Wars 2", None));
+    assert_eq!(state_doc(&store).programs[&p.id].open, ids(&["b"]));
+    o.on_front(gw2(1));
+    assert_eq!(program_shown(&rig), Some(p.id.clone()));
+
+    // Refused programs change nothing.
+    let mut bad = o.config().settings;
+    bad.programs.push(program("other", "GW2-64.EXE", false));
+    assert_eq!(
+        o.save_settings(bad).unwrap_err().kind,
+        ErrorKind::InvalidInput
+    );
+    assert_eq!(o.config().settings.programs.len(), 1);
+
+    // Removed while its notes are shown: the general notes come back.
+    let mut none = o.config().settings;
+    none.programs.clear();
+    o.save_settings(none).unwrap();
+    assert_eq!(program_shown(&rig), None);
+    assert_eq!(*rig.backend.tracked.lock().unwrap(), None);
+    assert!(state_doc(&store).programs.is_empty());
+    o.on_front(gw2(2));
+    assert_eq!(program_shown(&rig), None, "no program any more");
+}
+
+#[test]
+fn a_reset_keeps_the_programs_like_the_notes() {
+    let store = seeded(&["a"], vec![program("gw2", "Gw2-64.exe", true)]);
+    let rig = Rig::with_store(store.clone()).running();
+    let settings = rig.overlay.reset().unwrap();
+    assert_eq!(settings.programs, [program("gw2", "Gw2-64.exe", true)]);
+    assert_eq!(settings.opacity, OverlaySettings::default().opacity);
+    let stored: OverlaySettings = serde_json::from_str(&store.doc("settings").unwrap()).unwrap();
+    assert_eq!(stored, settings);
+}
+
+#[test]
+fn the_program_in_front_is_followed_through_the_backends_own_events() {
+    let rig = Rig::with_store(seeded(
+        &["a", "b"],
+        vec![program("gw2", "Gw2-64.exe", false)],
+    ));
+    // In front already when the overlay starts.
+    *rig.backend.front.lock().unwrap() = Some(gw2(1));
+    let rig = rig.running();
+    assert!(eventually(|| program_shown(&rig).as_deref() == Some("gw2")));
+    rig.backend.bring_to_front(window(2, "firefox.exe", "Wiki"));
+    assert!(eventually(|| rig
+        .status()
+        .front
+        .is_some_and(|f| f.process == "firefox.exe")));
+    assert_eq!(program_shown(&rig).as_deref(), Some("gw2"));
+    rig.backend.destroy_window(1);
+    assert!(eventually(|| program_shown(&rig).is_none()));
+    rig.backend.bring_to_front(gw2(3));
+    assert!(eventually(|| program_shown(&rig).as_deref() == Some("gw2")));
+    // A window gone before it could be tracked is reported at once.
+    // (The mock still names it as the window in front: never "another"
+    // window of the program.)
+    rig.backend.destroy_window(4);
+    rig.backend.bring_to_front(gw2(4));
+    assert!(eventually(
+        || *rig.backend.tracked.lock().unwrap() == Some(4)
+    ));
+    assert!(eventually(|| program_shown(&rig).is_none()));
+    assert_eq!(
+        *rig.backend.tracked.lock().unwrap(),
+        Some(4),
+        "tracked once, not again"
+    );
+
+    // Stopped: nothing followed, nothing remembered of what was in front.
+    rig.backend.bring_to_front(gw2(5));
+    assert!(eventually(|| program_shown(&rig).is_some()));
+    rig.overlay.stop();
+    let st = rig.status();
+    assert_eq!(
+        (st.program, st.front, st.recent_programs.len()),
+        (None, None, 0)
+    );
+    assert!(
+        rig.backend.front_sink.lock().unwrap().is_none(),
+        "the backend shut down"
+    );
+}
+
+#[test]
+fn without_word_of_the_window_in_front_the_overlay_runs_and_says_why() {
+    let rig = Rig::with_store(seeded(&["a"], vec![program("gw2", "Gw2-64.exe", false)]));
+    rig.backend.fail_watch.store(true, Ordering::SeqCst);
+    let rig = rig.running();
+    let st = rig.status();
+    assert!(st.running);
+    assert!(
+        st.front_note
+            .as_deref()
+            .is_some_and(|n| n.contains("does not say")),
+        "{:?}",
+        st.front_note
+    );
+    assert_eq!(rig.registered(), suggested(), "the shortcuts still work");
+    // Where no shortcut can work, the same reason.
+    let none = Rig::build(MemoryStore::default(), Some("no X11 here".into())).running();
+    assert_eq!(none.status().front_note.as_deref(), Some("no X11 here"));
+}
+
+#[test]
+fn programs_seen_in_front_are_offered_latest_first() {
+    let rig = Rig::with_store(seeded(&["a"], vec![program("gw2", "Gw2-64.exe", false)])).running();
+    let o = &rig.overlay;
+    o.on_front(gw2(1));
+    o.on_front(window(
+        2,
+        "firefox.exe",
+        "Guild Wars 2 Wiki: professions and specializations — Mozilla Firefox",
+    ));
+    o.on_front(own_window(3));
+    o.on_front(window(4, "", "unknown"));
+    let recent = rig.status().recent_programs;
+    let seen: Vec<(&str, &str, Option<&str>)> = recent
+        .iter()
+        .map(|r| (r.name.as_str(), r.process.as_str(), r.program.as_deref()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("firefox", "firefox.exe", None),
+            ("GW2", "Gw2-64.exe", Some("gw2")),
+        ]
+    );
+    assert!(
+        rig.status().front.is_none(),
+        "an unknown program is no program"
+    );
+    // Removed, renamed or added in the settings: named and linked anew.
+    let mut s = o.config().settings;
+    s.programs = vec![Program {
+        id: String::new(),
+        name: "Browser".into(),
+        ..program("", "firefox.exe", false)
+    }];
+    o.save_settings(s).unwrap();
+    let recent = rig.status().recent_programs;
+    assert_eq!(
+        recent
+            .iter()
+            .map(|r| (r.name.as_str(), r.program.is_some()))
+            .collect::<Vec<_>>(),
+        [("Browser", true), ("Guild Wars 2", false)]
+    );
+}
+
 // ----------------------------------------------------------- the rest
 
 #[test]
@@ -1817,12 +2365,17 @@ fn the_pages_receive_the_status_in_this_shape() {
             "dashboardNotesSeq",
             "focusSeq",
             "focusTarget",
+            "front",
+            "frontNote",
             "hotkeys",
             "mode",
             "noteCount",
             "notesSeq",
             "notice",
             "opacity",
+            "program",
+            "programsSeq",
+            "recentPrograms",
             "running",
             "seq",
             "settingsSeq",
@@ -1835,6 +2388,11 @@ fn the_pages_receive_the_status_in_this_shape() {
     assert_eq!(json["mode"], "interactive");
     assert_eq!(json["textSize"], "medium");
     assert_eq!(json["focusTarget"], "content");
+    assert_eq!(json["program"], serde_json::Value::Null);
+    assert_eq!(json["front"], serde_json::Value::Null);
+    assert_eq!(json["recentPrograms"], serde_json::json!([]));
+    assert_eq!(json["programsSeq"], 0);
+    assert_eq!(json["frontNote"], serde_json::Value::Null);
     assert_eq!(
         json["hotkeys"][0],
         serde_json::json!({
@@ -1849,6 +2407,11 @@ fn the_pages_receive_the_status_in_this_shape() {
     let config = serde_json::to_value(rig.overlay.config()).unwrap();
     assert_eq!(config["limits"]["minWidth"], 240);
     assert_eq!(config["limits"]["maxNotes"], MAX_NOTES);
+    assert_eq!(config["limits"]["maxPrograms"], MAX_PROGRAMS);
+    assert_eq!(
+        config["limits"]["maxProgramNameChars"],
+        MAX_PROGRAM_NAME_CHARS
+    );
     assert_eq!(config["suggestions"]["new-note"], "Ctrl+Shift+F3");
     assert!(
         config["keys"]

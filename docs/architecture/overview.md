@@ -69,7 +69,7 @@ chosen once at startup ([lifecycle.md](lifecycle.md#operating-modes)).
 | Cloud storage | `src-tauri/src/cloud/` | Provider profiles (data), storage accounts without secrets, credentials by account id in the OS credential store (`OsCredentialStore`, ADR-017), and `S3Store`, the one S3 adapter (`aws-sdk-s3`) with end-to-end SHA-256 and a transfer queue per account. Account configurations in `cloud-accounts.sqlite3` through `SqliteAccountStore` in `storage.rs`. `dashboard.rs`: `CloudAccounts` (managed state) and the six account commands; `browser.rs`: `list_cloud_folder`; `download.rs`: `CloudDownloads` (managed state, one download at a time) and the three download commands, with the native save dialog opened from Rust (`tauri-plugin-dialog`); `upload.rs`: `CloudUploads` (managed state, one upload batch at a time in its own slot) and the three upload commands, with the native multi-file dialog opened from Rust; the browser's upload panel (`src/CloudUpload.svelte`) calls them. No other changes to objects are reachable ([ADR-022](decisions.md#adr-022-upload-batches-run-one-file-after-another-in-their-own-slot-with-paths-kept-in-rust), [cloud-storage.md](cloud-storage.md#dashboard), [ADR-016](decisions.md#adr-016-cloud-storage-goes-through-one-generic-s3-adapter), [ADR-018](decisions.md#adr-018-the-dashboard-manages-cloud-accounts-through-six-narrow-commands)). |
 | Folder sync | `src-tauri/src/folder_sync/`, `src-tauri/src/storage/folder_sync.rs`, `src-tauri/src/features/folder_sync.rs` | `FolderSyncs` (managed state): syncs of an account's bucket with a folder on this computer, in both directions, one background engine per sync while the `folder-sync` feature runs; three-way comparison against the synced state in `folder-sync.sqlite3`, file watcher (`notify`), periodic listing, live checks before every change, sync trash, deletion guard, conflicts kept twice; the 16 folder sync commands ([folder-sync.md](folder-sync.md), [ADR-043](decisions.md#adr-043-folder-sync-keeps-a-chosen-folder-and-a-bucket-in-step-by-a-three-way-comparison-with-guarded-deletions-and-one-background-engine-per-sync)). |
 | Autoclicker and macros | `src-tauri/src/automation/`, `src-tauri/src/storage/automation.rs`, `src-tauri/src/features/autoclicker.rs` | `Automation` (managed state): the autoclicker, recording and macro playback, one session at a time, global shortcuts, profiles and the macro library in `automation.sqlite3`, only while the built-in feature `autoclicker` (off by default) runs; native input through the `Backend` trait: Windows (`SendInput`, low-level hooks, `RegisterHotKey`), X11 (XTest, RECORD, `XGrabKey`); the 29 automation commands ([automation.md](automation.md), [ADR-050](decisions.md#adr-050-the-autoclicker-sends-and-records-input-in-rust-through-native-apis-one-session-at-a-time-behind-an-opt-in-feature)). |
-| Gaming notes overlay | `src-tauri/src/overlay/`, `src-tauri/src/storage/notes.rs`, `src-tauri/src/features/notes_overlay.rs`, `src-tauri/capabilities/overlay.json`, `overlay.html` | `NotesOverlay` (managed state): a second window, label `overlay`, created at runtime while the built-in feature `notes-overlay` (off by default) runs: frameless, transparent, always on top, interactive or passive (click-through), with several Markdown notes in `notes.sqlite3`, its own global shortcuts (a second instance of the autoclicker's platform backend; which feature holds which chord is shared in `automation::claims`) and its own page; the 19 overlay commands ([notes-overlay.md](notes-overlay.md), [ADR-052](decisions.md#adr-052-the-gaming-notes-overlay-is-a-second-window-created-at-runtime-with-its-notes-in-sqlite-and-its-own-native-shortcuts-behind-an-opt-in-feature)). |
+| Gaming notes overlay | `src-tauri/src/overlay/`, `src-tauri/src/storage/notes.rs`, `src-tauri/src/features/notes_overlay.rs`, `src-tauri/capabilities/overlay.json`, `overlay.html` | `NotesOverlay` (managed state): a second window, label `overlay`, created at runtime while the built-in feature `notes-overlay` (off by default) runs: frameless, transparent, always on top, interactive or passive (click-through), with several Markdown notes in `notes.sqlite3`, its own global shortcuts (a second instance of the autoclicker's platform backend, which also reports the window in front: each program the user keeps notes for gets its own open notes, ADR-055; which feature holds which chord is shared in `automation::claims`) and its own page; the 21 overlay commands ([notes-overlay.md](notes-overlay.md), [ADR-052](decisions.md#adr-052-the-gaming-notes-overlay-is-a-second-window-created-at-runtime-with-its-notes-in-sqlite-and-its-own-native-shortcuts-behind-an-opt-in-feature)). |
 | macOS menu bar | `src-tauri/src/app_menu.rs` | macOS only: the application, Edit and Window menus; its Quit calls `AppControl::quit` like the tray's, and the Edit menu is what gives the webview ⌘C/⌘V ([ADR-037](decisions.md#adr-037-macos-is-a-supported-build-target-keychain-a-menu-bar-separate-apple-silicon-and-intel-builds)). A Dock click (`RunEvent::Reopen`) shows the dashboard. |
 | System tray | `src-tauri/src/tray.rs` | Creates the tray icon and menu from `MENU_ITEMS`, maps menu ids and icon clicks to `TrayAction`, which calls `AppControl` (implemented by `AppHandle`: `show_dashboard()` or `exit(0)`). `unavailable_reason()` tells a missing Linux tray host apart from other tray errors. |
 | Build script | `src-tauri/build.rs` | `tauri_build` with an app manifest that declares the app's commands (`operating_mode`, `list_features`, `set_feature_enabled`, the six cloud account commands, `list_cloud_folder`, the three download and the three upload commands), so each needs a permission. |
@@ -79,7 +79,7 @@ chosen once at startup ([lifecycle.md](lifecycle.md#operating-modes)).
 
 Boundaries that hold today:
 
-- **Frontend ↔ Rust.** The frontend reaches Rust through 148 custom commands
+- **Frontend ↔ Rust.** The frontend reaches Rust through 150 custom commands
   and Tauri's window API. The commands are `operating_mode` (read-only, returns
   `"tray"` or `"dashboard-only"`), `list_features` (read-only),
   `set_feature_enabled` (switches one feature through the registry's lifecycle
@@ -151,8 +151,8 @@ Boundaries that hold today:
   `import_automation` (both through dialogs Rust opens),
   `capture_cursor_position`, `capture_active_window`, `screen_layout`
   (the page sends ids and documents; input is sent and recorded only by
-  Rust, [automation.md](automation.md#commands)), and the 19 commands of
-  the gaming notes overlay of ADR-052: `watch_overlay`, `unwatch_overlay`,
+  Rust, [automation.md](automation.md#commands)), and the 21 commands of
+  the gaming notes overlay of ADR-052 and ADR-055: `watch_overlay`, `unwatch_overlay`,
   `overlay_config`, `save_overlay_settings`, `reset_overlay`,
   `set_overlay_visible`, `set_overlay_mode` (the dashboard; the first two
   and the last two also the overlay), `set_overlay_collapsed`,
@@ -160,8 +160,9 @@ Boundaries that hold today:
   `http`/`https` address the note holds), `list_notes`, `create_note`,
   `save_note`, `delete_note`, `duplicate_note`, `set_note_pinned`,
   `move_note` (both windows: the dashboard's Notes page edits the same
-  notes), `select_note` (the overlay's window only, capability
-  `notes-overlay`; [notes-overlay.md](notes-overlay.md#commands));
+  notes), `select_note`, `close_note`, `keep_notes_for_program` (the
+  overlay's window only, capability `notes-overlay`;
+  [notes-overlay.md](notes-overlay.md#commands));
   none returns a stored credential (a share link carries the access key
   id, never the secret), none accepts a local path, and only the folder
   sync commands return one: the sync folder the user chose, to show it. The built-in calls are Tauri's window API:

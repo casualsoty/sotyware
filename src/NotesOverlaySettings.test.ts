@@ -1,11 +1,13 @@
 // Settings › Notes overlay (ADR-052), headless with Tauri's IPC mocks:
 // what it shows of the overlay's status and settings, what each control
-// saves, the shortcut table's states, and the reset. The overlay's own
-// page is tested in NotesOverlay.test.ts, the rules in src-tauri.
+// saves, the shortcut table's states, the programs whose notes it keeps
+// apart (ADR-055), and the reset. The overlay's own page is tested in
+// NotesOverlay.test.ts, the rules in src-tauri.
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import NotesOverlaySettings from "./NotesOverlaySettings.svelte";
+import { parseSettings, parseStatus } from "./notesOverlay";
 import { OverlayModel } from "./overlayModel.svelte";
 
 interface FakeChannel {
@@ -55,6 +57,7 @@ function settings(over: Record<string, unknown> = {}): Record<string, unknown> {
       "previous-note": { chord: "Ctrl+Shift+F4", enabled: false },
       "next-note": { chord: null, enabled: false },
     },
+    programs: [],
     ...over,
   };
 }
@@ -80,6 +83,8 @@ function config(): Record<string, unknown> {
       maxNotes: 500,
       maxTitleChars: 120,
       maxBodyChars: 50000,
+      maxPrograms: 50,
+      maxProgramNameChars: 80,
     },
   };
 }
@@ -111,6 +116,11 @@ function status(over: Record<string, unknown> = {}): Record<string, unknown> {
       hotkey("new-note", "Ctrl+Shift+F3", false, "Not registered: another program uses this shortcut"),
     ],
     shortcutsNote: null,
+    program: null,
+    front: null,
+    recentPrograms: [],
+    programsSeq: 0,
+    frontNote: null,
     notice: null,
     storageError: null,
     ...over,
@@ -402,7 +412,7 @@ describe("the settings", () => {
     await render();
     button("Reset overlay settings…").click();
     flushSync();
-    expect(document.querySelector("[role='dialog']")?.textContent).toContain("Your notes are kept.");
+    expect(document.querySelector("[role='dialog']")?.textContent).toContain("Your notes and programs are kept.");
     button("Reset").click();
     await settle();
     expect(calls.filter((c) => c.cmd === "reset_overlay")).toHaveLength(1);
@@ -557,5 +567,133 @@ describe("while a change is saved", () => {
     expect(root.querySelector<HTMLInputElement>("#overlay-opacity")?.value).toBe("88");
     expect(root.querySelector<HTMLSelectElement>("#overlay-text-size")?.value).toBe("medium");
     expect(root.querySelector<HTMLSelectElement>("#overlay-anchor")?.value).toBe("center");
+  });
+});
+
+describe("notes for each program", () => {
+  function gw2(over: Record<string, unknown> = {}): Record<string, unknown> {
+    return { id: "program-1", name: "Guild Wars 2", process: "Gw2-64.exe", title: null, showOverlay: true, ...over };
+  }
+
+  function seen(name: string, process: string, program: string | null = null): Record<string, unknown> {
+    return { name, process, title: name, program };
+  }
+
+  function field(id: string): HTMLInputElement {
+    const f = root.querySelector<HTMLInputElement>(`#${id}`);
+    if (!f) {
+      throw new Error(`no ${id}`);
+    }
+    return f;
+  }
+
+  function changeTo(id: string, value: string): void {
+    const f = field(id);
+    f.value = value;
+    f.dispatchEvent(new Event("change", { bubbles: true }));
+    flushSync();
+  }
+
+  it("lists the programs, says whose notes are shown and saves each change", async () => {
+    cfg = { ...config(), settings: settings({ programs: [gw2()] }) };
+    current = status({ program: { id: "program-1", name: "Guild Wars 2" } });
+    await render();
+    expect(root.querySelector(".program-name")?.textContent).toContain("Its notes are shown");
+    changeTo("program-name-program-1", "  GW2 ");
+    await settle();
+    expect(saved().at(-1)?.["programs"]).toEqual([gw2({ name: "GW2" })]);
+    changeTo("program-title-program-1", "Guild Wars");
+    await settle();
+    expect(saved().at(-1)?.["programs"]).toEqual([gw2({ name: "GW2", title: "Guild Wars" })]);
+    const show = root.querySelector<HTMLInputElement>(".program input[type='checkbox']");
+    show?.click();
+    await settle();
+    expect(saved().at(-1)?.["programs"]).toEqual([gw2({ name: "GW2", title: "Guild Wars", showOverlay: false })]);
+    // A path or an empty name is refused here, before Rust.
+    const count = saved().length;
+    changeTo("program-file-program-1", "C:\\Games\\Gw2-64.exe");
+    changeTo("program-name-program-1", " ");
+    await settle();
+    expect(saved()).toHaveLength(count);
+    expect(root.querySelector("[role='alert']")?.textContent).toContain("needs a name");
+    expect(field("program-file-program-1").value).toBe("Gw2-64.exe");
+    button("Remove GW2").click();
+    await settle();
+    expect(saved().at(-1)?.["programs"]).toEqual([]);
+    expect(root.textContent).toContain("No program yet");
+  });
+
+  it("offers the programs seen in front that have no notes yet, and adds one", async () => {
+    current = status({
+      recentPrograms: [seen("Guild Wars 2", "Gw2-64.exe"), seen("Path of Exile", "PathOfExile.exe", "program-2"), seen("firefox", "firefox.exe")],
+    });
+    await render();
+    const offered = (): string[] =>
+      [...root.querySelectorAll("[aria-label='Programs seen in front'] li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim() ?? "");
+    expect(offered()).toEqual(["Guild Wars 2 Gw2-64.exe Add", "firefox firefox.exe Add"]);
+    button("Add Guild Wars 2").click();
+    await settle();
+    expect(saved().at(-1)?.["programs"]).toEqual([{ id: "", name: "Guild Wars 2", process: "Gw2-64.exe", title: null, showOverlay: true }]);
+    // Rust gave it an id; it is not offered again.
+    expect(offered()).toEqual(["firefox firefox.exe Add"]);
+  });
+
+  it("adds a program by its file, named after it unless given a name", async () => {
+    current = status({ running: false, visible: false, hotkeys: [] });
+    await render();
+    expect(root.textContent).toContain("Turn the overlay on, then bring the program to the front once");
+    const file = field("new-program-file");
+    file.value = "D:\\Games\\Gw2-64.exe";
+    file.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    button("Add").click();
+    await settle();
+    expect(saved()).toEqual([]);
+    expect(root.querySelector("[role='alert']")?.textContent).toContain("without its folder");
+    file.value = "Gw2-64.exe";
+    file.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    button("Add").click();
+    await settle();
+    expect(saved().at(-1)?.["programs"]).toEqual([{ id: "", name: "Gw2-64", process: "Gw2-64.exe", title: null, showOverlay: true }]);
+    expect(field("new-program-file").value).toBe("");
+  });
+
+  it("says when sotyware cannot tell which program is in front", async () => {
+    current = status({ frontNote: "this desktop session uses Wayland, which does not let applications register global shortcuts" });
+    await render();
+    expect(root.textContent).toContain("sotyware cannot tell which program is in front here: this desktop session uses Wayland");
+  });
+
+  it("reads the programs again when the overlay kept notes for one", async () => {
+    await render();
+    const reads = calls.filter((c) => c.cmd === "overlay_config").length;
+    cfg = { ...config(), settings: settings({ programs: [gw2()] }) };
+    send({ programsSeq: 1 });
+    await settle();
+    expect(calls.filter((c) => c.cmd === "overlay_config")).toHaveLength(reads + 1);
+    expect(root.querySelector(".program-name")?.textContent).toContain("Guild Wars 2");
+  });
+});
+
+describe("what Rust sends", () => {
+  it("is checked field by field, the programs and the programs seen in front too", () => {
+    const front = { name: "Guild Wars 2", process: "Gw2-64.exe", title: "Guild Wars 2", program: null };
+    const st = parseStatus(status({ program: { id: "program-1", name: "Guild Wars 2" }, front, recentPrograms: [front], programsSeq: 3 }));
+    expect([st.program, st.front, st.recentPrograms, st.programsSeq, st.frontNote]).toEqual([
+      { id: "program-1", name: "Guild Wars 2" },
+      front,
+      [front],
+      3,
+      null,
+    ]);
+    expect(() => parseStatus(status({ recentPrograms: [{ ...front, process: 1 }] }))).toThrow("invalid program seen in front");
+    expect(() => parseStatus(status({ program: { id: "program-1" } }))).toThrow("invalid program");
+    const { programsSeq: _gone, ...older } = status();
+    expect(() => parseStatus(older)).toThrow("invalid overlay status");
+    const program = { id: "program-1", name: "GW2", process: "Gw2-64.exe", title: null, showOverlay: false };
+    expect(parseSettings(settings({ programs: [program] })).programs).toEqual([program]);
+    expect(() => parseSettings(settings({ programs: [{ ...program, showOverlay: "yes" }] }))).toThrow("invalid program");
+    expect(() => parseSettings(settings({ programs: undefined }))).toThrow("invalid overlay settings");
   });
 });

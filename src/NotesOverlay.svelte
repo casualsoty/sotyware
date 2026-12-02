@@ -10,9 +10,11 @@
   import { lineRange, parseItem, plainText, parseInline, searchNotes, taskProgress, toggleTask, type Edit } from "./noteMarkdown";
   import {
     BODY_MAX,
+    closeNote,
     createNote,
     deleteNote,
     duplicateNote,
+    keepNotesForProgram,
     listNotes,
     moveNote,
     openNoteLink,
@@ -31,7 +33,9 @@
     type FocusTarget,
     type Note,
     type NoteOrder,
+    type OpenNotes,
     type OverlayStatus,
+    type ProgramRef,
   } from "./notesOverlay";
 
   // The gaming notes overlay's own window (ADR-052,
@@ -40,9 +44,18 @@
   // the notes, edits them (autosaved) and drives the window through
   // commands. Passive, the window ignores the mouse and this page takes no
   // keyboard: it only shows the note.
+  //
+  // The tabs are the notes open in the note set Rust shows: the general
+  // one, or a program's (ADR-055), which Rust switches to when that
+  // program comes to the front. Closing a tab keeps the note; the search
+  // (with nothing typed: the notes not open) opens it again.
 
   let status = $state<OverlayStatus | null>(null);
   let notes = $state<Note[]>([]);
+  /** The ids of the open notes (the tabs); their order is the notes'. */
+  let open = $state<string[]>([]);
+  /** Whose notes these are: a program's, or the general ones. */
+  let program = $state<ProgramRef | null>(null);
   let activeId = $state<string | null>(null);
   let loaded = $state(false);
   let error = $state<string | null>(null);
@@ -53,6 +66,8 @@
   let searching = $state(false);
   let query = $state("");
   let menuFor = $state<string | null>(null);
+  /** The program menu at the start of the tabs is open. */
+  let programMenu = $state(false);
   let opacityOpen = $state(false);
   let opacityDraft = $state<number | null>(null);
   let confirming = $state<Note | null>(null);
@@ -65,12 +80,18 @@
   let searchInput: HTMLInputElement | undefined = $state();
   let tabStrip: HTMLDivElement | undefined = $state();
 
-  const active = $derived(notes.find((n) => n.id === activeId) ?? null);
+  const tabs = $derived(notes.filter((n) => open.includes(n.id)));
+  const closed = $derived(notes.filter((n) => !open.includes(n.id)));
+  const active = $derived(tabs.find((n) => n.id === activeId) ?? null);
   const passive = $derived(status?.mode === "passive");
   const collapsed = $derived(status?.collapsed ?? false);
   const opacity = $derived(opacityDraft ?? status?.opacity ?? 88);
   const progress = $derived(active === null ? { done: 0, total: 0 } : taskProgress(active.body));
   const hits = $derived(searching && query.trim() !== "" ? searchNotes(notes, query) : []);
+  /** Searching with nothing typed: the notes not open, to open one. */
+  const picking = $derived(searching && query.trim() === "");
+  /** The program in front, when the overlay could keep its notes for it. */
+  const keepable = $derived(status?.front !== null && status?.front !== undefined && status.front.program === null ? status.front : null);
   const modeKeys = $derived(status?.hotkeys.find((h) => h.action === "toggle-mode" && h.registered)?.keys ?? null);
   const nextTask = $derived(active === null ? null : firstOpenTask(active.body));
   const shownNotice = $derived(status?.notice !== null && status?.notice !== dismissedNotice ? (status?.notice ?? null) : null);
@@ -214,8 +235,12 @@
         const mine = notes.find((x) => x.id === n.id);
         return mine !== undefined && autosave.pending(n.id) ? { ...n, title: mine.title, body: mine.body } : n;
       });
-      if (!notes.some((n) => n.id === activeId)) {
-        activeId = list.activeNote;
+      open = list.open;
+      program = list.program;
+      // Rust switched to another set, or the note shown went: what was
+      // typed is saved and the editor closed first.
+      if (activeId === null || !open.includes(activeId)) {
+        showNote(list.activeNote, false);
       }
     } catch (e) {
       error = message(e);
@@ -225,6 +250,7 @@
   function enterPassive(): void {
     closeEditor(false);
     menuFor = null;
+    programMenu = false;
     opacityOpen = false;
     searching = false;
     confirming = null;
@@ -236,6 +262,8 @@
 
   // ------------------------------------------------------------- notes
 
+  /** Shows note `id`, opening it if it was closed (Rust does the same
+   * when told). */
   function showNote(id: string | null, tell = true): void {
     if (activeId !== null && activeId !== id) {
       void autosave.flush(activeId);
@@ -245,22 +273,61 @@
     }
     menuFor = null;
     activeId = id;
+    if (id !== null && !open.includes(id)) {
+      open = [...open, id];
+    }
     if (id !== null && tell) {
-      void selectNote(id).catch((e: unknown) => {
-        error = message(e);
-      });
+      void selectNote(id)
+        .then((r) => applyOpen(r, false))
+        .catch((e: unknown) => {
+          error = message(e);
+        });
     }
     void tick().then(() => document.getElementById(`tab-${id ?? ""}`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" }));
   }
 
+  /** Rust's answer about the tabs: the open notes and, if `show`, the
+   * note it shows now. */
+  function applyOpen(r: OpenNotes, show: boolean): void {
+    open = r.open;
+    if (show) {
+      showNote(r.activeNote, false);
+    }
+  }
+
   function step(by: number): void {
-    if (notes.length === 0) {
+    if (tabs.length === 0) {
       return;
     }
-    const i = notes.findIndex((n) => n.id === activeId);
-    const next = notes[(((i < 0 ? 0 : i) + by) % notes.length + notes.length) % notes.length];
+    const i = tabs.findIndex((n) => n.id === activeId);
+    const next = tabs[(((i < 0 ? 0 : i) + by) % tabs.length + tabs.length) % tabs.length];
     if (next !== undefined) {
       showNote(next.id);
+    }
+  }
+
+  /** Closes note `n`'s tab; the note stays (what was typed is saved
+   * first) and the next tab shows. */
+  async function closeTab(n: Note): Promise<void> {
+    menuFor = null;
+    try {
+      await autosave.flush(n.id);
+      if (activeId === n.id) {
+        closeEditor(false);
+      }
+      const r = await closeNote(n.id);
+      applyOpen(r, activeId === n.id || activeId === null);
+    } catch (e) {
+      error = message(e);
+    }
+  }
+
+  async function keepForProgram(): Promise<void> {
+    programMenu = false;
+    try {
+      program = await keepNotesForProgram();
+    } catch (e) {
+      error = message(e);
     }
   }
 
@@ -269,6 +336,7 @@
     try {
       const n = await createNote();
       notes = [...notes, n];
+      open = [...open, n.id];
       showNote(n.id, false);
       await tick();
       titleInput?.focus();
@@ -299,10 +367,24 @@
     }
   }
 
+  /** Moves note `n` to tab `index` (counted without it): Rust moves it
+   * right before the tab now there, or after the last one, in the order
+   * of every note. */
   async function move(n: Note, index: number): Promise<void> {
     menuFor = null;
+    const rest = tabs.filter((t) => t.id !== n.id);
+    const others = notes.filter((x) => x.id !== n.id);
+    const k = Math.max(0, index);
+    const before = rest[k];
+    const last = rest[rest.length - 1];
+    const at =
+      before !== undefined
+        ? others.findIndex((x) => x.id === before.id)
+        : last !== undefined
+          ? others.findIndex((x) => x.id === last.id) + 1
+          : 0;
     try {
-      applyOrder(await moveNote(n.id, Math.max(0, index)));
+      applyOrder(await moveNote(n.id, Math.max(0, at)));
     } catch (e) {
       error = message(e);
     }
@@ -315,6 +397,7 @@
       await autosave.flush(n.id);
       const { note, order } = await duplicateNote(n.id);
       notes = [...notes, note];
+      open = [...open, note.id];
       applyOrder(order);
       showNote(note.id, false);
     } catch (e) {
@@ -328,6 +411,7 @@
     try {
       const next = await deleteNote(n.id);
       notes = notes.filter((x) => x.id !== n.id);
+      open = open.filter((x) => x !== n.id);
       activeId = null;
       showNote(next, false);
     } catch (e) {
@@ -526,8 +610,14 @@
   // -------------------------------------------------------------- tabs
 
   function onTabKey(e: KeyboardEvent, index: number): void {
-    const n = notes[index];
+    const n = tabs[index];
     if (n === undefined) {
+      return;
+    }
+    if (e.key === "Delete" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      e.preventDefault();
+      const next = tabs[index + 1] ?? tabs[index - 1];
+      void closeTab(n).then(() => tick().then(() => document.getElementById(`tab-${next?.id ?? ""}`)?.focus()));
       return;
     }
     if (e.altKey && e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
@@ -536,7 +626,7 @@
       return;
     }
     const to =
-      e.key === "ArrowRight" ? index + 1 : e.key === "ArrowLeft" ? index - 1 : e.key === "Home" ? 0 : e.key === "End" ? notes.length - 1 : null;
+      e.key === "ArrowRight" ? index + 1 : e.key === "ArrowLeft" ? index - 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : null;
     if (to === null || e.altKey || e.ctrlKey || e.metaKey) {
       if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
         e.preventDefault();
@@ -545,7 +635,7 @@
       return;
     }
     e.preventDefault();
-    const next = notes[(to + notes.length) % notes.length];
+    const next = tabs[(to + tabs.length) % tabs.length];
     if (next !== undefined) {
       showNote(next.id);
       void tick().then(() => document.getElementById(`tab-${next.id}`)?.focus());
@@ -582,7 +672,7 @@
       tab.removeEventListener("pointerup", onUp);
       tab.removeEventListener("pointercancel", onUp);
       if (moving) {
-        const from = notes.findIndex((x) => x.id === n.id);
+        const from = tabs.findIndex((x) => x.id === n.id);
         const to = targetIndex(ev.clientX);
         dropAt = null;
         // Moving past itself: the index it ends at.
@@ -602,11 +692,20 @@
     showNote(n.id);
   }
 
+  /** A middle click closes a tab, as in a browser. */
+  function onTabAuxClick(e: MouseEvent, n: Note): void {
+    if (e.button === 1) {
+      e.preventDefault();
+      void closeTab(n);
+    }
+  }
+
   // -------------------------------------------------------------- search
 
   async function openSearch(): Promise<void> {
     searching = true;
     menuFor = null;
+    programMenu = false;
     await tick();
     searchInput?.focus();
     searchInput?.select();
@@ -628,7 +727,7 @@
       e.stopPropagation();
       closeSearch();
     } else if (e.key === "Enter") {
-      const first = hits[0];
+      const first = picking ? closed[0] : hits[0];
       if (first !== undefined) {
         e.preventDefault();
         pick(first.id);
@@ -646,9 +745,10 @@
       return;
     }
     if (e.key === "Escape") {
-      if (menuFor !== null || opacityOpen || searching) {
+      if (menuFor !== null || programMenu || opacityOpen || searching) {
         e.preventDefault();
         menuFor = null;
+        programMenu = false;
         opacityOpen = false;
         closeSearch();
       }
@@ -661,6 +761,12 @@
     if (key === "n" && !e.shiftKey) {
       e.preventDefault();
       void newNote();
+    } else if (key === "w" && e.ctrlKey && !e.shiftKey) {
+      // Ctrl only: ⌘W is macOS's Close Window, which hides the overlay.
+      e.preventDefault();
+      if (active !== null) {
+        void closeTab(active);
+      }
     } else if (key === "f" && !e.shiftKey) {
       e.preventDefault();
       void openSearch();
@@ -668,7 +774,7 @@
       e.preventDefault();
       step(e.key === "PageUp" || (e.key === "Tab" && e.shiftKey) ? -1 : 1);
     } else if (/^[1-9]$/.test(e.key) && !e.shiftKey) {
-      const n = notes[Number(e.key) - 1];
+      const n = tabs[Number(e.key) - 1];
       if (n !== undefined) {
         e.preventDefault();
         showNote(n.id);
@@ -683,6 +789,9 @@
     if (menuFor !== null && !e.target.closest(".menu, .menu-button")) {
       menuFor = null;
     }
+    if (programMenu && !e.target.closest(".program-wrap")) {
+      programMenu = false;
+    }
     if (opacityOpen && !e.target.closest(".opacity")) {
       opacityOpen = false;
     }
@@ -695,6 +804,8 @@
       try {
         const list = await listNotes();
         notes = list.notes;
+        open = list.open;
+        program = list.program;
         activeId = list.activeNote;
       } catch (e) {
         error = message(e);
@@ -846,14 +957,54 @@
             bind:value={query}
             type="search"
             class="search-field"
-            placeholder="Search notes"
+            placeholder="Search every note"
             aria-label="Search notes"
             onkeydown={onSearchKey}
           />
           <button type="button" class="ghost icon small" aria-label="Close the search" onclick={closeSearch}><Icon name="close" size={14} /></button>
         {:else}
+          <div class="program-wrap">
+            <button
+              type="button"
+              class="ghost icon small program-button"
+              class:on={program !== null}
+              aria-label={program === null ? "General notes" : `Notes for ${program.name}`}
+              aria-haspopup="menu"
+              aria-expanded={programMenu}
+              title={program === null ? "General notes" : `Notes for ${program.name}`}
+              onclick={() => {
+                programMenu = !programMenu;
+                menuFor = null;
+              }}><Icon name={program === null ? "note" : "game"} size={14} /></button
+            >
+            {#if programMenu}
+              <div class="menu program-menu" role="menu" aria-label={program === null ? "General notes" : `Notes for ${program.name}`}>
+                <p class="menu-head">{program === null ? "General notes" : `Notes for ${program.name}`}</p>
+                <p class="menu-hint">
+                  {program === null
+                    ? "Shown while none of your programs is in front."
+                    : `Shown since ${program.name} came to the front; the general notes come back when it closes.`}
+                </p>
+                {#if status?.frontNote}
+                  <p class="menu-hint">sotyware cannot tell which program is in front here: {status.frontNote}.</p>
+                {:else if keepable !== null}
+                  <button type="button" role="menuitem" onclick={() => void keepForProgram()}
+                    ><Icon name="game" size={13} />Keep these notes for {keepable.name}</button
+                  >
+                {/if}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onclick={() => {
+                    programMenu = false;
+                    void settings();
+                  }}><Icon name="settings" size={13} />Programs…</button
+                >
+              </div>
+            {/if}
+          </div>
           <div class="tabs" role="tablist" aria-label="Notes" bind:this={tabStrip}>
-            {#each notes as n, i (n.id)}
+            {#each tabs as n, i (n.id)}
               <button
                 type="button"
                 role="tab"
@@ -861,12 +1012,13 @@
                 class="tab"
                 class:pinned={n.pinned}
                 class:drop-before={dropAt === i}
-                class:drop-after={dropAt === notes.length && i === notes.length - 1}
+                class:drop-after={dropAt === tabs.length && i === tabs.length - 1}
                 aria-selected={n.id === activeId}
                 aria-controls={n.id === activeId ? "note-panel" : undefined}
-                tabindex={n.id === activeId ? 0 : -1}
-                title={titleOf(n)}
+                tabindex={n.id === activeId || (activeId === null && i === 0) ? 0 : -1}
+                title="{titleOf(n)} (middle-click or Delete closes the tab)"
                 onclick={() => onTabClick(n)}
+                onauxclick={(e) => onTabAuxClick(e, n)}
                 onkeydown={(e) => onTabKey(e, i)}
                 onpointerdown={(e) => onTabPointerDown(e, n)}
                 ondblclick={() => titleInput?.focus()}
@@ -881,8 +1033,12 @@
               >
             {/each}
           </div>
-          <button type="button" class="ghost icon small" aria-label="Search notes (Ctrl+F)" title="Search (Ctrl+F)" onclick={() => void openSearch()}
-            ><Icon name="search" size={14} /></button
+          <button
+            type="button"
+            class="ghost icon small"
+            aria-label="Open or search notes (Ctrl+F)"
+            title="Open or search notes (Ctrl+F)"
+            onclick={() => void openSearch()}><Icon name="search" size={14} /></button
           >
           <button type="button" class="ghost icon small" aria-label="New note (Ctrl+N)" title="New note (Ctrl+N)" onclick={() => void newNote()}
             ><Icon name="plus" size={14} /></button
@@ -892,13 +1048,29 @@
     {/if}
 
     <div class="content" id="note-panel" role={passive ? undefined : "tabpanel"} aria-labelledby={active === null || passive ? undefined : `tab-${active.id}`}>
-      {#if searching && query.trim() !== ""}
+      {#if picking}
+        {#if closed.length > 0}
+          <ul class="hits" aria-label="Notes not open">
+            {#each closed as n (n.id)}
+              <li>
+                <button type="button" onclick={() => pick(n.id)}>
+                  <span class="hit-title">{titleOf(n)}</span>
+                  <span class="hit-snippet">Not open{program === null ? "" : ` with ${program.name}`}: open it</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="muted-line">Every note is open. Type to search them.</p>
+        {/if}
+      {:else if searching}
         <ul class="hits" aria-label="Search results">
           {#each hits as h (h.id)}
             <li>
               <button type="button" onclick={() => pick(h.id)}>
                 <span class="hit-title">{h.title.trim() === "" ? "Untitled" : h.title}</span>
                 {#if h.snippet !== ""}<span class="hit-snippet">{h.snippet}</span>{/if}
+                {#if !open.includes(h.id)}<span class="hit-snippet">Not open: open it</span>{/if}
               </button>
             </li>
           {:else}
@@ -907,12 +1079,23 @@
         </ul>
       {:else if !loaded}
         <p class="muted-line" role="status">Loading…</p>
-      {:else if active === null}
+      {:else if notes.length === 0}
         <div class="no-notes">
           <p>No notes yet.</p>
           {#if !passive}
             <button type="button" class="primary small" onclick={() => void newNote()}><Icon name="plus" size={14} />New note</button>
             <p class="hint-line">Checklists, routes, boss strategies: anything you want to see while you play.</p>
+          {/if}
+        </div>
+      {:else if active === null}
+        <div class="no-notes">
+          <p>{program === null ? "No note open." : `No note open for ${program.name}.`}</p>
+          {#if !passive}
+            <div class="row-actions">
+              <button type="button" class="primary small" onclick={() => void openSearch()}><Icon name="search" size={14} />Open a note</button>
+              <button type="button" class="small" onclick={() => void newNote()}><Icon name="plus" size={14} />New note</button>
+            </div>
+            <p class="hint-line">The notes you open here come back {program === null ? "next time" : `whenever ${program.name} comes to the front`}.</p>
           {/if}
         </div>
       {:else}
@@ -951,14 +1134,15 @@
               >
               {#if menuFor === active.id}
                 {@const n = active}
-                {@const index = notes.findIndex((x) => x.id === n.id)}
+                {@const index = tabs.findIndex((x) => x.id === n.id)}
                 <div class="menu" role="menu" aria-label="Note actions">
+                  <button type="button" role="menuitem" onclick={() => void closeTab(n)}><Icon name="close" size={13} />Close tab (keeps the note)</button>
                   <button type="button" role="menuitem" onclick={() => void pin(n)}><Icon name="pin" size={13} />{n.pinned ? "Unpin" : "Pin to the front"}</button>
                   <button type="button" role="menuitem" onclick={() => void duplicate(n)}><Icon name="copy" size={13} />Duplicate</button>
                   <button type="button" role="menuitem" disabled={index <= 0} onclick={() => void move(n, index - 1)}
                     ><Icon name="arrow-left" size={13} />Move left</button
                   >
-                  <button type="button" role="menuitem" disabled={index >= notes.length - 1} onclick={() => void move(n, index + 1)}
+                  <button type="button" role="menuitem" disabled={index >= tabs.length - 1} onclick={() => void move(n, index + 1)}
                     ><Icon name="move" size={13} />Move right</button
                   >
                   <button
@@ -1298,6 +1482,43 @@
 
   .menu button.danger {
     color: #f08a80;
+  }
+
+  .program-wrap {
+    position: relative;
+    flex: none;
+  }
+
+  .program-button.on {
+    color: var(--ov-accent);
+  }
+
+  .program-menu {
+    right: auto;
+    left: 0;
+    width: max-content;
+    max-width: 17rem;
+  }
+
+  /* Paragraphs: WebKitGTK leaves a flex item span's text out of the
+     accessibility tree (frontend.md). */
+  .menu-head {
+    margin: 0;
+    padding: var(--space-1) var(--space-2) 0;
+    font-weight: var(--weight-semibold);
+  }
+
+  .menu-hint {
+    margin: 0;
+    padding: 2px var(--space-2) var(--space-1);
+    color: var(--ov-muted);
+    font-size: 0.85em;
+  }
+
+  .row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
   }
 
   .alert {

@@ -49,6 +49,11 @@ function status(over: Record<string, unknown> = {}): Parameters<OverlayModel["pu
     noteCount: notes.length,
     hotkeys: [],
     shortcutsNote: null,
+    program: null,
+    front: null,
+    recentPrograms: [],
+    programsSeq: 0,
+    frontNote: null,
     notice: null,
     storageError: null,
     ...over,
@@ -81,7 +86,7 @@ beforeEach(() => {
     }
     switch (cmd) {
       case "list_notes":
-        return { notes: notes.map((n) => ({ ...n })), activeNote: "boss" };
+        return { notes: notes.map((n) => ({ ...n })), activeNote: "boss", open: notes.map((n) => n["id"]), program: null };
       case "save_note": {
         const n = notes.find((x) => x["id"] === p["id"]);
         if (n) {

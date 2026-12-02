@@ -23,7 +23,15 @@
 # Ctrl+Shift+F2 (passive) the same click reaches the game below, and
 # Ctrl+Shift+F2 again makes it interactive with the keyboard; Ctrl+Shift+F3
 # creates a note and puts the cursor in its title; Ctrl+Shift+F5 and
-# Ctrl+Shift+F4 switch notes. Collapse leaves only the title bar, Expand
+# Ctrl+Shift+F4 switch notes. Then the notes of the program in front
+# (ADR-055): the overlay's program menu keeps the notes open for the game
+# (stored as a program named after its window), a tab closed there leaves
+# one, another program's window in front (a window of this driver whose
+# _NET_WM_PID is a `sleep` child's) changes nothing, the game's window
+# closing brings the general notes back, and a new game window brings the
+# game's notes back and, the overlay hidden, shows it without taking the
+# keyboard and hides it again when it closes; Settings offers the other
+# program seen in front and removes the game. Collapse leaves only the title bar, Expand
 # brings the note back; Centre left, Mid centre right and Top left in the
 # settings each move the open overlay there (overlay::placement's numbers);
 # then, the select focused once and never again, four Downs half a second
@@ -38,6 +46,7 @@
 # window, the shortcuts registered again, the choice saved), and three
 # Spaces half a second apart leave it off: the window destroyed, every
 # shortcut released, the notes kept.
+import json
 import re
 
 import test_profile as tp  # cloud_ui.py put this folder on sys.path
@@ -226,6 +235,24 @@ def make_game(x, y, width, height):
     return w
 
 
+def make_window(title, pid, x, y, width, height):
+    """A plain window titled `title` whose _NET_WM_PID is `pid`: the
+    program sotyware names it after."""
+    w = X.XCreateSimpleWindow(dpy, ROOT, x, y, width, height, 0, 0, 0x404040)
+    X.XStoreName(dpy, w, title.encode())
+    owner = (ctypes.c_ulong * 1)(pid)
+    X.XChangeProperty(dpy, w, NET_WM_PID, 6, 32, 0, owner, 1)
+    X.XMapWindow(dpy, w)
+    X.XSync(dpy, 0)
+    wait_for(lambda: mapped(w), 5)
+    return w
+
+
+def destroy(w):
+    X.XDestroyWindow(dpy, w)
+    X.XSync(dpy, 0)
+
+
 def pump():
     ev = AnyXEvent()
     while X.XPending(dpy) > 0:
@@ -393,6 +420,56 @@ def choose(label, option):
             return False
     time.sleep(0.4)
     return True
+
+
+# The roles of what can be pressed. WebKitGTK gives a button that opens a
+# menu (aria-haspopup) another role than a plain button.
+CONTROL_ROLES = {Atspi.Role.PUSH_BUTTON, Atspi.Role.MENU_ITEM, Atspi.Role.TOGGLE_BUTTON, Atspi.Role.COMBO_BOX}
+for _role in ("PUSH_BUTTON_MENU", "MENU_BUTTON"):
+    if hasattr(Atspi.Role, _role):
+        CONTROL_ROLES.add(getattr(Atspi.Role, _role))
+
+
+def controls():
+    """(name, node) of everything that can be pressed, in both windows."""
+    return [(n.strip(), node) for r, n, _, node in nodes(pid) if r in CONTROL_ROLES]
+
+
+def do_named(name):
+    """Acts on the control named `name`: a button, a menu's item, a
+    button that opens a menu."""
+    for n, node in controls():
+        if n == name:
+            return Atspi.Action.do_action(node, 0)
+    found = [(r.value_nick, n.strip()) for r, n, _, _ in nodes(pid) if n.strip() == name]
+    print(f"  no control {name!r} (named so: {found}); controls: {[n for n, _ in controls()][:40]}", flush=True)
+    return False
+
+
+def named(name):
+    return any(n == name for n, _ in controls())
+
+
+def program_button():
+    """The overlay's program button: "General notes" or "Notes for …"."""
+    return next((n for n, _ in controls() if n == "General notes" or (n.startswith("Notes for ") and n != "Notes for each program")), None)
+
+
+def stored_programs():
+    """(name, process, title, showOverlay) of each program in the stored
+    settings."""
+    try:
+        with sqlite3.connect(f"file:{NOTES_DB}?mode=ro", uri=True) as db:
+            row = db.execute("SELECT data FROM overlay_documents WHERE name = 'settings'").fetchone()
+    except sqlite3.Error:
+        return None
+    if row is None:
+        return []
+    return [(q["name"], q["process"], q["title"], q["showOverlay"]) for q in json.loads(row[0]).get("programs", [])]
+
+
+def tab_names():
+    return [n for n, _ in note_tabs()]
 
 
 def notes_rows():
@@ -587,6 +664,65 @@ check("Ctrl+Shift+F5: the next note (round to the first)", wait_for(lambda: sele
 shortcut("F4")
 check("Ctrl+Shift+F4: the previous note", wait_for(lambda: selected_note() == "Route", 5), str(note_tabs()))
 check("switching notes by shortcut leaves the keyboard to the game", active_window() == GAME)
+
+# ---- the notes of the program in front (ADR-055) ----
+# This driver's own program, as sotyware names it (/proc/<pid>/exe).
+ME = os.path.basename(os.readlink(f"/proc/{os.getpid()}/exe"))
+GAME_NAME = "sotyware e2e game"
+check("the overlay's program button says the general notes are shown",
+      wait_for(lambda: program_button() == "General notes", 5), str(program_button()))
+ok = do_named("General notes") and wait_for(lambda: named(f"Keep these notes for {GAME_NAME}"), 5)
+check("its menu offers to keep these notes for the game in front", bool(ok))
+ok = ok and do_named(f"Keep these notes for {GAME_NAME}")
+ok = ok and wait_for(lambda: stored_programs() == [(GAME_NAME, ME, None, True)], 10)
+check("Keep these notes for…: the game is a program in the stored settings, named after its window",
+      bool(ok), f"{stored_programs()}, want {[(GAME_NAME, ME, None, True)]}")
+check("…and the overlay says whose notes it shows",
+      wait_for(lambda: program_button() == f"Notes for {GAME_NAME}", 5), str(program_button()))
+ok = page_tab("Route") and wait_for(lambda: selected_note() == "Route", 5)
+ok = ok and do_named("More actions for this note") and wait_for(lambda: named("Close tab (keeps the note)"), 5)
+ok = ok and do_named("Close tab (keeps the note)") and wait_for(lambda: note_tabs() == [("Boss strategy", True)], 5)
+check("Close tab in the game's notes: one tab left, shown, both notes kept",
+      bool(ok) and len(notes_rows()) == 2, f"{note_tabs()} {notes_rows()}")
+# Another program: a window whose _NET_WM_PID is a child's.
+other_proc = subprocess.Popen(["sleep", "600"])
+OTHER = make_window("sotyware e2e browser", other_proc.pid, 40, 500, 400, 300)
+check("another program's window has the keyboard", bool(activate(OTHER)))
+time.sleep(1)
+check("another program in front changes nothing: the game's notes stay",
+      program_button() == f"Notes for {GAME_NAME}" and tab_names() == ["Boss strategy"],
+      f"{program_button()} {note_tabs()}")
+destroy(GAME)
+ok = wait_for(lambda: program_button() == "General notes" and tab_names() == ["Boss strategy", "Route"], 10)
+check("the game's window closes: the general notes come back, both open", bool(ok), f"{program_button()} {note_tabs()}")
+ok = press(pid, "Hide the overlay (notes are kept)") and wait_for(lambda: overlay_shown() is None, 5)
+check("the overlay hidden by its close button", bool(ok))
+GAME = make_game(SCREEN[0] - 540, og[1] + 80, 520, 520)
+check("the game again, in front", bool(activate(GAME)))
+ok = wait_for(overlay_shown, 10)
+time.sleep(0.5)
+check("it shows the overlay by itself (the program asks for it), the game keeping the keyboard",
+      bool(ok) and active_window() == GAME, f"active {active_window():#x}, game {GAME:#x}")
+check("…with the game's notes as it left them",
+      wait_for(lambda: program_button() == f"Notes for {GAME_NAME}" and tab_names() == ["Boss strategy"], 5),
+      f"{program_button()} {note_tabs()}")
+destroy(GAME)
+ok = wait_for(lambda: overlay_shown() is None, 10)
+check("the game closes: the overlay hides again, as it was before", bool(ok))
+ok = press(pid, "Show overlay") if open_overlay_settings() else False
+ok = ok and wait_for(overlay_shown, 5)
+check("shown again from the settings: the general notes",
+      bool(ok) and wait_for(lambda: program_button() == "General notes" and tab_names() == ["Boss strategy", "Route"], 5),
+      f"{program_button()} {note_tabs()}")
+check("Settings › Notes overlay lists the game, and offers the other program seen in front",
+      wait_for(lambda: named(f"Remove {GAME_NAME}") and named("Add sotyware e2e browser"), 5))
+ok = press(pid, f"Remove {GAME_NAME}") and wait_for(lambda: stored_programs() == [], 10)
+check("Remove: no program stored any more, the game offered again",
+      bool(ok) and wait_for(lambda: named(f"Add {GAME_NAME}"), 5), str(stored_programs()))
+destroy(OTHER)
+other_proc.kill()
+other_proc.wait()
+og = geometry(overlay_window())
 
 # ---- collapse, placement, hiding ----
 ok = press(pid, "Collapse to the title bar") and wait_for(lambda: (geometry(overlay_window()) or (0, 0, 0, 0))[3] <= 40, 5)

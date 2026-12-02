@@ -11,15 +11,18 @@ holds several notes (Markdown with checklists, tabs, search, pins), can be
 moved, resized, made see-through, collapsed to its title bar and hidden,
 switches between **interactive** (it takes clicks and, when asked, the
 keyboard) and **passive** (clicks go through it to the game), and has its
-own global shortcuts. Notes and settings live in Rust; the overlay's page
-shows and edits them through commands.
+own global shortcuts. Its tabs are the notes *open*; each program the user
+keeps notes for has its own, brought back when that program comes to the
+front ([Programs](#programs), ADR-055). Notes and settings live in Rust;
+the overlay's page shows and edits them through commands.
 
 ## Pieces
 
 | Piece | File | Role |
 | --- | --- | --- |
-| `NotesOverlay` | `src-tauri/src/overlay/mod.rs` | Managed state: the notes' order and titles (never their text) and the settings in memory, the window's visibility, mode, collapse and tracked placement, the shortcuts and their dispatcher thread, the status and its subscribers, the 19 commands |
-| model | `overlay/model.rs` | Pure rules: `Note`, the display order (pinned first), moving, pinning, copies, next/previous, unique titles, title and text limits, which links may open, `OverlaySettings` and their validation, `OverlayAction` and the suggested chords, `OverlayState` |
+| `NotesOverlay` | `src-tauri/src/overlay/mod.rs` | Managed state: the notes' order and titles (never their text) and the settings in memory, the note sets and whose is shown, the window's visibility, mode, collapse and tracked placement, the shortcuts and the window in front on their dispatcher thread, the status and its subscribers, the 21 commands |
+| model | `overlay/model.rs` | Pure rules: `Note`, the display order (pinned first), moving, pinning, copies, unique titles, title and text limits, which links may open, `OverlaySettings` and their validation, `OverlayAction` and the suggested chords, `OverlayState`; `Program` and which program a window is, `NoteSet` (open, close, next/previous, the opening note), the programs seen in front |
+| window in front | `src-tauri/src/automation/input.rs`, `windows.rs`, `x11.rs` | `Backend::front_window`, `watch_front`, `track_window`: the window in front and the tracked window's end, from WinEvent hooks (Windows) or `_NET_ACTIVE_WINDOW` and `DestroyNotify` (X11) |
 | placement | `overlay/placement.rs` | Pure geometry: a new overlay at its place on the pointer's monitor (a corner, the middle of an edge, a third of the way across, the centre), a remembered one restored (through `window_state::restore_placement`), the collapsed height |
 | host | `overlay/host.rs` | `TauriHost`, the `OverlayHost` of the app: creates, places, shows, hides and destroys the window, click-through and focusability, the keyboard taken and given back, collapse |
 | focus | `overlay/focus.rs` (Windows) | The foreground window: given back, raised to the top of the topmost windows without activation, the window below |
@@ -41,8 +44,9 @@ shows and edits them through commands.
 - **Start** (`NotesOverlay::start`): unless the system offers no global
   shortcut (`native::shortcuts_unavailable`: Wayland, macOS), opens a
   backend for the shortcuts and its dispatcher thread
-  (`sotyware-overlay-hotkeys`); a failure there is shown, the overlay runs
-  without shortcuts. Registers the shortcuts, sets the default mode. When
+  (`sotyware-overlay-hotkeys`), which also watches the window in front
+  ([Programs](#programs)); a failure there is shown, the overlay runs
+  without shortcuts (or without following the program in front). Registers the shortcuts, sets the default mode. When
   the user turned it on (after `setup`), shows the window at once; at
   startup, `setup` calls `startup_finished`, which shows it on a worker
   thread only if `showAtStartup`.
@@ -201,7 +205,7 @@ feature stops, so with the feature off there is no overlay webview.
   revision (`conflict`) and saves nothing. After a conflict a page reads
   Rust's revision and saves the user's text again, so when both windows
   change the same note at the same moment the last save wins for the
-  whole note ([limitation](../status/limitations.md#notes-overlay-adr-052)).
+  whole note ([limitation](../status/limitations.md#gaming-notes-overlay-adr-052)).
   Each page's autosave (`noteAutosave.ts`) saves half a second
   after typing stops and at least every two seconds while typing goes on,
   one save at a time per note (typing during a save is saved after it), at
@@ -270,6 +274,79 @@ works.
   (without marks or checkboxes), ignoring case and accents, titles first,
   with the text around the match.
 
+## Programs
+
+ADR-055. The overlay keeps the notes open (its tabs) and the note shown
+apart for each **program** the user keeps notes for, and brings them back
+when that program comes to the front.
+
+- **Open notes and note sets**: the tabs are the notes open in the set
+  shown, in the notes' display order (pinned first). Closing a tab
+  (its menu's Close tab, Delete on the tab, a middle click, Ctrl+W)
+  keeps the note; the search, with nothing typed, lists the notes not
+  open, and picking one opens it (`select_note` opens a closed note).
+  Next and previous (shortcuts, Ctrl+Tab, Ctrl+1–9) go round the open
+  notes only. A set is the open notes and the one shown: one **general**
+  set, and one per program. A note created or duplicated opens in the set
+  shown (shown too, unless made on the dashboard); a deleted note leaves
+  every set. A state written before ADR-055 has every note open.
+- **Programs** (`Program`, in the settings): a name, the program's file
+  name (`Gw2-64.exe`, compared without case), optionally part of the
+  window title that must match too (for programs sharing a file: Java,
+  emulators, Wine on Linux), and whether to show the overlay with it. At
+  most 50; two programs may not recognise the same windows; a window
+  matching several belongs to the first that needs a title part, else
+  the first. Added by **Keep these notes for…** in the overlay's program
+  menu (`keep_notes_for_program`: the program in front, named after its
+  window title when that is at most 40 characters, else its file without
+  the extension; its set is a copy of the set shown, and its notes are
+  then the ones shown), or in Settings › Notes overlay › Notes for each
+  program, from the programs seen in front since the overlay started or
+  by file name (a new program starts with the notes open at that
+  moment). A reset keeps them, like the notes.
+- **The window in front** (`Backend::watch_front`, `FrontEvent`), from
+  the system's own events, no polling: on Windows an out-of-context
+  WinEvent hook (`EVENT_SYSTEM_FOREGROUND`) on the backend's input
+  thread; on X11 `PropertyNotify` of the root's `_NET_ACTIVE_WINDOW` on
+  the shortcut connection (reported once per window). Each report carries
+  the window's id, its program's file (Windows
+  `QueryFullProcessImageNameW`, X11 `_NET_WM_PID` and `/proc/<pid>/exe`),
+  its title, and whether it is sotyware's own; the dispatcher thread
+  handles it (`NotesOverlay::on_front`). At start, the window in front
+  then is handled the same way.
+- **Switching**: a program's window in front shows its set (the note
+  shown last there, or the first open one when `openNote` says so), and
+  the overlay's page is told (`notesSeq`, `activeSeq`). A window of any
+  other program changes nothing, so the game's notes stay while the user
+  looks something up; sotyware's own windows never count, nor are they
+  "the program in front". The window that brought the set is **tracked**
+  (`Backend::track_window`): when it is destroyed (`FrontEvent::Gone`;
+  Windows `EVENT_OBJECT_DESTROY` from a hook limited to its process, X11
+  `DestroyNotify` from `StructureNotifyMask` on that window only; a
+  window gone already is reported at once), the general set comes back,
+  unless another window of the program is in front (then that one is
+  tracked). Removing the program whose notes are shown brings the
+  general set back too. sotyware starts, and the feature starts, with
+  the general set.
+- **Shown with the program** (`showOverlay`, on for a program kept from
+  the overlay or added in the settings): when its set comes while the
+  overlay is hidden, the overlay shows without taking the keyboard; when
+  its window closes, it hides again, only if it was hidden before.
+- **Seen in front**: the last eight programs seen in front (by file,
+  latest first, with the program they are), kept in memory while the
+  feature runs and cleared when it stops; never stored. The status
+  carries them (`recentPrograms`), the program in front (`front`), whose
+  notes are shown (`program`), a counter the settings follow when the
+  overlay kept notes for a program (`programsSeq`), and why the program
+  in front cannot be followed (`frontNote`: no backend on Wayland or
+  macOS, or the system refused the hook).
+- **Pages**: the overlay's strip starts with the program button (a
+  gamepad for a program's notes, a note for the general ones), whose menu
+  says whose notes these are, offers Keep these notes for the program in
+  front (when it has none) and opens the settings. With no note open it
+  says so ("No note open for Guild Wars 2.") and offers Open a note and
+  New note.
+
 ## Shortcuts
 
 | Action | Suggested | What it does |
@@ -277,8 +354,8 @@ works.
 | Show or hide the overlay | Ctrl+Shift+F1 | Hidden → shown (no keyboard taken); shown → hidden (keyboard given back) |
 | Interactive / passive | Ctrl+Shift+F2 | Switches; to interactive it takes the keyboard; hidden → shown, interactive, with the keyboard |
 | New note | Ctrl+Shift+F3 | Creates one, shows the overlay, interactive, the cursor in its title |
-| Previous note | Ctrl+Shift+F4 | The note before, going round; shows the overlay if hidden |
-| Next note | Ctrl+Shift+F5 | The note after, going round |
+| Previous note | Ctrl+Shift+F4 | The open note before, going round; shows the overlay if hidden |
+| Next note | Ctrl+Shift+F5 | The open note after, going round |
 
 - **Native**, through a second instance of the autoclicker's platform
   `Backend` (ADR-050) of which only `register_hotkey`,
@@ -327,16 +404,25 @@ pixels), `anchor` (`top-right` by default; `top-left`, `bottom-left`,
 `mid-center-left`, `mid-center-right`; the page lists them as they lie on
 the screen), `rememberPlacement` (on), `defaultMode` (interactive),
 `showAtStartup` (off), `newNote` (empty, or a first checklist item),
-`openNote` (the last one shown, or the first pinned one), `shortcuts`
-(one `{ chord, enabled }` per action). The overlay's opacity control
-saves `opacity` too. Settings a newer sotyware stored are not read and
-left alone until the user saves. A reset deletes the document (the
-defaults again), forgets the place, expands an open overlay, puts it at
-its default place and mode; the notes stay.
+`openNote` (the last one shown, or the first pinned one, whenever a set's
+notes open), `shortcuts` (one `{ chord, enabled }` per action),
+`programs` (ADR-055: `{ id, name, process, title, showOverlay }` each;
+absent in older settings, read as none; a program saved without an id
+gets `program-…`). The overlay's opacity control saves `opacity` too.
+Settings a newer sotyware stored are not read and left alone until the
+user saves. A reset deletes the document (the defaults again; with
+programs, the defaults with them), forgets the place, expands an open
+overlay, puts it at its default place and mode; the notes and the
+programs stay.
 
-`OverlayState` (JSON, `formatVersion` 1): `collapsed`, `activeNote`, and
-`placement` (`window_state::Saved`: outer position, inner size of the
-expanded overlay, scale). Written only when it changed.
+`OverlayState` (JSON, `formatVersion` 1): `collapsed`, `activeNote` (the
+general set's note shown), `placement` (`window_state::Saved`: outer
+position, inner size of the expanded overlay, scale), `openNotes` (the
+general set's open notes; absent in a state written before ADR-055: every
+note open) and `programs` (each program's `{ open, activeNote }` by
+program id). Written only when it changed: when the overlay hides or
+loses the focus, a tab closes or a closed note opens, a program is kept,
+the settings are saved, the feature stops and at exit.
 
 ## Storage
 
@@ -353,20 +439,23 @@ not backed up by sotyware.
 
 ## Commands
 
-19 commands, each with one `allow-<command>` permission. The overlay's
+21 commands, each with one `allow-<command>` permission. The overlay's
 window (capability `notes-overlay`, `capabilities/overlay.json`):
 `watch_overlay`, `unwatch_overlay`, `set_overlay_visible`,
 `set_overlay_mode`, `set_overlay_collapsed`, `set_overlay_opacity`,
 `open_overlay_settings`, `open_note_link`, `list_notes`, `create_note`,
 `save_note`, `delete_note`, `duplicate_note`, `set_note_pinned`,
-`move_note`, `select_note`, plus `core:window:allow-start-dragging` and
+`move_note`, `select_note` (opens a closed note; returns the open notes),
+`close_note` and `keep_notes_for_program` (ADR-055), plus
+`core:window:allow-start-dragging` and
 `core:window:allow-start-resize-dragging`. The dashboard (`default`):
 `watch_overlay`, `unwatch_overlay`, `overlay_config`,
 `save_overlay_settings`, `reset_overlay`, `set_overlay_visible`,
 `set_overlay_mode`, and for the Notes page `open_note_link`,
 `list_notes`, `create_note`, `save_note`, `delete_note`,
-`duplicate_note`, `set_note_pinned`, `move_note` (not `select_note`:
-which note the overlay shows stays its own choice). Errors are `{ kind, message }` with the kinds
+`duplicate_note`, `set_note_pinned`, `move_note` (not `select_note`,
+`close_note` or `keep_notes_for_program`: which notes the overlay has
+open and shows stays its own choice). Errors are `{ kind, message }` with the kinds
 `invalid-input`, `not-found`, `conflict`, `limit`, `feature-off`,
 `storage`, `window`.
 
@@ -376,13 +465,19 @@ most every 40 ms when something changed): `running`, `visible`, `mode`,
 `notesSeq` and `dashboardNotesSeq`, `focusSeq` and `focusTarget`, `settingsSeq` (the overlay
 asked for its settings: the dashboard opens Settings › Notes overlay),
 `noteCount`, the shortcuts with their keys and registration,
-`shortcutsNote`, `notice`, `storageError`.
+`shortcutsNote`, `program`, `front`, `recentPrograms`, `programsSeq`,
+`frontNote` ([Programs](#programs)), `notice`, `storageError`.
+`list_notes` returns every note, the note shown, the open notes and whose
+they are (`program`).
 
 ## Testing
 
 - **Model and placement** (`overlay/model.rs`, `placement.rs`): order,
   moves, pins, copies, stepping, titles, limits, links, settings
-  validation and shapes, state parsing, every place to open at (the
+  validation and shapes, state parsing, programs (matching, the more
+  precise first, cleaning and refusals, names from windows, the programs
+  seen in front), note sets (open, show, close, step, the opening note,
+  an older state), every place to open at (the
   thirds the same from either side, a wide overlay kept inside the
   margins), logical sizes and scaling, negative coordinates, restore and
   the pointer's monitor.
@@ -395,22 +490,40 @@ asked for its settings: the dashboard opens Settings › Notes overlay),
   moved back onto a monitor), interactive and passive and the keyboard,
   collapse, placement, every shortcut, registration without leaks or
   duplicates, a chord another program or the autoclicker holds, no
-  shortcut system, the status shape. `the_autoclicker_and_the_overlay_name_each_other`
+  shortcut system, the status shape; open and closed notes (an older
+  state, closing, reopening, new notes, next and previous), programs
+  (switching, other programs and sotyware's own windows changing
+  nothing, the tracked window's end, another window of the program,
+  showing and hiding with it, keeping notes for the program in front,
+  programs saved and removed in the settings, a reset, the backend's own
+  events through the mock, no word of the window in front, the programs
+  seen in front). `the_autoclicker_and_the_overlay_name_each_other`
   runs the real autoclicker service against the overlay's claims.
+- **The window in front, natively** (opt-in): on a private Xvfb,
+  `automation::x11::tests::the_x11_backend_reports_the_window_in_front_and_its_end`
+  plays the window manager (`_NET_ACTIVE_WINDOW`) and destroys windows;
+  on Windows, `automation::windows::desktop::the_end_of_a_tracked_window_is_reported`
+  (a private desktop will do) and
+  `the_window_coming_to_the_front_is_reported` (takes the foreground of
+  the real desktop).
 - **Storage** (`storage/notes.rs`): reopen, exact text, the two
   documents, a newer or corrupt database refused and left alone, the
   schema.
 - **Frontend**: `src/noteMarkdown.test.ts` (parsing, emojis, editing
   keys, search), `src/noteEmoji.test.ts` (the set, what the menu types), `src/noteAutosave.test.ts` (timing, ordering, failures, on
-  fake timers), `src/NotesOverlay.test.ts` (the overlay's page),
+  fake timers), `src/NotesOverlay.test.ts` (the overlay's page, open notes and the program menu),
   `src/Notes.test.ts` (the dashboard's Notes page: editing, formatting,
   checklists, links, the note actions, search, following the overlay's
   changes, a conflict, the overlay off),
-  `src/NotesOverlaySettings.test.ts` (the settings tab), `src/App.test.ts`
+  `src/NotesOverlaySettings.test.ts` (the settings tab, the programs
+  card, what Rust sends), `src/App.test.ts`
   (the Overview's card, the settings request).
 - **On X11, for real** (opt-in): the `overlay` phase of
   `tests/desktop/cloud-ui.sh` on its private Xvfb with openbox, through
-  AT-SPI and XTest, with a window of the driver playing the game
+  AT-SPI and XTest, with a window of the driver playing the game, and
+  the program checks of ADR-055 (keeping notes for the game, another
+  program in front, the game's window closing, showing and hiding with
+  it, the settings' programs)
   ([testing.md](../development/testing.md#notes-overlay-tests)).
 - **On Windows** (opt-in): `tests/desktop/windows-overlay.ps1` through UI
   Automation, unattended on a private desktop (styles, places, modes,

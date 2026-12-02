@@ -80,7 +80,14 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   (merge `fe816d1`); tested
   with real input on a private Xvfb and on the maintainer's Windows 11
   desktop (80/80 three times on 2026-11-24), and on a Windows private
-  desktop without input). No other product features exist yet. Current milestone and status:
+  desktop without input), with notes for each program (ADR-055,
+  2026-12-02: tabs are the notes open, and each program the user keeps
+  notes for, by file name and optionally a window title part, has its own,
+  brought back when one of its windows comes to the front and given up
+  for the general ones when that window closes, from the system's window
+  events through the same backend; Windows and X11 only; tested headless,
+  with real input on the private Xvfb of `cloud-ui.sh overlay`, and on
+  native Windows 11 without the real desktop). No other product features exist yet. Current milestone and status:
   [docs/status/status.md](docs/status/status.md).
 
 ### Terminology
@@ -119,6 +126,8 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
 | input backend | the platform's implementation of `automation::input::Backend` (Windows: SendInput, low-level hooks, RegisterHotKey; X11: XTest, RECORD, XGrabKey) |
 | notes overlay / note | the built-in feature `notes-overlay` and its window, label `overlay` (`OVERLAY_LABEL`), created at runtime (ADR-052) / one titled Markdown text in it (`Note`, in `notes.sqlite3`) |
 | interactive / passive (overlay) | the overlay takes clicks and, when asked, the keyboard / clicks go through it to the window below and it never takes the keyboard (`Mode`); switched by its shortcut, never stuck |
+| open note / note set (overlay) | a note with a tab in the overlay; closing the tab keeps the note / the open notes and the one shown (`NoteSet`): the general set, and one per program (ADR-055) |
+| program (overlay) / window in front | a game or other program the overlay keeps a note set for, recognised by its file name and optionally part of its window title (`Program`, in the overlay's settings) / the window that has the keyboard, as the input backend reports it (`FrontWindow`, `Backend::watch_front`); sotyware's own windows never count |
 | update manifest / version floor | `sotyware-update.json`, the minisign-signed description of a release (version, channel, per-platform installer URL, signature and SHA-256) / the highest version a verified manifest ever offered this installation; anything lower is refused as a replay (ADR-033) |
 
 Use these words consistently in code, UI, commits and docs. Docs use British
@@ -167,7 +176,7 @@ Declared ranges are in the manifests; resolved versions are from the lockfiles
 | `minisign-verify` (the update manifest's signature, ADR-033; already in the tree through the updater) | `0.3` | 0.3.0 |
 | `notify` (desktop targets only, no default features but `macos_fsevent`: folder sync's file watcher, ADR-043; adds `notify-types`, `inotify`, `inotify-sys`, `kqueue`, `kqueue-sys`, `objc2-core-services`) | `8` | 8.2.2 |
 | `tauri-plugin-opener` (desktop targets only: folder sync's "Open folder" through its `open_path` and the feedback buttons through its `open_url` (feedback, bug reports, privacy notice: ADR-049), called from Rust; not registered, no `opener:` permission, ADR-043; adds `open`, `is-wsl`, `is-docker`) | `2` | 2.7.3 |
-| `rustix` (Unix only, `fs`, `std`: folder sync's free space, `statvfs`; Linux only also `event`, `pipe`: the autoclicker's X11 shortcut thread, ADR-050; already in the tree with all four) / `windows-sys` (Windows only, `Win32_Storage_FileSystem`: free space and the hidden attribute; `Win32_Foundation`, `Win32_Graphics_Gdi`, `Win32_System_LibraryLoader`, `Win32_System_Threading`, `Win32_UI_Input_KeyboardAndMouse`, `Win32_UI_WindowsAndMessaging`: the autoclicker's input backend, ADR-050; every feature already compiled in the tree) | `1` / `0.61` | 1.1.6 / 0.61.2 |
+| `rustix` (Unix only, `fs`, `std`: folder sync's free space, `statvfs`; Linux only also `event`, `pipe`: the autoclicker's X11 shortcut thread, ADR-050; already in the tree with all four) / `windows-sys` (Windows only, `Win32_Storage_FileSystem`: free space and the hidden attribute; `Win32_Foundation`, `Win32_Graphics_Gdi`, `Win32_System_LibraryLoader`, `Win32_System_Threading`, `Win32_UI_Input_KeyboardAndMouse`, `Win32_UI_WindowsAndMessaging`: the autoclicker's input backend, ADR-050; `Win32_UI_Accessibility`: its WinEvent hooks for the window in front, ADR-055; every feature already compiled in the tree) | `1` / `0.61` | 1.1.6 / 0.61.2 |
 | `x11-dl` (Linux only: the autoclicker's X11 backend, ADR-050; loads libX11, libXtst, libXrandr at runtime; already in the tree through tao and wry) | `2` | 2.21.0 |
 | `semver` (update versions and the version floor, ADR-033; already in the tree through Tauri) | `1` | 1.0.28 |
 | `minisign` (dev only: signs test manifests and packages with keys generated in the tests) and `tauri` feature `test` (dev only: the mock runtime that drives the updater plugin in tests) | `0.7`, `2` | 0.7.9, 2.12.5 |
@@ -399,11 +408,15 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   the sidebar's indicator through `src/automationModel.svelte.ts`.
 - **Gaming notes overlay** (ADR-052, [notes-overlay.md](docs/architecture/notes-overlay.md)):
   `src-tauri/src/overlay/` (`model.rs` pure rules: notes, order, limits,
-  settings, state, links; `placement.rs`: corners, scaling, restore;
+  settings, state, links, programs and note sets (ADR-055);
+  `placement.rs`: corners, scaling, restore;
   `host.rs`: `OverlayHost` on Tauri, the window built at runtime;
   `focus.rs`: Windows foreground and stacking; `mod.rs`: `NotesOverlay`
-  managed state, `NotesStore`, the shortcuts through a second instance
-  of the automation `Backend`, the status on a channel, 19 commands),
+  managed state, `NotesStore`, the shortcuts and the window in front
+  (`watch_front`, `track_window`: WinEvent hooks on Windows,
+  `_NET_ACTIVE_WINDOW` and `DestroyNotify` on X11) through a second
+  instance of the automation `Backend`, the status on a channel, 21
+  commands),
   `src-tauri/src/storage/notes.rs` (`notes.sqlite3`),
   `src-tauri/src/automation/claims.rs` (which feature holds which chord),
   the built-in feature `notes-overlay` (off by default), the capability
@@ -481,14 +494,15 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `set_default_profile`, `save_automation_settings`, `export_automation`,
   `import_automation` (dialogs opened by Rust), `capture_cursor_position`,
   `capture_active_window`, `screen_layout`)
-  and the 19 overlay commands of ADR-052 (`watch_overlay`,
+  and the 21 overlay commands of ADR-052 and ADR-055 (`watch_overlay`,
   `unwatch_overlay`, `overlay_config`, `save_overlay_settings`,
   `reset_overlay`, `set_overlay_visible`, `set_overlay_mode` for the
   dashboard; `open_note_link`, `list_notes`, `create_note`, `save_note`,
   `delete_note`, `duplicate_note`, `set_note_pinned`, `move_note` for both
   windows (the dashboard's Notes page edits the same notes);
   `set_overlay_collapsed`, `set_overlay_opacity`,
-  `open_overlay_settings`, `select_note` and four of the dashboard's for
+  `open_overlay_settings`, `select_note`, `close_note`,
+  `keep_notes_for_program` and four of the dashboard's for
   the overlay's window, through the capability `notes-overlay` in
   `src-tauri/capabilities/overlay.json`, with `core:window:allow-start-dragging`
   and `core:window:allow-start-resize-dragging`)
@@ -552,8 +566,10 @@ button, custom event, background (periodic) sync of the sotyware account, an
 input backend for macOS or Wayland, typing text as text, scheduled or
 conditional automation (screen content, variables), relative mouse movement
 for games, several overlay windows, images or timers in notes, see-through
-windows or shortcuts for the overlay on macOS, or custom command besides
-the 148 listed above. Never describe these as existing.
+windows or shortcuts for the overlay on macOS, following the program in
+front on Wayland or macOS, programs recognised by anything but the
+window in front (processes running, launch commands), or custom command
+besides the 150 listed above. Never describe these as existing.
 
 ## Coding conventions
 
@@ -668,8 +684,10 @@ Every coding agent must:
    `Destination`/`UploadOptions` (folder sync), `Automation`, the
    `Backend` trait and `Output`, the automation `model`, `keys` and engines
    (`clicker`, `recorder`, `player`) and `Clock`/`Control` (autoclicker),
-   `NotesOverlay`, `OverlayHost`, `NotesStore`, the overlay `model` and
-   `placement`, and `automation::claims` (notes overlay),
+   `NotesOverlay`, `OverlayHost`, `NotesStore`, the overlay `model`
+   (`Program`, `NoteSet`, `SetKey`) and `placement`, `FrontWindow`/
+   `FrontEvent` with `Backend::watch_front`/`track_window`, and
+   `automation::claims` (notes overlay),
    `Updates`/`release_resources` (updates), `WindowStates`/`window_state`
    and `title_bar` (placement and Windows chrome), `StorageUsage`/`usage`
    and `pricing` (usage and estimates), the frontend shell and design

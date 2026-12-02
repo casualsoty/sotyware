@@ -547,6 +547,8 @@ pub fn run() {
             overlay::set_note_pinned,
             overlay::move_note,
             overlay::select_note,
+            overlay::close_note,
+            overlay::keep_notes_for_program,
         ])
         // `setup` runs exactly once, so the tray and its handlers are registered once,
         // and the mode is chosen once. Without a tray host the tray is not retried.
@@ -1481,6 +1483,8 @@ mod tests {
                 "allow-set-note-pinned",
                 "allow-move-note",
                 "allow-select-note",
+                "allow-close-note",
+                "allow-keep-notes-for-program",
                 "core:window:allow-start-dragging",
                 "core:window:allow-start-resize-dragging",
             ])

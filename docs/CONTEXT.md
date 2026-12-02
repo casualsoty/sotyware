@@ -58,7 +58,19 @@ backend (Windows, X11), the two features sharing who holds which chord
 (`automation::claims`); Settings › Notes overlay; the dashboard's
 **Notes** section edits the same notes, with or without the overlay
 (2026-12-01, [status](status/status.md#notes-edited-on-the-dashboard-2026-12-01));
-19 commands (148 in
+**notes for each program** (ADR-055, 2026-12-02,
+[status](status/status.md#notes-for-each-program-2026-12-02); branch
+`feat/overlay-notes-per-program`): tabs are the notes open (closing one
+keeps the note; the search reopens it), and each game or program the
+user keeps notes for (one click in the overlay's program menu, or
+Settings › Notes overlay › Notes for each program; by file name and
+optionally a window title part) has its own open notes, brought back
+when one of its windows comes to the front, kept while another program
+is in front and given up for the general ones when that window closes,
+optionally showing and hiding the overlay with it; the window in front
+from WinEvent hooks (Windows) or `_NET_ACTIVE_WINDOW`/`DestroyNotify`
+(X11) on the same backend, no polling; Wayland and macOS: none;
+21 commands (150 in
 all). On Windows sotyware shows, hides and styles the window itself (a
 tool window, `SWP_NOACTIVATE`): tao's `SW_SHOW` activates a window even
 with `WS_EX_NOACTIVATE`, which a probe and the Windows driver showed.
@@ -505,7 +517,7 @@ src/                 Svelte frontend (NotesOverlay.svelte, NoteView.svelte, Note
 src-tauri/src/       main.rs → lib.rs (builder, operating mode, lifecycle, single instance, operating_mode command) + tray.rs + title_bar.rs + window_state.rs + storage.rs (SQLite)
 src-tauri/src/features/  built-in features: mod.rs (trait, builtin list, commands), registry.rs, preferences.rs (stored choices), backup.rs, updates.rs, folder_sync.rs, autoclicker.rs, notes_overlay.rs
 src-tauri/src/automation/  autoclicker and macros (ADR-050): mod.rs (Automation service, 29 commands), model.rs, keys.rs, timing.rs, input.rs (Backend trait, held input, mock), clicker.rs, recorder.rs, player.rs, native.rs, windows.rs, x11.rs, claims.rs (which feature holds which chord), tests.rs
-src-tauri/src/overlay/  gaming notes overlay (ADR-052): mod.rs (NotesOverlay service, 19 commands), model.rs, placement.rs, host.rs (the window, built at runtime), focus.rs (Windows), tests.rs; storage in src-tauri/src/storage/notes.rs
+src-tauri/src/overlay/  gaming notes overlay (ADR-052, ADR-055): mod.rs (NotesOverlay service, 21 commands), model.rs, placement.rs, host.rs (the window, built at runtime), focus.rs (Windows), tests.rs; storage in src-tauri/src/storage/notes.rs
 src-tauri/src/cloud/     cloud storage: provider.rs, account.rs, credentials.rs, keyring.rs (OS credential store), s3.rs (+ s3/upload.rs, s3/hook_assumptions.rs), recorder.rs (feature request-recorder only), dashboard.rs (the six account commands), browser.rs (list_cloud_folder), download.rs (the three download commands), upload.rs (the upload batch commands, incl. folder uploads), operations.rs (+ operations/names.rs; file operations as plans), manage.rs (folders, properties, previews, search, deleted items, share links), bulk_download.rs, places.rs, drop.rs, s3/manage.rs, usage.rs (storage usage, ADR-041), pricing.rs (+ src-tauri/pricing/*.json); tests.rs, browser/tests.rs, download/tests.rs, upload/tests.rs, operations/tests.rs, manage/tests.rs, bulk_download/tests.rs + test_server.rs (in-process S3; test_server/versioned.rs: in-memory versioned S3), integration.rs (opt-in)
 src-tauri/           tauri.conf.json, capabilities/default.json, Cargo.toml, icons/ (generated from icons/source/*.svg, npm run icons), patches/ (rfd patched locally, ADR-023)
 src/*.test.ts        Frontend tests (Vitest, happy-dom, Tauri IPC mocks)
@@ -538,10 +550,11 @@ Full map: [repository-map.md](architecture/repository-map.md).
   the 20 account commands of ADR-032, the six update commands of
   ADR-033/ADR-036, the 16 folder sync commands of ADR-043,
   `open_github_page` of ADR-049, the 29 automation commands of ADR-050
-  and the 19 overlay commands of ADR-052 (the notes ones for both
-  windows, `select_note` and the window ones only for the overlay's own
-  window, capability `notes-overlay`)
-  (148 in all; listed in
+  and the 21 overlay commands of ADR-052 and ADR-055 (the notes ones
+  for both windows, `select_note`, `close_note`,
+  `keep_notes_for_program` and the window ones only for the overlay's
+  own window, capability `notes-overlay`)
+  (150 in all; listed in
   [overview.md](architecture/overview.md#components-and-boundaries); one
   `allow-<command>` permission each; no `dialog:`/`fs:`/`updater:` permission) and, in tray
   mode only, `getCurrentWindow().hide()` (`core:window:allow-hide`, granted at

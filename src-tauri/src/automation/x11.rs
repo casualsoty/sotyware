@@ -12,6 +12,11 @@
 //! pipe), and the two RECORD connections by the capture thread and its
 //! stopper.
 //!
+//! **The window in front** (the notes overlay's programs, ADR-055) comes
+//! on the shortcut connection too: `PropertyNotify` of the root window's
+//! `_NET_ACTIVE_WINDOW`, which the window manager sets, and `DestroyNotify`
+//! of the one tracked window (`StructureNotifyMask` on that window only).
+//!
 //! **Errors.** Xlib reports request errors (a window that closed meanwhile,
 //! a shortcut another program grabbed) to one process-wide handler, whose
 //! default ends the process. Every call on sotyware's own connections
@@ -26,7 +31,7 @@
 
 use std::ffi::{CStr, CString};
 use std::os::fd::{BorrowedFd, OwnedFd};
-use std::os::raw::{c_char, c_int, c_uchar, c_uint, c_ulong};
+use std::os::raw::{c_char, c_int, c_long, c_uchar, c_uint, c_ulong};
 use std::ptr;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -35,7 +40,9 @@ use std::time::{Duration, Instant};
 
 use x11_dl::{xlib, xrandr, xrecord, xtest};
 
-use super::input::{Backend, HotkeySink, RawEvent, RawKind, Support, Synth};
+use super::input::{
+    Backend, FrontEvent, FrontSink, FrontWindow, HotkeySink, RawEvent, RawKind, Support, Synth,
+};
 use super::keys::{Chord, Key, KeyClass};
 use super::model::{Monitor, MouseButton, Point, Press, Rect, WindowInfo};
 
@@ -357,6 +364,31 @@ impl Drop for Conn {
     }
 }
 
+/// A window's id as `FrontWindow` carries it (`c_ulong` is `u64` here,
+/// but 32 bits wide on 32-bit Linux).
+#[allow(clippy::unnecessary_cast)]
+fn window_id(w: c_ulong) -> u64 {
+    w as u64
+}
+
+/// The window that has the keyboard, as `watch_front` reports it: the
+/// client window (the one carrying `_NET_WM_PID`) with its program and
+/// title.
+fn front_of(c: &mut Conn, own_pid: u32) -> Option<FrontWindow> {
+    let w = c.active()?;
+    let (client, pid) = c.client_of(w, 2).unwrap_or((w, 0));
+    Some(FrontWindow {
+        id: window_id(client),
+        process: if pid == 0 {
+            String::new()
+        } else {
+            process_name(pid)
+        },
+        title: c.window_title(client),
+        own: pid != 0 && pid == own_pid,
+    })
+}
+
 fn process_name(pid: u32) -> String {
     std::fs::read_link(format!("/proc/{pid}/exe"))
         .ok()
@@ -410,6 +442,8 @@ fn x_mods(c: Chord) -> c_uint {
 enum HkRequest {
     Register(u32, Chord, Sender<Result<(), String>>),
     Unregister(u32),
+    WatchFront(FrontSink, Sender<Result<(), String>>),
+    Track(Option<u64>),
     Quit,
 }
 
@@ -428,7 +462,7 @@ impl HotkeyThread {
         let handle = std::thread::Builder::new()
             .name("sotyware-x11-hotkeys".into())
             .spawn(move || {
-                let conn = match Conn::open(name.as_deref()) {
+                let mut conn = match Conn::open(name.as_deref()) {
                     Ok(c) => {
                         let _ = ready_tx.send(Ok(()));
                         c
@@ -438,7 +472,7 @@ impl HotkeyThread {
                         return;
                     }
                 };
-                hotkey_loop(&conn, &rx, &read, &sink);
+                hotkey_loop(&mut conn, &rx, &read, &sink);
             })
             .map_err(|e| format!("cannot start the shortcut thread: {e}"))?;
         ready_rx
@@ -464,22 +498,38 @@ impl HotkeyThread {
     }
 }
 
-fn hotkey_loop(conn: &Conn, rx: &mpsc::Receiver<HkRequest>, wake: &OwnedFd, sink: &HotkeySink) {
-    let x = &conn.l.x;
+/// The shortcut thread's loop: grabs and releases shortcuts, and watches
+/// the window in front, as asked; presses go to `sink`.
+fn hotkey_loop(conn: &mut Conn, rx: &mpsc::Receiver<HkRequest>, wake: &OwnedFd, sink: &HotkeySink) {
+    let l = conn.l;
+    let x = &l.x;
+    let d = conn.d;
     let root = conn.root();
+    let active_atom = conn.atom("_NET_ACTIVE_WINDOW");
+    let own_pid = std::process::id();
+    // Watching the window in front: where it goes, the window last
+    // reported (the window manager may set the property again for the
+    // same window) and the tracked window.
+    let mut watch: Option<FrontSink> = None;
+    let mut last_front: Option<u64> = None;
+    let mut tracked: Option<c_ulong> = None;
+    let select = |w: c_ulong, mask: c_long| {
+        // SAFETY: an open display; called inside `trapped`.
+        unsafe { (x.XSelectInput)(d, w, mask) };
+    };
     // Repeated presses of a held key come as presses only, so a held
     // shortcut fires once.
     let mut supported = 0;
     // SAFETY: an open display.
-    unsafe { (x.XkbSetDetectableAutoRepeat)(conn.d, xlib::True, &mut supported) };
+    unsafe { (x.XkbSetDetectableAutoRepeat)(d, xlib::True, &mut supported) };
     // id, keycode, modifiers, held
     let mut grabs: Vec<(u32, c_int, c_uint, bool)> = Vec::new();
     // SAFETY: the connection's file descriptor lives as long as `conn`.
-    let xfd = unsafe { BorrowedFd::borrow_raw((x.XConnectionNumber)(conn.d)) };
+    let xfd = unsafe { BorrowedFd::borrow_raw((x.XConnectionNumber)(d)) };
     let ungrab = |keycode: c_int, mods: c_uint| {
         for extra in IGNORED_MODS {
             // SAFETY: an open display.
-            unsafe { (x.XUngrabKey)(conn.d, keycode, mods | extra, root) };
+            unsafe { (x.XUngrabKey)(d, keycode, mods | extra, root) };
         }
     };
     loop {
@@ -488,7 +538,7 @@ fn hotkey_loop(conn: &Conn, rx: &mpsc::Receiver<HkRequest>, wake: &OwnedFd, sink
             rustix::event::PollFd::new(wake, rustix::event::PollFlags::IN),
         ];
         // SAFETY: Xlib may have queued events already: check before waiting.
-        let queued = unsafe { (x.XPending)(conn.d) } > 0;
+        let queued = unsafe { (x.XPending)(d) } > 0;
         if !queued && rustix::event::poll(&mut fds, None).is_err() {
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -506,7 +556,7 @@ fn hotkey_loop(conn: &Conn, rx: &mpsc::Receiver<HkRequest>, wake: &OwnedFd, sink
                             // SAFETY: an open display; errors are trapped.
                             unsafe {
                                 (x.XGrabKey)(
-                                    conn.d,
+                                    d,
                                     keycode,
                                     mods | extra,
                                     root,
@@ -543,19 +593,78 @@ fn hotkey_loop(conn: &Conn, rx: &mpsc::Receiver<HkRequest>, wake: &OwnedFd, sink
                         }
                     }
                 }
+                HkRequest::WatchFront(front, reply) => {
+                    let (_, error) = conn.trapped(|| select(root, xlib::PropertyChangeMask));
+                    let result = match error {
+                        None => {
+                            watch = Some(front);
+                            last_front = None;
+                            Ok(())
+                        }
+                        Some(code) => Err(format!(
+                            "the X server refused to report the active window (error {code})"
+                        )),
+                    };
+                    let _ = reply.send(result);
+                }
+                HkRequest::Track(id) => {
+                    if let Some(t) = tracked.take() {
+                        let _ = conn.trapped(|| select(t, xlib::NoEventMask));
+                    }
+                    if let (Some(id), Some(front)) = (id, watch.as_ref()) {
+                        let w = id as c_ulong;
+                        // A window that is gone already refuses the mask
+                        // (BadWindow): said at once.
+                        let (_, error) = conn.trapped(|| select(w, xlib::StructureNotifyMask));
+                        if error.is_some() {
+                            front(FrontEvent::Gone(id));
+                        } else {
+                            tracked = Some(w);
+                        }
+                    }
+                }
                 HkRequest::Quit => {
                     for (_, keycode, mods, _) in grabs.drain(..) {
                         let _ = conn.trapped(|| ungrab(keycode, mods));
+                    }
+                    if watch.is_some() {
+                        let _ = conn.trapped(|| select(root, xlib::NoEventMask));
+                    }
+                    if let Some(t) = tracked.take() {
+                        let _ = conn.trapped(|| select(t, xlib::NoEventMask));
                     }
                     return;
                 }
             }
         }
         // SAFETY: an open display; events are read into a zeroed union.
-        while unsafe { (x.XPending)(conn.d) } > 0 {
+        while unsafe { (x.XPending)(d) } > 0 {
             let mut ev: xlib::XEvent = unsafe { std::mem::zeroed() };
-            unsafe { (x.XNextEvent)(conn.d, &mut ev) };
+            unsafe { (x.XNextEvent)(d, &mut ev) };
             let kind = ev.get_type();
+            if kind == xlib::PropertyNotify {
+                let p = xlib::XPropertyEvent::from(ev);
+                if p.window == root
+                    && p.atom == active_atom
+                    && let Some(front) = watch.as_ref()
+                    && let Some(f) = front_of(conn, own_pid)
+                    && last_front != Some(f.id)
+                {
+                    last_front = Some(f.id);
+                    front(FrontEvent::Front(f));
+                }
+                continue;
+            }
+            if kind == xlib::DestroyNotify {
+                let gone = xlib::XDestroyWindowEvent::from(ev).window;
+                if tracked == Some(gone) {
+                    tracked = None;
+                    if let Some(front) = watch.as_ref() {
+                        front(FrontEvent::Gone(window_id(gone)));
+                    }
+                }
+                continue;
+            }
             if kind != xlib::KeyPress && kind != xlib::KeyRelease {
                 continue;
             }
@@ -968,6 +1077,30 @@ impl Backend for X11Backend {
             .take()
         {
             c.stop();
+        }
+    }
+
+    fn front_window(&self) -> Option<FrontWindow> {
+        front_of(&mut self.conn(), self.pid)
+    }
+
+    fn watch_front(&self, sink: FrontSink) -> Result<(), String> {
+        let guard = self.hotkeys.lock().unwrap_or_else(|e| e.into_inner());
+        let h = guard.as_ref().ok_or("the X connection is closed")?;
+        let (tx, rx) = mpsc::channel();
+        h.request(HkRequest::WatchFront(sink, tx));
+        rx.recv_timeout(Duration::from_secs(2))
+            .map_err(|_| "the X server did not answer".to_owned())?
+    }
+
+    fn track_window(&self, id: Option<u64>) {
+        if let Some(h) = self
+            .hotkeys
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+        {
+            h.request(HkRequest::Track(id));
         }
     }
 

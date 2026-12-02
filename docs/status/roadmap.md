@@ -277,9 +277,17 @@ ADR-026; public ACLs do not).
 - A real game in borderless and exclusive fullscreen on Windows; a real
   Linux desktop with a compositor (GNOME on Xorg, KDE), and Wayland;
   monitors with different scalings.
+- Notes for each program (ADR-055,
+  [status](status.md#notes-for-each-program-2026-12-02)): with the
+  maintainer's go-ahead, the opt-in Windows test that takes the
+  foreground of the real desktop
+  (`automation::windows::desktop::the_window_coming_to_the_front_is_reported`);
+  program checks in `windows-overlay.ps1` (its real-input run has a game
+  window of the driver); Guild Wars 2 itself (its window title, its
+  launcher sharing `Gw2-64.exe`, a hidden window at exit).
 - Possible later work, each a decision of its own: macOS (see-through
-  windows through Tauri's private API, a shortcut backend), per-game
-  profiles, images in notes, timers.
+  windows through Tauri's private API, a shortcut backend, the window in
+  front), images in notes, timers.
 
 ## Known follow-ups (not started, no design yet)
 

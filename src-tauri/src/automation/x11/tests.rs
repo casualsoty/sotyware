@@ -490,3 +490,130 @@ fn the_x11_shortcut_thread_ends_cleanly() {
             .is_err()
     );
 }
+
+/// A plain window on the private display, titled `title`, its
+/// `_NET_WM_PID` set to `pid`.
+fn plain_window(conn: &mut Conn, title: &str, pid: u32) -> c_ulong {
+    let pid_atom = conn.atom("_NET_WM_PID");
+    let x = &conn.l.x;
+    let root = conn.root();
+    // SAFETY: an open display and the test's own windows.
+    unsafe {
+        let w = (x.XCreateSimpleWindow)(conn.d, root, 10, 10, 200, 150, 0, 0, 0);
+        let name = CString::new(title).unwrap();
+        (x.XStoreName)(conn.d, w, name.as_ptr());
+        let value: [c_long; 1] = [c_long::from(pid)];
+        (x.XChangeProperty)(
+            conn.d,
+            w,
+            pid_atom,
+            xlib::XA_CARDINAL,
+            32,
+            xlib::PropModeReplace,
+            value.as_ptr().cast::<c_uchar>(),
+            1,
+        );
+        (x.XMapRaised)(conn.d, w);
+        (x.XSync)(conn.d, xlib::False);
+        w
+    }
+}
+
+/// What a window manager does when it activates `w`.
+fn set_active(conn: &mut Conn, w: c_ulong) {
+    let atom = conn.atom("_NET_ACTIVE_WINDOW");
+    let x = &conn.l.x;
+    let value: [c_long; 1] = [w as c_long];
+    // SAFETY: an open display; the root window's property.
+    unsafe {
+        (x.XChangeProperty)(
+            conn.d,
+            conn.root(),
+            atom,
+            xlib::XA_WINDOW,
+            32,
+            xlib::PropModeReplace,
+            value.as_ptr().cast::<c_uchar>(),
+            1,
+        );
+        (x.XSync)(conn.d, xlib::False);
+    }
+}
+
+#[test]
+#[ignore = "starts a private Xvfb display; run with --ignored"]
+fn the_x11_backend_reports_the_window_in_front_and_its_end() {
+    let xvfb = Xvfb::start();
+    // A program of someone else's: a child process stands in for it.
+    let mut game = Command::new("sleep").arg("30").spawn().unwrap();
+    let backend = X11Backend::open(Some(xvfb.name.clone()), Arc::new(|_| {})).unwrap();
+    let seen = Arc::new(Mutex::new(Vec::<FrontEvent>::new()));
+    let s2 = Arc::clone(&seen);
+    backend
+        .watch_front(Arc::new(move |e| s2.lock().unwrap().push(e)))
+        .unwrap();
+    let wait_for = |count: usize| {
+        let until = Instant::now() + Duration::from_secs(3);
+        while seen.lock().unwrap().len() < count && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        seen.lock().unwrap().clone()
+    };
+
+    let mut wm = Conn::open(Some(&xvfb.name)).unwrap();
+    let mine = plain_window(&mut wm, "sotyware notes", std::process::id());
+    let theirs = plain_window(&mut wm, "Guild Wars 2", game.id());
+    set_active(&mut wm, theirs);
+    let events = wait_for(1);
+    assert_eq!(
+        events,
+        [FrontEvent::Front(FrontWindow {
+            id: window_id(theirs),
+            process: "sleep".into(),
+            title: "Guild Wars 2".into(),
+            own: false,
+        })]
+    );
+    // The same window again (a window manager may set it twice): once.
+    set_active(&mut wm, theirs);
+    set_active(&mut wm, mine);
+    let events = wait_for(2);
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert!(
+        matches!(&events[1], FrontEvent::Front(w) if w.own && w.id == window_id(mine)),
+        "{events:?}"
+    );
+    assert_eq!(
+        backend.front_window().map(|w| (w.id, w.own)),
+        Some((window_id(mine), true))
+    );
+
+    // The tracked window's end is reported; another window's is not.
+    backend.track_window(Some(window_id(theirs)));
+    std::thread::sleep(Duration::from_millis(100));
+    // SAFETY: the test's own connection and window.
+    unsafe {
+        (wm.l.x.XDestroyWindow)(wm.d, mine);
+        (wm.l.x.XSync)(wm.d, xlib::False);
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(seen.lock().unwrap().len(), 2);
+    // SAFETY: as above.
+    unsafe {
+        (wm.l.x.XDestroyWindow)(wm.d, theirs);
+        (wm.l.x.XSync)(wm.d, xlib::False);
+    }
+    let events = wait_for(3);
+    assert_eq!(events.get(2), Some(&FrontEvent::Gone(window_id(theirs))));
+    // Tracking a window that is gone already says so at once.
+    backend.track_window(Some(window_id(theirs)));
+    let events = wait_for(4);
+    assert_eq!(events.get(3), Some(&FrontEvent::Gone(window_id(theirs))));
+
+    let started = Instant::now();
+    backend.shutdown();
+    assert!(started.elapsed() < Duration::from_secs(2));
+    let _ = game.kill();
+    let _ = game.wait();
+}

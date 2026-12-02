@@ -9,6 +9,10 @@
 //! Run it on a desktop nobody is using at that moment:
 //!
 //! `cargo test --lib automation::windows::desktop -- --ignored --test-threads=1`
+//!
+//! `the_end_of_a_tracked_window_is_reported` needs no foreground and can
+//! run on a private desktop; `the_window_coming_to_the_front_is_reported`
+//! only takes the foreground (no pointer, no key).
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
@@ -221,6 +225,15 @@ impl Backend for Confined {
     }
     fn stop_capture(&self) {
         self.real.stop_capture();
+    }
+    fn front_window(&self) -> Option<FrontWindow> {
+        self.real.front_window()
+    }
+    fn watch_front(&self, sink: FrontSink) -> Result<(), String> {
+        self.real.watch_front(sink)
+    }
+    fn track_window(&self, id: Option<u64>) {
+        self.real.track_window(id);
     }
     fn shutdown(&self) {
         self.real.shutdown();
@@ -517,4 +530,89 @@ fn the_windows_backend_sends_records_and_grabs_on_the_real_desktop() {
 
     backend.shutdown();
     drop(window);
+}
+
+/// Collects what `watch_front` reports, for the two tests below.
+struct FrontEvents(mpsc::Receiver<FrontEvent>);
+
+impl FrontEvents {
+    fn watch(backend: &WindowsBackend) -> Self {
+        let (tx, rx) = mpsc::channel::<FrontEvent>();
+        backend
+            .watch_front(Arc::new(move |e| {
+                let _ = tx.send(e);
+            }))
+            .unwrap();
+        Self(rx)
+    }
+
+    /// The first event `want` accepts within 5 s.
+    fn next(&self, want: impl Fn(&FrontEvent) -> bool) -> Option<FrontEvent> {
+        let end = Instant::now() + Duration::from_secs(5);
+        while let Some(left) = end.checked_duration_since(Instant::now()) {
+            match self.0.recv_timeout(left) {
+                Ok(e) if want(&e) => return Some(e),
+                Ok(_) => {}
+                Err(_) => return None,
+            }
+        }
+        None
+    }
+}
+
+/// The end of a tracked window, for the notes overlay's programs
+/// (ADR-055): reported once the window is destroyed, and at once for a
+/// window gone already. Needs no foreground: runs on a private desktop.
+#[test]
+#[ignore = "opens a window; run with --ignored (a private desktop will do)"]
+fn the_end_of_a_tracked_window_is_reported() {
+    let backend = WindowsBackend::open(Arc::new(|_| {})).unwrap();
+    let events = FrontEvents::watch(&backend);
+    let window = TestWindow::open();
+    let id = hwnd_id(window.hwnd);
+    backend.track_window(Some(id));
+    std::thread::sleep(Duration::from_millis(200));
+    drop(window);
+    assert_eq!(
+        events.next(|e| matches!(e, FrontEvent::Gone(_))),
+        Some(FrontEvent::Gone(id)),
+        "the tracked window's end"
+    );
+    backend.track_window(Some(id));
+    assert_eq!(
+        events.next(|e| matches!(e, FrontEvent::Gone(_))),
+        Some(FrontEvent::Gone(id)),
+        "a window gone already, at once"
+    );
+    backend.shutdown();
+}
+
+/// The window coming to the front, for the notes overlay's programs
+/// (ADR-055): the test window is reported, as one of this process's own.
+/// Takes the foreground (no pointer, no key): the real desktop only, as
+/// Windows gives none on a private one.
+#[test]
+#[ignore = "takes the foreground of the real desktop; run with --ignored"]
+fn the_window_coming_to_the_front_is_reported() {
+    let backend = WindowsBackend::open(Arc::new(|_| {})).unwrap();
+    let events = FrontEvents::watch(&backend);
+    let window = TestWindow::open();
+    let id = hwnd_id(window.hwnd);
+    assert!(
+        window.has_keyboard(),
+        "Windows did not give the test window the foreground"
+    );
+    let Some(FrontEvent::Front(w)) =
+        events.next(|e| matches!(e, FrontEvent::Front(w) if w.id == id))
+    else {
+        panic!("the test window coming to the front was not reported");
+    };
+    assert!(w.own, "{w:?}");
+    assert_eq!(w.process, process_name(std::process::id()));
+    assert_eq!(
+        backend.front_window().map(|w| (w.id, w.own)),
+        Some((id, true))
+    );
+    drop(window);
+    backend.shutdown();
 }

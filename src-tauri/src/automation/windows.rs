@@ -12,6 +12,13 @@
 //! sink) and returns at once, so Windows never removes a hook for taking
 //! too long. The hooks are installed only while a recording runs.
 //!
+//! **The window in front** (the notes overlay's programs, ADR-055) comes
+//! from out-of-context WinEvent hooks on the same thread, also called
+//! inside its message loop: `EVENT_SYSTEM_FOREGROUND` from every process,
+//! and `EVENT_OBJECT_DESTROY` from the one process whose window is
+//! tracked (a hook limited to that process, so the thread is not woken
+//! for every window, menu and tooltip the system destroys).
+//!
 //! **sotyware's own input** carries a marker in `dwExtraInfo`; the hooks
 //! skip it, so playback is never recorded. Input other programs inject
 //! (remote desktop tools) is recorded like the user's.
@@ -50,6 +57,7 @@ use windows_sys::Win32::System::Threading::{
     GetCurrentThreadId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW,
 };
+use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyNameTextW, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, MAPVK_VSC_TO_VK_EX, MOD_ALT,
@@ -60,16 +68,19 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     RegisterHotKey, SendInput, UnregisterHotKey, VK_PAUSE,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GA_ROOT, GetAncestor, GetClientRect, GetCursorPos, GetForegroundWindow,
-    GetMessageW, GetWindowTextW, GetWindowThreadProcessId, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT,
-    LLKHF_EXTENDED, LLKHF_UP, MONITORINFOF_PRIMARY, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW,
+    CHILDID_SELF, CallNextHookEx, EVENT_OBJECT_DESTROY, EVENT_SYSTEM_FOREGROUND, GA_ROOT,
+    GetAncestor, GetClientRect, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowTextW,
+    GetWindowThreadProcessId, HC_ACTION, HHOOK, IsWindow, KBDLLHOOKSTRUCT, LLKHF_EXTENDED,
+    LLKHF_UP, MONITORINFOF_PRIMARY, MSG, MSLLHOOKSTRUCT, OBJID_WINDOW, PM_NOREMOVE, PeekMessageW,
     PostThreadMessageW, SetCursorPos, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL,
-    WH_MOUSE_LL, WM_APP, WM_HOTKEY, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
-    WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_USER,
-    WM_XBUTTONDOWN, WM_XBUTTONUP, WindowFromPoint, XBUTTON1,
+    WH_MOUSE_LL, WINEVENT_OUTOFCONTEXT, WM_APP, WM_HOTKEY, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_QUIT,
+    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_USER, WM_XBUTTONDOWN, WM_XBUTTONUP, WindowFromPoint, XBUTTON1,
 };
 
-use super::input::{Backend, HotkeySink, RawEvent, RawKind, Support, Synth};
+use super::input::{
+    Backend, FrontEvent, FrontSink, FrontWindow, HotkeySink, RawEvent, RawKind, Support, Synth,
+};
 use super::keys::{Chord, Key, KeyClass};
 use super::model::{Monitor, MouseButton, Point, Press, Rect, WindowInfo};
 
@@ -95,6 +106,8 @@ enum Request {
     Unregister(u32),
     StartCapture(Sender<RawEvent>, Sender<Result<(), String>>),
     StopCapture(Sender<()>),
+    WatchFront(FrontSink, Sender<Result<(), String>>),
+    Track(Option<u64>),
     Quit,
 }
 
@@ -105,10 +118,21 @@ pub struct WindowsBackend {
     pid: u32,
 }
 
+/// Watching the window in front, on the input thread: where events go,
+/// the foreground hook, and the tracked window with its destroy hook.
+struct Watch {
+    sink: FrontSink,
+    front_hook: HWINEVENTHOOK,
+    tracked: Option<(HWND, HWINEVENTHOOK)>,
+}
+
 thread_local! {
     /// Where the hooks send events (set on the input thread while
     /// recording; the hooks run on that thread).
     static CAPTURE: RefCell<Option<Sender<RawEvent>>> = const { RefCell::new(None) };
+    /// Set on the input thread while the window in front is watched; the
+    /// WinEvent hooks are called on that thread.
+    static WATCH: RefCell<Option<Watch>> = const { RefCell::new(None) };
 }
 
 fn last_error() -> String {
@@ -237,6 +261,10 @@ fn input_thread(rx: &Receiver<Request>, sink: &HotkeySink, ready: &Sender<u32>) 
                             unhook(&mut hooks);
                             let _ = done.send(());
                         }
+                        Request::WatchFront(sink, reply) => {
+                            let _ = reply.send(watch_front(sink));
+                        }
+                        Request::Track(id) => track(id),
                         Request::Quit => break 'run,
                     }
                 }
@@ -245,9 +273,172 @@ fn input_thread(rx: &Receiver<Request>, sink: &HotkeySink, ready: &Sender<u32>) 
         }
     }
     unhook(&mut hooks);
+    stop_watching();
     for id in hotkeys {
         // SAFETY: hotkeys of this thread's queue.
         unsafe { UnregisterHotKey(std::ptr::null_mut(), id) };
+    }
+}
+
+// ------------------------------------------------- the window in front
+
+fn hwnd_id(w: HWND) -> u64 {
+    w as usize as u64
+}
+
+fn id_hwnd(id: u64) -> HWND {
+    id as usize as HWND
+}
+
+fn window_title(w: HWND) -> String {
+    let mut title = [0u16; 512];
+    // SAFETY: a buffer and its length; for another process's window this
+    // reads its caption without sending it a message.
+    let n = unsafe { GetWindowTextW(w, title.as_mut_ptr(), title.len() as i32) };
+    String::from_utf16_lossy(&title[..n.max(0) as usize])
+}
+
+/// A window as `watch_front` reports it. sotyware's own windows get no
+/// title: reading it would send a message to the event loop's thread.
+fn front_info(w: HWND) -> FrontWindow {
+    let pid = window_pid(w);
+    let own = pid != 0 && pid == std::process::id();
+    FrontWindow {
+        id: hwnd_id(w),
+        process: process_name(pid),
+        title: if own { String::new() } else { window_title(w) },
+        own,
+    }
+}
+
+/// Calls the sink, if watching, outside the borrow (the sink only sends
+/// on a channel, but nothing here assumes it).
+fn report(event: FrontEvent) {
+    let sink = WATCH.with(|w| w.borrow().as_ref().map(|w| Arc::clone(&w.sink)));
+    if let Some(sink) = sink {
+        sink(event);
+    }
+}
+
+unsafe extern "system" fn win_event(
+    _hook: HWINEVENTHOOK,
+    event: u32,
+    w: HWND,
+    object: i32,
+    child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    // Only whole windows: not their carets, scroll bars or menus.
+    if w.is_null() || object != OBJID_WINDOW || child != CHILDID_SELF as i32 {
+        return;
+    }
+    match event {
+        EVENT_SYSTEM_FOREGROUND => report(FrontEvent::Front(front_info(w))),
+        EVENT_OBJECT_DESTROY => {
+            let tracked = WATCH.with(|x| {
+                x.borrow()
+                    .as_ref()
+                    .is_some_and(|x| x.tracked.is_some_and(|(t, _)| t == w))
+            });
+            if tracked {
+                report(FrontEvent::Gone(hwnd_id(w)));
+            }
+        }
+        _ => {}
+    }
+}
+
+fn watch_front(sink: FrontSink) -> Result<(), String> {
+    stop_watching();
+    // SAFETY: an out-of-context hook of this thread, whose callback runs
+    // inside its message loop; removed by `stop_watching`.
+    let hook = unsafe {
+        SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND,
+            EVENT_SYSTEM_FOREGROUND,
+            std::ptr::null_mut(),
+            Some(win_event),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        )
+    };
+    if hook.is_null() {
+        return Err(format!(
+            "Windows refused to tell sotyware which window is in front: {}",
+            last_error()
+        ));
+    }
+    WATCH.with(|w| {
+        *w.borrow_mut() = Some(Watch {
+            sink,
+            front_hook: hook,
+            tracked: None,
+        });
+    });
+    Ok(())
+}
+
+fn stop_watching() {
+    if let Some(w) = WATCH.with(|w| w.borrow_mut().take()) {
+        // SAFETY: hooks this thread set.
+        unsafe {
+            UnhookWinEvent(w.front_hook);
+            if let Some((_, h)) = w.tracked {
+                UnhookWinEvent(h);
+            }
+        }
+    }
+}
+
+/// Reports `id`'s destruction from now on (and stops reporting the one
+/// before). The hook is set before the window is checked, so a window
+/// destroyed in between is reported too.
+fn track(id: Option<u64>) {
+    let old = WATCH.with(|w| w.borrow_mut().as_mut().and_then(|w| w.tracked.take()));
+    if let Some((_, h)) = old {
+        // SAFETY: a hook this thread set.
+        unsafe { UnhookWinEvent(h) };
+    }
+    let Some(id) = id else { return };
+    if WATCH.with(|w| w.borrow().is_none()) {
+        return;
+    }
+    let w = id_hwnd(id);
+    let pid = window_pid(w);
+    let hook = if pid == 0 {
+        std::ptr::null_mut()
+    } else {
+        // SAFETY: an out-of-context hook of this thread, limited to the
+        // window's process; removed by `track` or `stop_watching`.
+        unsafe {
+            SetWinEventHook(
+                EVENT_OBJECT_DESTROY,
+                EVENT_OBJECT_DESTROY,
+                std::ptr::null_mut(),
+                Some(win_event),
+                pid,
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            )
+        }
+    };
+    if !hook.is_null() {
+        WATCH.with(|x| {
+            if let Some(x) = x.borrow_mut().as_mut() {
+                x.tracked = Some((w, hook));
+            }
+        });
+    }
+    // SAFETY: any value is accepted; a stale handle gives false.
+    if unsafe { IsWindow(w) } == 0 {
+        report(FrontEvent::Gone(id));
+    } else if hook.is_null() {
+        eprintln!(
+            "sotyware: cannot watch the window in front for its end: {}",
+            last_error()
+        );
     }
 }
 
@@ -636,15 +827,13 @@ impl Backend for WindowsBackend {
             if w.is_null() {
                 return None;
             }
-            let mut title = [0u16; 512];
-            let n = GetWindowTextW(w, title.as_mut_ptr(), title.len() as i32);
             let mut r = RECT::default();
             let mut origin = POINT { x: 0, y: 0 };
             if GetClientRect(w, &mut r) == 0 || ClientToScreen(w, &mut origin) == 0 {
                 return None;
             }
             Some(WindowInfo {
-                title: String::from_utf16_lossy(&title[..n.max(0) as usize]),
+                title: window_title(w),
                 process: process_name(window_pid(w)),
                 client: Rect::new(
                     origin.x,
@@ -720,6 +909,25 @@ impl Backend for WindowsBackend {
         if self.request(Request::StopCapture(tx)) {
             let _ = rx.recv_timeout(Duration::from_secs(2));
         }
+    }
+
+    fn front_window(&self) -> Option<FrontWindow> {
+        // SAFETY: a plain query.
+        let w = unsafe { GetForegroundWindow() };
+        (!w.is_null()).then(|| front_info(w))
+    }
+
+    fn watch_front(&self, sink: FrontSink) -> Result<(), String> {
+        let (tx, rx) = mpsc::channel();
+        if !self.request(Request::WatchFront(sink, tx)) {
+            return Err("the input thread has ended".to_owned());
+        }
+        rx.recv_timeout(Duration::from_secs(2))
+            .map_err(|_| "the input thread did not answer".to_owned())?
+    }
+
+    fn track_window(&self, id: Option<u64>) {
+        self.request(Request::Track(id));
     }
 
     fn shutdown(&self) {

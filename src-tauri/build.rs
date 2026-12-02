@@ -153,6 +153,8 @@ fn main() {
             "set_note_pinned",
             "move_note",
             "select_note",
+            "close_note",
+            "keep_notes_for_program",
         ]));
     if windows_msvc_target() {
         attributes = attributes

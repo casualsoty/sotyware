@@ -15,6 +15,8 @@
     type OpenNote,
     type OverlayAction,
     type OverlaySettings,
+    type Program,
+    type SeenProgram,
     type TextSize,
   } from "./notesOverlay";
   import type { OverlayModel } from "./overlayModel.svelte";
@@ -23,7 +25,8 @@
   // and off, showing it and taking it out of passive mode from here, its
   // look, size and place, what new notes start with, its global shortcuts
   // (registered by Rust while it is on; the state column says whether the
-  // system accepted each one) and a reset. Every change is saved at once.
+  // system accepted each one), the programs whose notes it keeps apart
+  // (ADR-055) and a reset. Every change is saved at once.
 
   interface Props {
     model: OverlayModel;
@@ -43,6 +46,10 @@
   let switching = $state(false);
   let confirmReset = $state(false);
   let sizeError = $state<string | null>(null);
+  let programError = $state<string | null>(null);
+  /** The "add by its file" fields. */
+  let newName = $state("");
+  let newProcess = $state("");
 
   // As they lie on the screen: the top row, the middle row from left to
   // right, the bottom row.
@@ -111,6 +118,63 @@
 
   function setBinding(action: OverlayAction, b: Binding): void {
     void change((s) => ({ ...s, shortcuts: { ...s.shortcuts, [action]: b } }));
+  }
+
+  /** Whether `x` is program `p`: by id, or for one added but not saved
+   * yet (Rust gives it its id when saving) by what it recognises. */
+  function same(x: Program, p: Program): boolean {
+    return p.id === "" ? x.process.toLowerCase() === p.process.toLowerCase() && x.title === p.title : x.id === p.id;
+  }
+
+  function setProgram(p: Program, patch: Partial<Program>): void {
+    void change((s) => ({ ...s, programs: s.programs.map((x) => (same(x, p) ? { ...x, ...patch } : x)) }));
+  }
+
+  function removeProgram(p: Program): void {
+    void change((s) => ({ ...s, programs: s.programs.filter((x) => !same(x, p)) }));
+  }
+
+  /** A field of a program, checked here first (Rust checks again). */
+  function editProgram(p: Program, field: "name" | "process" | "title", input: HTMLInputElement): void {
+    const value = input.value.trim();
+    if (field === "name" && value === "") {
+      programError = "A program needs a name.";
+      input.value = p.name;
+      return;
+    }
+    if (field === "process" && (value === "" || /[\\/]/.test(value))) {
+      programError = "Write only the program file's name, like Gw2-64.exe, without its folder.";
+      input.value = p.process;
+      return;
+    }
+    programError = null;
+    setProgram(p, field === "title" ? { title: value === "" ? null : value } : { [field]: value });
+  }
+
+  /** Whether `process` (without a title part) is a program already. */
+  function known(programs: Program[], process: string): boolean {
+    return programs.some((p) => p.title === null && p.process.toLowerCase() === process.toLowerCase());
+  }
+
+  function addProgram(name: string, process: string): void {
+    programError = null;
+    void change((s) => ({ ...s, programs: [...s.programs, { id: "", name, process, title: null, showOverlay: true }] }));
+  }
+
+  function addSeen(seen: SeenProgram): void {
+    addProgram(seen.name, seen.process);
+  }
+
+  function addByFile(): void {
+    const process = newProcess.trim();
+    if (process === "" || /[\\/]/.test(process)) {
+      programError = "Write the program file's name, like Gw2-64.exe, without its folder.";
+      return;
+    }
+    const name = newName.trim() === "" ? process.replace(/\.[^.]*$/, "") || process : newName.trim();
+    addProgram(name, process);
+    newName = "";
+    newProcess = "";
   }
 
   function setSize(which: "width" | "height", input: HTMLInputElement): void {
@@ -380,6 +444,115 @@
     </div>
 
     <div class="card">
+      <h3 class="section-title">Notes for each program</h3>
+      <p class="muted small-text">
+        When a program of this list comes to the front, the overlay shows the notes you had open with it last time.
+        Other programs leave the notes as they are, so they stay while you look something up, and when its window
+        closes the overlay goes back to the general notes. In the overlay, the first button of the tabs keeps the notes
+        open there for the program in front in one click.
+      </p>
+      {#if status?.frontNote}
+        <p class="callout warning small-text">sotyware cannot tell which program is in front here: {status.frontNote}.</p>
+      {/if}
+      {#if programError !== null}<p class="text-danger small-text" role="alert">{programError}</p>{/if}
+      {#if s.programs.length === 0}
+        <p class="small-text">No program yet: the overlay shows the same notes whatever is in front.</p>
+      {:else}
+        <ul class="programs">
+          {#each s.programs as p, i (p.id === "" ? `new-${i}` : p.id)}
+            {@const key = p.id === "" ? `new-${i}` : p.id}
+            <li class="program">
+              <div class="program-head">
+                <p class="program-name">
+                  {p.name}{#if status?.program?.id === p.id}<span class="badge">Its notes are shown</span>{/if}
+                </p>
+                <button type="button" class="ghost small" aria-label="Remove {p.name}" onclick={() => removeProgram(p)}>Remove</button>
+              </div>
+              <div class="grid">
+                <div class="field">
+                  <label for="program-name-{key}">Name</label>
+                  <input
+                    id="program-name-{key}"
+                    type="text"
+                    value={p.name}
+                    maxlength={limits.maxProgramNameChars}
+                    onchange={(e) => editProgram(p, "name", e.currentTarget as HTMLInputElement)}
+                  />
+                </div>
+                <div class="field">
+                  <label for="program-file-{key}">Program file</label>
+                  <input
+                    id="program-file-{key}"
+                    type="text"
+                    value={p.process}
+                    spellcheck="false"
+                    onchange={(e) => editProgram(p, "process", e.currentTarget as HTMLInputElement)}
+                  />
+                </div>
+                <div class="field">
+                  <label for="program-title-{key}">Window title contains</label>
+                  <input
+                    id="program-title-{key}"
+                    type="text"
+                    value={p.title ?? ""}
+                    placeholder="Any window"
+                    onchange={(e) => editProgram(p, "title", e.currentTarget as HTMLInputElement)}
+                  />
+                </div>
+              </div>
+              <label class="check top">
+                <input
+                  type="checkbox"
+                  checked={p.showOverlay}
+                  onchange={(e) => setProgram(p, { showOverlay: (e.currentTarget as HTMLInputElement).checked })}
+                />
+                Show the overlay when it comes to the front, and hide it again when it closes
+              </label>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if s.programs.length < limits.maxPrograms}
+        {@const seen = (status?.recentPrograms ?? []).filter((r) => r.program === null && !known(s.programs, r.process))}
+        <h4 class="add-title">Add a program</h4>
+        {#if seen.length > 0}
+          <ul class="seen" aria-label="Programs seen in front">
+            {#each seen as r (r.process)}
+              <li>
+                <p class="seen-name">{r.name} <code>{r.process}</code></p>
+                <button type="button" class="small" aria-label="Add {r.name}" onclick={() => addSeen(r)}>Add</button>
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="hint">
+            {running
+              ? "Bring the program to the front once while the overlay is on: it appears here."
+              : "Turn the overlay on, then bring the program to the front once: it appears here."}
+          </p>
+        {/if}
+        <form
+          class="add-by-file"
+          onsubmit={(e) => {
+            e.preventDefault();
+            addByFile();
+          }}
+        >
+          <div class="field">
+            <label for="new-program-file">Or by its file</label>
+            <input id="new-program-file" type="text" placeholder="Gw2-64.exe" spellcheck="false" bind:value={newProcess} />
+          </div>
+          <div class="field">
+            <label for="new-program-name">Name</label>
+            <input id="new-program-name" type="text" placeholder="Guild Wars 2" maxlength={limits.maxProgramNameChars} bind:value={newName} />
+          </div>
+          <button type="submit">Add</button>
+        </form>
+        <p class="hint">A new program starts with the notes open in the overlay now; open and close notes while its notes are shown to change them.</p>
+      {/if}
+    </div>
+
+    <div class="card">
       <h3 class="section-title">Shortcuts</h3>
       <p class="muted small-text">
         They work in every program while the overlay is on. Click a field and press the keys; Backspace clears it.
@@ -447,7 +620,7 @@
       <h3 class="section-title">Reset</h3>
       <p class="small-text">
         Puts every setting above back to its default, forgets where the overlay was and makes it interactive. Your
-        notes are kept.
+        notes and programs are kept.
       </p>
       <button type="button" class="danger" onclick={() => (confirmReset = true)}>Reset overlay settings…</button>
     </div>
@@ -458,7 +631,7 @@
 
 {#if confirmReset}
   <Modal title="Reset the overlay's settings?" onclose={() => (confirmReset = false)}>
-    <p>The overlay's look, size, place, shortcuts and note options go back to their defaults. Your notes are kept.</p>
+    <p>The overlay's look, size, place, shortcuts and note options go back to their defaults. Your notes and programs are kept.</p>
     {#snippet footer()}
       <button type="button" onclick={() => (confirmReset = false)}>Cancel</button>
       <button type="button" class="primary danger" data-autofocus onclick={() => void reset()}>Reset</button>
@@ -586,5 +759,70 @@
 
   .card .hint {
     margin: var(--space-2) 0 0;
+  }
+
+  .programs,
+  .seen {
+    margin: var(--space-3) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .program {
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+
+  .program + .program {
+    margin-top: var(--space-2);
+  }
+
+  .program-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+
+  .program-name {
+    margin: 0;
+    font-weight: var(--weight-medium);
+  }
+
+  .program-name .badge {
+    margin-left: var(--space-2);
+  }
+
+  .add-title {
+    margin: var(--space-4) 0 0;
+    font-size: var(--text-sm);
+  }
+
+  .seen li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+  }
+
+  .seen-name {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .add-by-file {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-3);
+  }
+
+  .add-by-file .field {
+    flex: 1 1 10rem;
   }
 </style>

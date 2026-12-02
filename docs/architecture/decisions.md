@@ -3206,3 +3206,82 @@ in the overlay's window). Code: `src-tauri/src/overlay/mod.rs`
   other rereads the list (at most every two seconds of typing). No new
   dependency or command; two capability files' tests and the status
   shape test changed.
+
+## ADR-055: The notes overlay keeps open notes per program, following the window in front through native window events
+
+Status: Accepted (2026-12-02). Amends ADR-052 (every note was a tab) and
+ADR-050 (the input backend gains the window in front). Code:
+`src-tauri/src/automation/input.rs` (`FrontWindow`, `FrontEvent`,
+`Backend::front_window`, `watch_front`, `track_window`),
+`automation/windows.rs`, `automation/x11.rs`,
+`src-tauri/src/overlay/model.rs` (`Program`, `NoteSet`, `SetKey`),
+`overlay/mod.rs`, `src/NotesOverlay.svelte`,
+`src/NotesOverlaySettings.svelte`. Details:
+[notes-overlay.md](notes-overlay.md#programs).
+
+- **Context:** the maintainer asked that the overlay detect a game or
+  other program and open the notes for it: opening Guild Wars 2 should
+  bring back the notes open the last time they played it. Until then
+  every note was always a tab and only the note shown was remembered,
+  once for everything.
+- **Decision:**
+  - **Open notes**: the tabs are the notes *open*, a subset of all notes
+    (in their display order); closing a tab keeps the note, the search
+    (with nothing typed: the notes not open) opens one again. A **note
+    set** is the open notes and the one shown: one general set, one per
+    program. A state from before has every note open, so nothing changes
+    for a user who adds no program.
+  - **Programs are the user's**, not guessed: a file name (`Gw2-64.exe`,
+    compared without case), optionally part of the window title (for
+    programs sharing one file: Java, emulators, Wine), a name and whether
+    to show the overlay with it, kept in the overlay's settings (at most
+    50; a reset keeps them like the notes). The overlay keeps its open
+    notes for the program in front in one click; Settings offers the
+    programs seen in front since the overlay started (in memory only) or
+    takes a file name. Following every program automatically would switch
+    notes when the user looks something up in a browser, and would
+    record what they use.
+  - **The window in front, not the processes running**: a game is played
+    in front, and Windows and X11 both say when the window in front
+    changes, so nothing polls (AGENTS.md). Windows: an out-of-context
+    WinEvent hook (`EVENT_SYSTEM_FOREGROUND`) on the backend's existing
+    input thread, whose message loop calls it; X11: `PropertyNotify` of
+    the root's `_NET_ACTIVE_WINDOW` on the shortcut connection, whose
+    thread already waits in `poll`. A second instance of the
+    autoclicker's backend already served the overlay's shortcuts
+    (ADR-052), so it now also reports the window in front.
+  - **Sticky while the program's window exists**: a program's window in
+    front brings its set (the note shown last there, or the first open
+    one as `openNote` says); another program's window changes nothing,
+    so the game's notes stay while the user looks something up;
+    sotyware's own windows never count. The window that brought the set
+    is *tracked*: when it is destroyed, the general set comes back unless
+    another window of the program is in front. Its end comes from the
+    system too: on Windows an `EVENT_OBJECT_DESTROY` hook limited to that
+    window's process (a hook for every process would wake the thread for
+    every window, menu and tooltip destroyed), on X11 `DestroyNotify`
+    with `StructureNotifyMask` on that window only; the hook or mask is
+    set before the window is checked, so one gone already is reported at
+    once. Waiting for the process to end would keep the game's notes for
+    as long as a game takes to shut down after its window closed.
+  - **Shown with the program** (each program's choice, on by default):
+    hidden when its notes open, the overlay shows without taking the
+    keyboard, and hides again when its window closes, but only if it was
+    hidden before.
+  - **Two commands**, for the overlay's window only: `close_note` and
+    `keep_notes_for_program` (no argument: the program in front);
+    `select_note` opens a closed note and returns the open notes. The
+    rest goes through the settings and the status (`program`, `front`,
+    `recentPrograms`, `programsSeq`, `frontNote`).
+- **Consequences:** 150 commands. `windows-sys` gains the feature
+  `Win32_UI_Accessibility` (`SetWinEventHook`), compiled in the tree
+  already. The backends' threads wake on every change of the window in
+  front (and on X11 every property change of the root window, and
+  structure changes of the tracked window), each handled in
+  microseconds. Window titles and file names of programs in front stay
+  in memory while the feature runs; only the programs the user keeps
+  are stored. No detection on Wayland or macOS (no backend), and on
+  Linux a Wine game's file is the Wine loader's (its title tells it
+  apart). Settings and state documents written by this version are
+  not read by an older one (unknown fields are refused), as for every
+  new field before.

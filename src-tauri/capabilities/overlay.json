@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "notes-overlay",
-  "description": "The gaming notes overlay's window (ADR-052): may read and watch the overlay's status, list, create, save, delete, duplicate, pin, move and select notes, show or hide itself, switch between interactive and passive, collapse, set its opacity, ask the dashboard to open its settings, open a web address written in a note (Rust checks that the note holds it) and be dragged and resized from its own title bar and corner. Nothing else: no storage account, backup, account, update, sync or automation command, no dialog, file system or window permission beyond dragging and resizing.",
+  "description": "The gaming notes overlay's window (ADR-052): may read and watch the overlay's status, list, create, save, delete, duplicate, pin, move, select (opening a closed one) and close notes (the note stays), keep the notes it has open for the program in front (ADR-055), show or hide itself, switch between interactive and passive, collapse, set its opacity, ask the dashboard to open its settings, open a web address written in a note (Rust checks that the note holds it) and be dragged and resized from its own title bar and corner. Nothing else: no storage account, backup, account, update, sync or automation command, no dialog, file system or window permission beyond dragging and resizing.",
   "windows": [
     "overlay"
   ],
@@ -22,6 +22,8 @@
     "allow-set-note-pinned",
     "allow-move-note",
     "allow-select-note",
+    "allow-close-note",
+    "allow-keep-notes-for-program",
     "core:window:allow-start-dragging",
     "core:window:allow-start-resize-dragging"
   ]

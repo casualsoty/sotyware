@@ -74,6 +74,33 @@ pub struct Support {
 /// backend's own thread: it must return at once.
 pub type HotkeySink = Arc<dyn Fn(u32) + Send + Sync>;
 
+/// A window that came to the front, as [`Backend::watch_front`] reports
+/// it (the notes overlay's programs, ADR-055).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrontWindow {
+    /// The window's handle (Windows `HWND`, X11 window id): only compared,
+    /// and passed back to [`Backend::track_window`].
+    pub id: u64,
+    /// The program's file name (`Gw2-64.exe`); empty when unknown.
+    pub process: String,
+    pub title: String,
+    /// One of sotyware's own windows (the dashboard, the overlay).
+    pub own: bool,
+}
+
+/// What [`Backend::watch_front`] reports.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FrontEvent {
+    /// This window came to the front.
+    Front(FrontWindow),
+    /// The window [`Backend::track_window`] named was destroyed.
+    Gone(u64),
+}
+
+/// Receives [`FrontEvent`]s. Runs on the backend's own thread: it must
+/// return at once.
+pub type FrontSink = Arc<dyn Fn(FrontEvent) + Send + Sync>;
+
 /// What the automation engines need from the platform.
 pub trait Backend: Send + Sync {
     /// Sends `batch` as one uninterrupted piece of input where the system
@@ -97,7 +124,18 @@ pub trait Backend: Send + Sync {
     /// injected input).
     fn start_capture(&self, sink: Sender<RawEvent>) -> Result<(), String>;
     fn stop_capture(&self);
-    /// Releases everything: shortcuts, capture, threads.
+    /// The window in front now, as [`watch_front`](Self::watch_front)
+    /// reports it.
+    fn front_window(&self) -> Option<FrontWindow>;
+    /// Starts telling `sink` which window comes to the front, and when the
+    /// window [`track_window`](Self::track_window) names is destroyed, from
+    /// the system's own events (no polling), until [`shutdown`](Self::shutdown).
+    /// Replaces an earlier sink.
+    fn watch_front(&self, sink: FrontSink) -> Result<(), String>;
+    /// The one window whose destruction is reported (`None`: none); a
+    /// window already gone is reported at once.
+    fn track_window(&self, id: Option<u64>);
+    /// Releases everything: shortcuts, capture, watching, threads.
     fn shutdown(&self);
 }
 
@@ -281,6 +319,14 @@ pub mod mock {
         pub capture: Mutex<Option<Sender<RawEvent>>>,
         pub fail_sends: AtomicBool,
         pub shut: AtomicBool,
+        /// The window in front, for `front_window`.
+        pub front: Mutex<Option<FrontWindow>>,
+        pub front_sink: Mutex<Option<FrontSink>>,
+        /// `watch_front` fails, as on a system that cannot tell.
+        pub fail_watch: AtomicBool,
+        pub tracked: Mutex<Option<u64>>,
+        /// Windows destroyed so far.
+        pub destroyed: Mutex<Vec<u64>>,
         on_send: Mutex<Option<SendHook>>,
         on_window_check: Mutex<Option<WindowHook>>,
     }
@@ -303,6 +349,11 @@ pub mod mock {
                 capture: Mutex::new(None),
                 fail_sends: AtomicBool::new(false),
                 shut: AtomicBool::new(false),
+                front: Mutex::new(None),
+                front_sink: Mutex::new(None),
+                fail_watch: AtomicBool::new(false),
+                tracked: Mutex::new(None),
+                destroyed: Mutex::new(Vec::new()),
                 on_send: Mutex::new(None),
                 on_window_check: Mutex::new(None),
             })
@@ -351,6 +402,32 @@ pub mod mock {
         /// The user presses a registered shortcut.
         pub fn capture_sink(&self) -> Option<Sender<RawEvent>> {
             self.capture.lock().unwrap().clone()
+        }
+
+        /// Window `w` comes to the front: reported if someone watches.
+        pub fn bring_to_front(&self, w: FrontWindow) {
+            *self.front.lock().unwrap() = Some(w.clone());
+            let sink = self.front_sink.lock().unwrap().clone();
+            if let Some(sink) = sink {
+                sink(FrontEvent::Front(w));
+            }
+        }
+
+        /// Window `id` is destroyed: no longer in front, and reported if
+        /// it is the tracked one.
+        pub fn destroy_window(&self, id: u64) {
+            self.destroyed.lock().unwrap().push(id);
+            {
+                let mut front = self.front.lock().unwrap();
+                if front.as_ref().is_some_and(|w| w.id == id) {
+                    *front = None;
+                }
+            }
+            let tracked = *self.tracked.lock().unwrap() == Some(id);
+            let sink = self.front_sink.lock().unwrap().clone();
+            if tracked && let Some(sink) = sink {
+                sink(FrontEvent::Gone(id));
+            }
         }
     }
 
@@ -425,10 +502,33 @@ pub mod mock {
             *self.capture.lock().unwrap() = None;
         }
 
+        fn front_window(&self) -> Option<FrontWindow> {
+            self.front.lock().unwrap().clone()
+        }
+
+        fn watch_front(&self, sink: FrontSink) -> Result<(), String> {
+            if self.fail_watch.load(Ordering::SeqCst) {
+                return Err("the system does not say which window is in front".into());
+            }
+            *self.front_sink.lock().unwrap() = Some(sink);
+            Ok(())
+        }
+
+        fn track_window(&self, id: Option<u64>) {
+            *self.tracked.lock().unwrap() = id;
+            let gone = id.filter(|i| self.destroyed.lock().unwrap().contains(i));
+            let sink = self.front_sink.lock().unwrap().clone();
+            if let (Some(gone), Some(sink)) = (gone, sink) {
+                sink(FrontEvent::Gone(gone));
+            }
+        }
+
         fn shutdown(&self) {
             self.shut.store(true, Ordering::SeqCst);
             self.hotkeys.lock().unwrap().clear();
             self.stop_capture();
+            *self.front_sink.lock().unwrap() = None;
+            *self.tracked.lock().unwrap() = None;
         }
     }
 }

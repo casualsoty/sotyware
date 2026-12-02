@@ -18,6 +18,15 @@
 //! startup, shows the window; stopping it, or quitting, unregisters them
 //! and destroys the window. The notes stay in the database either way.
 //!
+//! **Programs** (ADR-055). The notes a user has open (the tabs) and the
+//! one shown form a note set: one for general use and one per program the
+//! user keeps notes apart for. The same backend reports, from the system's
+//! own events, which window comes to the front: a program's window brings
+//! its notes back (and, if it asks, the overlay); a window of any other
+//! program changes nothing (the game's notes stay while the user looks
+//! something up); when the window that brought a program's notes closes,
+//! the general notes come back. sotyware's own windows never count.
+//!
 //! **Interactive and passive.** Interactive, the window takes clicks and,
 //! when clicked or switched to by shortcut, the keyboard. Passive, clicks
 //! go through it (`set_ignore_cursor_events`: `WS_EX_TRANSPARENT` and
@@ -56,7 +65,7 @@ use tauri::{State, WebviewWindow};
 use tokio::sync::Notify;
 
 use crate::automation::claims::{self, Claims, Owner};
-use crate::automation::input::{Backend, HotkeySink};
+use crate::automation::input::{Backend, FrontEvent, FrontSink, FrontWindow, HotkeySink};
 use crate::automation::keys::Chord;
 use crate::automation::{KeyView, key_views};
 use crate::features::StoreError;
@@ -64,8 +73,9 @@ use crate::journal::now_ms;
 use crate::window_state::{Placement, Rect, Saved, Screen};
 pub use host::TauriHost;
 use model::{
-    DEFAULT_TITLE, MAX_NOTES, MAX_SIZE, MIN_SIZE, Mode, Note, NoteMeta, NoteOrder, OPACITY_RANGE,
-    OverlayAction, OverlaySettings, OverlayState, TextSize,
+    DEFAULT_TITLE, MAX_NOTES, MAX_PROGRAMS, MAX_SIZE, MIN_SIZE, Mode, Note, NoteMeta, NoteOrder,
+    NoteSet, OPACITY_RANGE, OverlayAction, OverlaySettings, OverlayState, Program, SeenProgram,
+    SetKey, TextSize,
 };
 
 /// The overlay window's label. Lowercase, like every label (AGENTS.md).
@@ -319,9 +329,39 @@ pub struct OverlayStatus {
     pub hotkeys: Vec<OverlayHotkeyView>,
     /// Why no global shortcut can work on this system, if none can.
     pub shortcuts_note: Option<String>,
+    /// Whose notes the overlay shows: a program's, or the general ones.
+    pub program: Option<ProgramRef>,
+    /// The program in front: the last window in front that is not
+    /// sotyware's, while the feature runs.
+    pub front: Option<SeenProgram>,
+    /// Programs seen in front since the feature started, the latest
+    /// first: what the settings offer to add (in memory only).
+    pub recent_programs: Vec<SeenProgram>,
+    /// Bumped when the programs changed other than through the settings
+    /// page (the overlay kept its notes for one): it reads them again.
+    pub programs_seq: u64,
+    /// Why the program in front cannot be followed here, if it cannot.
+    pub front_note: Option<String>,
     /// Something a shortcut or the window could not do.
     pub notice: Option<String>,
     pub storage_error: Option<String>,
+}
+
+/// A program, as the pages name it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgramRef {
+    pub id: String,
+    pub name: String,
+}
+
+impl ProgramRef {
+    fn of(p: &Program) -> Self {
+        Self {
+            id: p.id.clone(),
+            name: p.name.clone(),
+        }
+    }
 }
 
 /// Receives the status whenever it changes.
@@ -349,6 +389,8 @@ pub struct OverlayLimits {
     pub max_notes: usize,
     pub max_title_chars: usize,
     pub max_body_chars: usize,
+    pub max_programs: usize,
+    pub max_program_name_chars: usize,
 }
 
 /// The settings with what the settings page needs to show them.
@@ -365,8 +407,22 @@ pub struct OverlayConfig {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NotesList {
-    /// In display order.
+    /// Every note, in display order.
     pub notes: Vec<Note>,
+    /// The note the overlay shows.
+    pub active_note: Option<String>,
+    /// The notes the overlay has open (its tabs), in display order.
+    pub open: Vec<String>,
+    /// Whose notes those are: a program's, or the general ones.
+    pub program: Option<ProgramRef>,
+}
+
+/// The overlay's tabs after `select_note` or `close_note`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenNotes {
+    /// In display order.
+    pub open: Vec<String>,
     pub active_note: Option<String>,
 }
 
@@ -421,6 +477,8 @@ struct Registration {
 
 enum Dispatch {
     Hotkey(u32),
+    Front(FrontWindow),
+    Gone(u64),
     Quit,
 }
 
@@ -430,7 +488,12 @@ type Dispatcher = (mpsc::Sender<Dispatch>, JoinHandle<()>);
 struct Inner {
     settings: OverlaySettings,
     collapsed: bool,
-    active: Option<String>,
+    /// The general notes: open, and shown.
+    general: NoteSet,
+    /// Each program's, by id; every program has one.
+    sets: BTreeMap<String, NoteSet>,
+    /// Whose notes are shown.
+    current: SetKey,
     notes: Vec<NoteMeta>,
     storage_error: Option<String>,
     running: bool,
@@ -454,6 +517,121 @@ struct Inner {
     notice: Option<String>,
     /// The state document as last written, to write only changes.
     state_written: Option<String>,
+    /// Why the backend cannot tell which window is in front, if so.
+    front_error: Option<String>,
+    /// The window whose closing ends the current program's notes.
+    tracked: Option<u64>,
+    /// The overlay was shown because a program's notes opened: it hides
+    /// again when that program's window closes.
+    shown_for_program: bool,
+    /// The last window in front that is not sotyware's.
+    front: Option<FrontWindow>,
+    recent: Vec<SeenProgram>,
+    programs_seq: u64,
+}
+
+impl Inner {
+    fn set(&self) -> &NoteSet {
+        match &self.current {
+            SetKey::Program(id) => self.sets.get(id).unwrap_or(&self.general),
+            SetKey::General => &self.general,
+        }
+    }
+
+    fn set_mut(&mut self) -> &mut NoteSet {
+        match &self.current {
+            SetKey::Program(id) => self.sets.entry(id.clone()).or_default(),
+            SetKey::General => &mut self.general,
+        }
+    }
+
+    fn active(&self) -> Option<String> {
+        self.set().active.clone()
+    }
+
+    fn program(&self) -> Option<&Program> {
+        match &self.current {
+            SetKey::Program(id) => self.settings.programs.iter().find(|p| &p.id == id),
+            SetKey::General => None,
+        }
+    }
+
+    /// Every set, the general one first.
+    fn sets_mut(&mut self) -> impl Iterator<Item = &mut NoteSet> {
+        std::iter::once(&mut self.general).chain(self.sets.values_mut())
+    }
+
+    fn open_notes(&self) -> OpenNotes {
+        OpenNotes {
+            open: self.set().ordered(&self.notes),
+            active_note: self.active(),
+        }
+    }
+
+    /// Only existing notes in every set (after the notes were read again).
+    fn normalize_sets(&mut self) {
+        let notes = std::mem::take(&mut self.notes);
+        for set in self.sets_mut() {
+            *set = std::mem::take(set).normalized(&notes);
+        }
+        self.notes = notes;
+    }
+
+    /// The programs seen in front named and linked after the programs as
+    /// they are now (one may have been added, renamed or removed).
+    fn refresh_seen(&mut self) {
+        let programs = &self.settings.programs;
+        for r in &mut self.recent {
+            let p = model::program_for(programs, &r.process, &r.title);
+            r.program = p.map(|p| p.id.clone());
+            r.name = p.map_or_else(
+                || model::suggested_name(&r.process, &r.title),
+                |p| p.name.clone(),
+            );
+        }
+    }
+
+    /// Every program has a set: a new one starts with the notes the
+    /// overlay has open now; a removed one's set goes, and if its notes
+    /// were shown the general ones come back.
+    fn reconcile_sets(&mut self) {
+        self.refresh_seen();
+        let template = self.set().clone();
+        let ids: Vec<String> = self
+            .settings
+            .programs
+            .iter()
+            .map(|p| p.id.clone())
+            .collect();
+        self.sets.retain(|id, _| ids.contains(id));
+        for id in ids {
+            self.sets.entry(id).or_insert_with(|| template.clone());
+        }
+        if matches!(&self.current, SetKey::Program(id) if !self.sets.contains_key(id)) {
+            self.tracked = None;
+            if let Some(b) = &self.backend {
+                b.track_window(None);
+            }
+            self.switch_to(SetKey::General);
+        }
+    }
+
+    /// Shows `key`'s notes: their opening note (as the settings say), and
+    /// the overlay's page is told to read them again.
+    fn switch_to(&mut self, key: SetKey) {
+        if self.current == key {
+            return;
+        }
+        self.current = key;
+        let open = self.settings.open_note;
+        let notes = std::mem::take(&mut self.notes);
+        let set = self.set_mut();
+        *set = std::mem::take(set).normalized(&notes);
+        set.active = set.opening(&notes, open);
+        self.notes = notes;
+        self.notes_seq += 1;
+        self.active_seq += 1;
+    }
 }
 
 /// Where the window is, tracked from its own events (the event loop's
@@ -500,6 +678,10 @@ pub static LINK: OnceLock<Arc<NotesOverlay>> = OnceLock::new();
 
 fn new_id() -> String {
     format!("note-{}", crate::backup::engine::new_id())
+}
+
+fn new_program_id() -> String {
+    format!("program-{}", crate::backup::engine::new_id())
 }
 
 fn lock_or<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -562,13 +744,35 @@ impl NotesOverlay {
                 storage_error = Some(e.to_string());
             }
         }
-        let active = model::opening_note(&notes, state.active_note.as_deref(), settings.open_note);
+        // A state from before ADR-055 had every note open.
+        let mut general = match state.open_notes.take() {
+            Some(open) => NoteSet {
+                open,
+                active: state.active_note.clone(),
+            }
+            .normalized(&notes),
+            None => NoteSet::all(&notes, state.active_note.clone()),
+        };
+        general.active = general.opening(&notes, settings.open_note);
+        let sets: BTreeMap<String, NoteSet> = settings
+            .programs
+            .iter()
+            .map(|p| {
+                let set = state
+                    .programs
+                    .remove(&p.id)
+                    .map_or_else(|| general.clone(), |s| s.normalized(&notes));
+                (p.id.clone(), set)
+            })
+            .collect();
         let mode = settings.default_mode;
         let this = Arc::new(Self {
             inner: Mutex::new(Inner {
                 settings,
                 collapsed: state.collapsed,
-                active,
+                general,
+                sets,
+                current: SetKey::General,
                 notes,
                 storage_error,
                 running: false,
@@ -589,6 +793,12 @@ impl NotesOverlay {
                 settings_seq: 0,
                 notice: None,
                 state_written,
+                front_error: None,
+                tracked: None,
+                shown_for_program: false,
+                front: None,
+                recent: Vec::new(),
+                programs_seq: 0,
             }),
             store: Mutex::new(store),
             open_error,
@@ -676,8 +886,20 @@ impl NotesOverlay {
             inner.visible = false;
             inner.mode = inner.settings.default_mode;
             inner.notice = None;
+            inner.front_error = None;
             match opened {
-                Some(Ok((backend, dispatcher))) => {
+                Some(Ok((backend, dispatcher, watching))) => {
+                    if let Err(e) = &watching {
+                        eprintln!("sotyware: the overlay cannot follow the program in front: {e}");
+                    }
+                    inner.front_error = watching.err();
+                    if inner.front_error.is_none() {
+                        // Whatever is in front now, once running: through
+                        // the dispatcher, like every later change.
+                        if let Some(w) = backend.front_window() {
+                            let _ = dispatcher.0.send(Dispatch::Front(w));
+                        }
+                    }
                     inner.backend = Some(backend);
                     inner.dispatcher = Some(dispatcher);
                     inner.backend_error = None;
@@ -698,7 +920,19 @@ impl NotesOverlay {
         Ok(())
     }
 
-    fn open_backend(&self) -> std::result::Result<(Arc<dyn Backend>, Dispatcher), String> {
+    /// The backend, its dispatcher thread, and whether it follows the
+    /// window in front (a refusal leaves the shortcuts working).
+    #[allow(clippy::type_complexity)]
+    fn open_backend(
+        &self,
+    ) -> std::result::Result<
+        (
+            Arc<dyn Backend>,
+            Dispatcher,
+            std::result::Result<(), String>,
+        ),
+        String,
+    > {
         let (tx, rx) = mpsc::channel::<Dispatch>();
         let sink_tx = tx.clone();
         let sink: HotkeySink = Arc::new(move |id| {
@@ -709,9 +943,13 @@ impl NotesOverlay {
         let dispatcher = std::thread::Builder::new()
             .name("sotyware-overlay-hotkeys".into())
             .spawn(move || {
-                while let Ok(Dispatch::Hotkey(id)) = rx.recv() {
-                    if let Some(this) = weak.upgrade() {
-                        this.on_hotkey(id);
+                while let Ok(d) = rx.recv() {
+                    let Some(this) = weak.upgrade() else { break };
+                    match d {
+                        Dispatch::Hotkey(id) => this.on_hotkey(id),
+                        Dispatch::Front(w) => this.on_front(w),
+                        Dispatch::Gone(id) => this.on_gone(id),
+                        Dispatch::Quit => break,
                     }
                 }
             })
@@ -719,7 +957,15 @@ impl NotesOverlay {
                 backend.shutdown();
                 format!("cannot start the shortcut thread: {e}")
             })?;
-        Ok((backend, (tx, dispatcher)))
+        let front_tx = tx.clone();
+        let front: FrontSink = Arc::new(move |event| {
+            let _ = front_tx.send(match event {
+                FrontEvent::Front(w) => Dispatch::Front(w),
+                FrontEvent::Gone(id) => Dispatch::Gone(id),
+            });
+        });
+        let watching = backend.watch_front(front);
+        Ok((backend, (tx, dispatcher), watching))
     }
 
     /// Stops the feature: the shortcuts are unregistered, the window is
@@ -733,6 +979,11 @@ impl NotesOverlay {
             let exiting = inner.exiting;
             inner.running = false;
             inner.visible = false;
+            inner.tracked = None;
+            inner.front = None;
+            inner.recent.clear();
+            inner.shown_for_program = false;
+            inner.switch_to(SetKey::General);
             let backend = inner.backend.take();
             if let Some(b) = &backend {
                 for r in inner.registrations.drain(..) {
@@ -1007,9 +1258,8 @@ impl NotesOverlay {
                 };
                 {
                     let mut inner = self.lock();
-                    let next = model::step_note(&inner.notes, inner.active.as_deref(), step);
-                    if next.is_some() {
-                        inner.active = next;
+                    if let Some(next) = inner.set().step(&inner.notes, step) {
+                        inner.set_mut().active = Some(next);
                         inner.active_seq += 1;
                     }
                 }
@@ -1019,6 +1269,179 @@ impl NotesOverlay {
                 Ok(())
             }
         }
+    }
+
+    // ------------------------------------------------ program in front
+
+    /// Window `w` came to the front (on the dispatcher thread). A window
+    /// of one of the user's programs brings that program's notes back
+    /// (and the overlay, if the program asks and it was hidden); any other
+    /// program's changes nothing; sotyware's own windows never count.
+    fn on_front(&self, w: FrontWindow) {
+        if w.own {
+            return;
+        }
+        let show = {
+            let mut inner = self.lock();
+            if !inner.running {
+                return;
+            }
+            let program = model::program_for(&inner.settings.programs, &w.process, &w.title)
+                .map(|p| (p.id.clone(), p.name.clone(), p.show_overlay));
+            if !w.process.is_empty() {
+                let seen = SeenProgram {
+                    name: program.as_ref().map_or_else(
+                        || model::suggested_name(&w.process, &w.title),
+                        |(_, name, _)| name.clone(),
+                    ),
+                    process: w.process.clone(),
+                    title: w.title.clone(),
+                    program: program.as_ref().map(|(id, _, _)| id.clone()),
+                };
+                model::remember_seen(&mut inner.recent, seen);
+            }
+            inner.front = Some(w.clone());
+            match program {
+                Some((id, _, show_overlay)) => {
+                    inner.tracked = Some(w.id);
+                    if let Some(b) = &inner.backend {
+                        b.track_window(Some(w.id));
+                    }
+                    let key = SetKey::Program(id);
+                    if inner.current == key {
+                        false
+                    } else {
+                        // Shown for the program before (another one's
+                        // window came first) and still asked for: it
+                        // hides when this one's window closes.
+                        inner.shown_for_program =
+                            inner.shown_for_program && inner.visible && show_overlay;
+                        inner.switch_to(key);
+                        show_overlay && !inner.visible
+                    }
+                }
+                None => false,
+            }
+        };
+        if show {
+            match self.show_now(false) {
+                Ok(()) => self.lock().shown_for_program = true,
+                Err(e) => self.notice(e.message),
+            }
+        }
+        self.touch();
+    }
+
+    /// The window that brought the current program's notes closed: the
+    /// general notes come back (and the overlay hides, if that program
+    /// showed it), unless another window of the program is in front.
+    fn on_gone(&self, id: u64) {
+        let backend = {
+            let mut inner = self.lock();
+            if !inner.running || inner.tracked != Some(id) {
+                return;
+            }
+            inner.tracked = None;
+            if inner.front.as_ref().is_some_and(|f| f.id == id) {
+                inner.front = None;
+            }
+            inner.backend.clone()
+        };
+        // Asked without `inner`: the backend may wait for its display. The
+        // window that is gone is never "another" one (the system may still
+        // name it for a moment).
+        let now = backend
+            .as_ref()
+            .and_then(|b| b.front_window())
+            .filter(|w| w.id != id);
+        let hide = {
+            let mut inner = self.lock();
+            if !inner.running || inner.tracked.is_some() {
+                return;
+            }
+            let SetKey::Program(current) = inner.current.clone() else {
+                return;
+            };
+            let same = now.as_ref().filter(|w| !w.own).is_some_and(|w| {
+                model::program_for(&inner.settings.programs, &w.process, &w.title)
+                    .is_some_and(|p| p.id == current)
+            });
+            match now {
+                Some(w) if same => {
+                    inner.tracked = Some(w.id);
+                    if let Some(b) = &backend {
+                        b.track_window(Some(w.id));
+                    }
+                    false
+                }
+                _ => {
+                    let hide = inner.shown_for_program && inner.visible;
+                    inner.shown_for_program = false;
+                    inner.switch_to(SetKey::General);
+                    hide
+                }
+            }
+        };
+        if hide && let Err(e) = self.hide_now() {
+            self.notice(e.message);
+        }
+        self.touch();
+    }
+
+    /// Keeps the notes the overlay has open for the program in front from
+    /// now on: a new program (named after its window, shown with its notes)
+    /// starting with those notes, whose notes the overlay then shows.
+    /// The program it already is, if it is one.
+    pub fn keep_notes_for_program(&self) -> Result<ProgramRef> {
+        let mut inner = self.lock();
+        let Some(front) = inner.front.clone() else {
+            return Err(invalid(
+                "No other program has been in front since the overlay started",
+            ));
+        };
+        if front.process.is_empty() {
+            return Err(invalid(
+                "sotyware cannot tell which program the window in front belongs to",
+            ));
+        }
+        if let Some(p) = model::program_for(&inner.settings.programs, &front.process, &front.title)
+        {
+            return Ok(ProgramRef::of(p));
+        }
+        if inner.settings.programs.len() >= MAX_PROGRAMS {
+            return Err(OverlayError::new(
+                ErrorKind::Limit,
+                format!(
+                    "The overlay can keep notes apart for at most {MAX_PROGRAMS} programs; remove one in its settings first"
+                ),
+            ));
+        }
+        let program = Program {
+            id: new_program_id(),
+            name: model::suggested_name(&front.process, &front.title),
+            process: front.process.clone(),
+            title: None,
+            show_overlay: true,
+        };
+        let mut settings = inner.settings.clone();
+        settings.programs.push(program.clone());
+        let settings = settings.validated().map_err(invalid)?;
+        self.store_settings(&settings)?;
+        inner.settings = settings;
+        let set = inner.set().clone();
+        inner.sets.insert(program.id.clone(), set);
+        // Its notes are the ones shown: no switch, nothing to read again.
+        inner.current = SetKey::Program(program.id.clone());
+        inner.tracked = Some(front.id);
+        if let Some(b) = &inner.backend {
+            b.track_window(Some(front.id));
+        }
+        inner.refresh_seen();
+        inner.programs_seq += 1;
+        drop(inner);
+        self.persist_state();
+        self.touch();
+        Ok(ProgramRef::of(&program))
     }
 
     // -------------------------------------------------------- window
@@ -1364,8 +1787,10 @@ impl NotesOverlay {
             let inner = self.lock();
             let state = OverlayState {
                 collapsed: inner.collapsed,
-                active_note: inner.active.clone(),
+                active_note: inner.general.active.clone(),
                 placement: latest,
+                open_notes: Some(inner.general.open.clone()),
+                programs: inner.sets.clone(),
                 ..OverlayState::new()
             };
             (
@@ -1390,18 +1815,15 @@ impl NotesOverlay {
         let mut inner = self.lock();
         // What the database holds is what the overlay works with.
         inner.notes = notes.iter().map(Note::meta).collect();
+        inner.normalize_sets();
         let order = model::display_order(&inner.notes);
         notes.sort_by_key(|n| order.iter().position(|id| *id == n.id));
-        if !inner
-            .active
-            .as_ref()
-            .is_some_and(|a| order.iter().any(|id| id == a))
-        {
-            inner.active = order.first().cloned();
-        }
+        let open = inner.open_notes();
         Ok(NotesList {
             notes,
-            active_note: inner.active.clone(),
+            active_note: open.active_note,
+            open: open.open,
+            program: inner.program().map(ProgramRef::of),
         })
     }
 
@@ -1434,8 +1856,12 @@ impl NotesOverlay {
         };
         self.with_store(|s| s.insert_note(&note, &[]))?;
         inner.notes.push(note.meta());
-        if origin != Origin::Dashboard || inner.active.is_none() {
-            inner.active = Some(note.id.clone());
+        // Open in the notes the overlay shows; shown unless made on the
+        // dashboard (then only if the overlay showed none).
+        if origin == Origin::Dashboard {
+            inner.set_mut().open(&note.id);
+        } else {
+            inner.set_mut().show(&note.id);
         }
         if origin == Origin::Shortcut {
             // The page shows this one once it has read the notes again.
@@ -1489,23 +1915,21 @@ impl NotesOverlay {
         })
     }
 
-    /// Deletes a note; the note shown becomes the one after it (else the
-    /// one before).
+    /// Deletes a note; wherever it was shown, the open note after it is
+    /// shown instead (else the one before).
     pub fn delete_note(&self, id: &str, origin: Origin) -> Result<Deleted> {
         let mut inner = self.lock();
-        let order = model::display_order(&inner.notes);
-        let Some(at) = order.iter().position(|x| x == id) else {
+        if !inner.notes.iter().any(|n| n.id == id) {
             return Err(not_found());
-        };
-        self.with_store(|s| s.delete_note(id))?;
-        inner.notes.retain(|n| n.id != id);
-        if inner.active.as_deref() == Some(id) || inner.active.is_none() {
-            inner.active = order
-                .get(at + 1)
-                .or_else(|| at.checked_sub(1).and_then(|p| order.get(p)))
-                .cloned();
         }
-        let active = inner.active.clone();
+        self.with_store(|s| s.delete_note(id))?;
+        let notes = std::mem::take(&mut inner.notes);
+        for set in inner.sets_mut() {
+            set.close(id, &notes);
+        }
+        inner.notes = notes;
+        inner.notes.retain(|n| n.id != id);
+        let active = inner.active();
         notes_changed(&mut inner, origin);
         drop(inner);
         self.touch();
@@ -1542,8 +1966,10 @@ impl NotesOverlay {
         self.with_store(|s| s.insert_note(&note, &moved))?;
         notes.push(note.meta());
         inner.notes = notes;
-        if origin != Origin::Dashboard || inner.active.is_none() {
-            inner.active = Some(note.id.clone());
+        if origin == Origin::Dashboard {
+            inner.set_mut().open(&note.id);
+        } else {
+            inner.set_mut().show(&note.id);
         }
         let order = model::orders(&inner.notes);
         notes_changed(&mut inner, origin);
@@ -1583,15 +2009,42 @@ impl NotesOverlay {
         Ok(order)
     }
 
-    /// The page shows note `id` now (remembered for the next start and as
-    /// the start of the next/previous shortcuts).
-    pub fn select_note(&self, id: &str) -> Result<()> {
-        let mut inner = self.lock();
-        if !inner.notes.iter().any(|n| n.id == id) {
-            return Err(not_found());
+    /// The page shows note `id` now, opening it if it was closed
+    /// (remembered for the next start and as the start of the
+    /// next/previous shortcuts).
+    pub fn select_note(&self, id: &str) -> Result<OpenNotes> {
+        let opened = {
+            let mut inner = self.lock();
+            if !inner.notes.iter().any(|n| n.id == id) {
+                return Err(not_found());
+            }
+            let opened = !inner.set().is_open(id);
+            inner.set_mut().show(id);
+            (opened, inner.open_notes())
+        };
+        if opened.0 {
+            self.persist_state();
         }
-        inner.active = Some(id.to_owned());
-        Ok(())
+        Ok(opened.1)
+    }
+
+    /// Closes note `id`'s tab in the notes the overlay shows; the note
+    /// stays. If it was shown, the open note after it is shown (else the
+    /// one before).
+    pub fn close_note(&self, id: &str) -> Result<OpenNotes> {
+        let open = {
+            let mut inner = self.lock();
+            if !inner.notes.iter().any(|n| n.id == id) {
+                return Err(not_found());
+            }
+            let notes = std::mem::take(&mut inner.notes);
+            inner.set_mut().close(id, &notes);
+            inner.notes = notes;
+            inner.open_notes()
+        };
+        self.persist_state();
+        self.touch();
+        Ok(open)
     }
 
     // ------------------------------------------------------- settings
@@ -1620,6 +2073,8 @@ impl NotesOverlay {
                 max_notes: MAX_NOTES,
                 max_title_chars: model::MAX_TITLE_CHARS,
                 max_body_chars: model::MAX_BODY_CHARS,
+                max_programs: MAX_PROGRAMS,
+                max_program_name_chars: model::MAX_PROGRAM_NAME_CHARS,
             },
         }
     }
@@ -1627,16 +2082,24 @@ impl NotesOverlay {
     /// Validates, stores and applies new settings: the shortcuts are
     /// registered again, and an overlay that is open moves to its new
     /// default place when the size or the corner changed.
-    pub fn save_settings(&self, settings: OverlaySettings) -> Result<OverlaySettings> {
+    pub fn save_settings(&self, mut settings: OverlaySettings) -> Result<OverlaySettings> {
+        // A program the page added has no id yet.
+        for p in &mut settings.programs {
+            if p.id.trim().is_empty() {
+                p.id = new_program_id();
+            }
+        }
         let settings = settings.validated().map_err(invalid)?;
         self.store_settings(&settings)?;
         let moved = {
             let mut inner = self.lock();
             let old = std::mem::replace(&mut inner.settings, settings.clone());
             self.sync_hotkeys(&mut inner);
+            inner.reconcile_sets();
             (old.width, old.height, old.anchor)
                 != (settings.width, settings.height, settings.anchor)
         };
+        self.persist_state();
         if moved {
             self.replace_window(&settings);
         }
@@ -1673,8 +2136,17 @@ impl NotesOverlay {
     /// open overlay goes to the default place, expanded, in the default
     /// mode.
     pub fn reset(&self) -> Result<OverlaySettings> {
-        self.with_store(|s| s.delete_document(SETTINGS_DOC))?;
-        let settings = OverlaySettings::default();
+        // The programs, like the notes, stay.
+        let programs = self.lock().settings.programs.clone();
+        let settings = OverlaySettings {
+            programs,
+            ..OverlaySettings::default()
+        };
+        if settings.programs.is_empty() {
+            self.with_store(|s| s.delete_document(SETTINGS_DOC))?;
+        } else {
+            self.store_settings(&settings)?;
+        }
         {
             let mut track = lock_or(&self.track);
             track.latest = None;
@@ -1720,7 +2192,7 @@ impl NotesOverlay {
             collapsed: inner.collapsed,
             opacity: inner.settings.opacity,
             text_size: inner.settings.text_size,
-            active_note: inner.active.clone(),
+            active_note: inner.active(),
             active_seq: inner.active_seq,
             notes_seq: inner.notes_seq,
             dashboard_notes_seq: inner.dashboard_notes_seq,
@@ -1733,6 +2205,31 @@ impl NotesOverlay {
                 .shortcuts_note
                 .clone()
                 .or_else(|| inner.backend_error.clone()),
+            program: inner.program().map(ProgramRef::of),
+            front: inner
+                .front
+                .as_ref()
+                .filter(|f| !f.process.is_empty())
+                .map(|f| {
+                    let program =
+                        model::program_for(&inner.settings.programs, &f.process, &f.title);
+                    SeenProgram {
+                        name: program.map_or_else(
+                            || model::suggested_name(&f.process, &f.title),
+                            |p| p.name.clone(),
+                        ),
+                        process: f.process.clone(),
+                        title: f.title.clone(),
+                        program: program.map(|p| p.id.clone()),
+                    }
+                }),
+            recent_programs: inner.recent.clone(),
+            programs_seq: inner.programs_seq,
+            front_note: self
+                .shortcuts_note
+                .clone()
+                .or_else(|| inner.backend_error.clone())
+                .or_else(|| inner.front_error.clone()),
             notice: inner.notice.clone(),
             storage_error: inner.storage_error.clone(),
         }
@@ -1987,9 +2484,23 @@ pub async fn move_note(
     blocking(&state, move |o| o.move_note(&id, index, origin)).await
 }
 
-/// The note the page shows. Allowed for the overlay by
-/// `allow-select-note`.
+/// The note the page shows, opened if it was closed. Allowed for the
+/// overlay by `allow-select-note`.
 #[tauri::command]
-pub async fn select_note(state: State<'_, Arc<NotesOverlay>>, id: String) -> Result<()> {
+pub async fn select_note(state: State<'_, Arc<NotesOverlay>>, id: String) -> Result<OpenNotes> {
     blocking(&state, move |o| o.select_note(&id)).await
+}
+
+/// Closes a note's tab in the overlay (the note stays). Allowed for the
+/// overlay by `allow-close-note`.
+#[tauri::command]
+pub async fn close_note(state: State<'_, Arc<NotesOverlay>>, id: String) -> Result<OpenNotes> {
+    blocking(&state, move |o| o.close_note(&id)).await
+}
+
+/// Keeps the notes the overlay has open for the program in front (ADR-055).
+/// Allowed for the overlay by `allow-keep-notes-for-program`.
+#[tauri::command]
+pub async fn keep_notes_for_program(state: State<'_, Arc<NotesOverlay>>) -> Result<ProgramRef> {
+    blocking(&state, |o| o.keep_notes_for_program()).await
 }

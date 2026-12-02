@@ -107,7 +107,7 @@ verified byte for byte; the object was deleted again by its version id
 | Automatic sync of an enrolled device on startup, focus and local changes, state in the sidebar (ADR-042) | `src/accountSync.svelte.ts`, `Sidebar.svelte` |
 | Folder sync (ADR-043): an account's bucket kept in step with a folder the user chose, in both directions, in the background (`folder-sync` feature): three-way comparison against the synced state (`folder-sync.sqlite3`), file watcher and periodic listing, live checks before every change, replacements only over the synced ETag (`S3Store::upload_with`), moves as server-side copies and local renames, conflicts kept twice and settled later, deletions into the sync trash or as delete markers behind the deletion guard, the folder's marker (unplugged drives wait, foreign folders stop), moving the folder (verified copies) or starting fresh, the Sync tab, the sidebar's indicator, the local copy on the Usage & costs tab — local test servers only ([validation](#folder-sync-2026-11-16)) | `src-tauri/src/folder_sync/`, `storage/folder_sync.rs`, `features/folder_sync.rs`, `cloud/s3/upload.rs`; `src/CloudSync.svelte`, `src/folderSync.ts`, `src/folderSyncModel.svelte.ts` ([folder-sync.md](../architecture/folder-sync.md)) |
 | Autoclicker and macros (ADR-050): the clicker, recorder, editor, playback, macro library and profiles, from global shortcuts with an emergency stop, sent and recorded by Rust through native APIs on Windows and Linux X11 (`autoclicker` feature, off by default; refused on Wayland, none on macOS) — X11 with real input on private displays only; the Windows backend with real input by its opt-in test on the maintainer's Windows 11 (the page not driven there) ([validation](#autoclicker-and-macros-2026-11-17), [Windows](#the-autoclickers-windows-backend-with-real-input-2026-11-18)) | `src-tauri/src/automation/`, `storage/automation.rs`, `features/autoclicker.rs`; `src/Autoclicker*.svelte`, `src/automation.ts`, `src/automationFormat.ts`, `src/automationModel.svelte.ts` ([automation.md](../architecture/automation.md)) |
-| Gaming notes overlay (ADR-052): a second window created at runtime, frameless, transparent, always on top, interactive or passive (click-through), several Markdown notes with checklists autosaved in `notes.sqlite3`, its own global shortcuts (Ctrl+Shift+F1 to F5), Settings › Notes overlay (`notes-overlay` feature, off by default; on `main` since `fe816d1`, 2026-11-24) — Linux with real input on a private display only; native Windows 11 on a private desktop without input and with real input on the maintainer's desktop ([validation](#gaming-notes-overlay-2026-11-23)) | `src-tauri/src/overlay/`, `storage/notes.rs`, `features/notes_overlay.rs`, `automation/claims.rs`, `capabilities/overlay.json`; `overlay.html`, `src/NotesOverlay.svelte`, `src/NoteView.svelte`, `src/NotesOverlaySettings.svelte`, `src/noteMarkdown.ts`, `src/noteAutosave.ts` |
+| Gaming notes overlay (ADR-052): a second window created at runtime, frameless, transparent, always on top, interactive or passive (click-through), several Markdown notes with checklists autosaved in `notes.sqlite3`, its own global shortcuts (Ctrl+Shift+F1 to F5), Settings › Notes overlay (`notes-overlay` feature, off by default; on `main` since `fe816d1`, 2026-11-24) — Linux with real input on a private display only; native Windows 11 on a private desktop without input and with real input on the maintainer's desktop ([validation](#gaming-notes-overlay-2026-11-23)); notes for each program (ADR-055: open notes, a note set per program brought back by its window in front; branch `feat/overlay-notes-per-program`) — headless, the X11 backend on a private Xvfb, the app with real input on the private display of `cloud-ui.sh overlay`, native Windows 11 without the real desktop ([validation](#notes-for-each-program-2026-12-02)) | `src-tauri/src/overlay/`, `storage/notes.rs`, `features/notes_overlay.rs`, `automation/claims.rs`, `capabilities/overlay.json`; `overlay.html`, `src/NotesOverlay.svelte`, `src/NoteView.svelte`, `src/NotesOverlaySettings.svelte`, `src/noteMarkdown.ts`, `src/noteAutosave.ts` |
 
 Automated tests per platform: the "Hide dashboard" button with a real mouse
 click, and left-click-to-open, are covered only by the Windows desktop test
@@ -121,7 +121,8 @@ Nothing else exists: no product features (only cloud storage: accounts,
 browsing, transfers and the file management of ADR-026, the operation
 journal of ADR-030, the backups of ADR-031, usage and cost estimates and the
 snapshots tab of ADR-041, folder sync of ADR-043; the autoclicker and
-macros of ADR-050; and the gaming notes overlay of ADR-052, on a branch;
+macros of ADR-050; and the gaming notes overlay of ADR-052, with its
+notes for each program of ADR-055 on a branch;
 the example feature was removed 2026-11-15), no
 settings, no persistence other than the feature choices, the cloud storage
 accounts and their favorites and recent items, the operation journal,
@@ -132,7 +133,7 @@ state, no overwriting
 uploads (other than folder sync replacing the version it synced), ZIP downloads, permanent deletion of versions, content search, transfer queue UI or download history, no
 online-only (on-demand) files, selective folder sync, bandwidth limits or exclusion
 patterns, no background (periodic) sync of the sotyware account, no billing data from a provider, no custom Tauri events, no feature-management UI, no third-party
-plugins, and no custom command other than the 148 listed in
+plugins, and no custom command other than the 150 listed in
 [overview.md](../architecture/overview.md#components-and-boundaries).
 
 ## Validation matrix
@@ -151,6 +152,74 @@ about another.
 "Native Windows 2026-11-10" means it ran on the Windows 11 machine described below.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
+
+### Notes for each program (2026-12-02)
+
+At the maintainer's request ("if I open Guild Wars 2, the notes I had
+opened the last time I played it should re-open"), the notes overlay
+keeps open notes per program (ADR-055,
+[notes-overlay.md](../architecture/notes-overlay.md#programs)). Its tabs
+are now the notes *open* (closing a tab keeps the note; the search, with
+nothing typed, lists the notes not open), forming a note set with the
+note shown: a general set, and one per program the user keeps notes for
+(a file name, optionally a window title part, a name, and whether to
+show the overlay with it). The overlay's program menu keeps the notes
+open for the program in front in one click; Settings › Notes overlay ›
+Notes for each program lists, edits and removes programs and offers
+those seen in front. The same backend that registers the overlay's
+shortcuts now reports the window in front from the system's events
+(Windows: WinEvent hooks on its input thread; X11: the root's
+`_NET_ACTIVE_WINDOW` and the tracked window's `DestroyNotify` on its
+shortcut connection): a program's window brings its set back, another
+program's window changes nothing, and when the window that brought it is
+destroyed the general set comes back (the overlay hiding again if the
+program showed it). Two new commands for the overlay's window,
+`close_note` and `keep_notes_for_program` (150 in all); `windows-sys`
+gains `Win32_UI_Accessibility`, compiled in the tree already. A state
+from before has every note open. Found and fixed while testing: a window
+that is gone but still named as the window in front was tracked again in
+a loop (a service test); the programs seen in front kept a removed
+program's id, so Settings never offered it again (found while writing
+the desktop checks); and a switch of note set while a note was being
+edited left the editor open on the other set's note (found reviewing
+the change; now saved and closed first, a frontend test).
+
+Tests (WSL2): `npm run check` clean; `npm run test:headless` passed
+(Vitest 480, with new tests of the overlay's open notes, closing, the
+picker, the program menu, switching (also while editing), moving among open tabs, the
+settings' programs card and the new status and settings shapes; Rust
+886 + 33 ignored, with model tests of programs and note sets and
+service tests of switching, the tracked window's end, another window of
+the program, showing and hiding with it, keeping notes for a program,
+programs saved, removed and reset, the backend's events through the
+mock, no word of the window in front); `cargo fmt --check`; `cargo
+clippy --all-targets -- -D warnings` for the default and the
+test-profile build. The X11 backend on a private Xvfb (opt-in, the test
+setting `_NET_ACTIVE_WINDOW` as a window manager would, a `sleep` child's
+pid as another program): the window in front reported once per window,
+sotyware's own marked, the tracked window's `DestroyNotify` reported and
+a window gone already at once; with the two existing X11 tests, 3/3.
+The app: `cloud-ui.sh overlay` (test-profile build, its private Xvfb
+with openbox, real XTest input) passed **83/83 three times**, and once
+more after the editor fix above (67 checks before, 16 new: the program menu keeping the notes for the driver's game
+window, stored as a program named after its window; a tab closed in the
+game's notes; another program's window in front changing nothing; the
+game's window destroyed bringing the general notes back; a new game
+window showing the hidden overlay without taking the keyboard, with the
+game's notes, and hiding it again when destroyed; Settings listing the
+game and offering the other program seen in front; Remove). Native
+Windows 11 (a copy of the tree, `C:\dev\sotyware-programs`): `cargo fmt
+--check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --lib`
+867 passed, 33 ignored; the opt-in
+`automation::windows::desktop::the_end_of_a_tracked_window_is_reported`
+(the WinEvent destroy hook limited to the window's process, and a window
+gone already) passed three times on a private desktop.
+`the_window_coming_to_the_front_is_reported` failed there as expected:
+Windows gives no foreground on a private desktop; it needs the real
+desktop and was not run. Not run either: `windows-overlay.ps1` (it has no
+program checks yet), a real game (Guild Wars 2 included), a real Linux
+desktop, Wayland, macOS, GitHub's runners. Committed on the branch
+`feat/overlay-notes-per-program`; not pushed.
 
 ### Hosted runs at `66b984a`: notes on the dashboard on `main` (2026-12-01)
 

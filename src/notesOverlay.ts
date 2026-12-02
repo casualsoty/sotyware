@@ -1,7 +1,8 @@
 // Typed access to the gaming notes overlay (ADR-052;
 // src-tauri/src/overlay/mod.rs). Notes, settings and the window live in
 // Rust: the overlay's page and the dashboard's Notes page edit notes
-// through these commands, Settings › Notes overlay configures it, and both watch the
+// through these commands, Settings › Notes overlay configures it (with
+// the programs whose notes it keeps apart, ADR-055), and both watch the
 // status on a channel (`watchOverlay`). Every response is checked, so a
 // Rust / TypeScript mismatch fails loudly.
 import { Channel, invoke } from "@tauri-apps/api/core";
@@ -26,6 +27,8 @@ export const DUPLICATE_NOTE = "duplicate_note";
 export const SET_NOTE_PINNED = "set_note_pinned";
 export const MOVE_NOTE = "move_note";
 export const SELECT_NOTE = "select_note";
+export const CLOSE_NOTE = "close_note";
+export const KEEP_NOTES_FOR_PROGRAM = "keep_notes_for_program";
 
 /** The built-in feature the overlay runs as. */
 export const OVERLAY_FEATURE = "notes-overlay";
@@ -71,6 +74,38 @@ export const ACTION_LABELS: Record<OverlayAction, string> = {
   "next-note": "Next note",
 };
 
+/** A game or other program whose notes the overlay keeps apart: when one
+ * of its windows comes to the front, the notes open with it last time
+ * come back (ADR-055). */
+export interface Program {
+  /** Empty for one the page adds: Rust gives it one. */
+  id: string;
+  name: string;
+  /** The program's file name (`Gw2-64.exe`), compared without case. */
+  process: string;
+  /** Part of the window title it needs too, if any. */
+  title: string | null;
+  /** Show the overlay when its notes open (hidden again when it closes,
+   * if it was hidden before). */
+  showOverlay: boolean;
+}
+
+/** A program as the pages name it. */
+export interface ProgramRef {
+  id: string;
+  name: string;
+}
+
+/** A program seen in front (kept in memory by Rust while the overlay
+ * runs, never stored). */
+export interface SeenProgram {
+  name: string;
+  process: string;
+  title: string;
+  /** The program it is, if the overlay has one for it. */
+  program: string | null;
+}
+
 export interface OverlaySettings {
   formatVersion: number;
   /** The background's opacity in percent; the text stays opaque. */
@@ -86,6 +121,7 @@ export interface OverlaySettings {
   newNote: NewNoteTemplate;
   openNote: OpenNote;
   shortcuts: Partial<Record<OverlayAction, Binding>>;
+  programs: Program[];
 }
 
 export interface OverlayHotkeyView {
@@ -124,6 +160,17 @@ export interface OverlayStatus {
   noteCount: number;
   hotkeys: OverlayHotkeyView[];
   shortcutsNote: string | null;
+  /** Whose notes the overlay shows: a program's, or (null) the general ones. */
+  program: ProgramRef | null;
+  /** The program in front: the last window in front that is not sotyware's. */
+  front: SeenProgram | null;
+  /** Programs seen in front since the overlay started, the latest first. */
+  recentPrograms: SeenProgram[];
+  /** Bumped when the programs changed other than through the settings
+   * page (the overlay kept its notes for one). */
+  programsSeq: number;
+  /** Why the program in front cannot be followed here, if it cannot. */
+  frontNote: string | null;
   notice: string | null;
   storageError: string | null;
 }
@@ -138,6 +185,8 @@ export interface OverlayLimits {
   maxNotes: number;
   maxTitleChars: number;
   maxBodyChars: number;
+  maxPrograms: number;
+  maxProgramNameChars: number;
 }
 
 export interface OverlayConfig {
@@ -166,8 +215,20 @@ export interface NoteOrder {
 }
 
 export interface NotesList {
-  /** In display order. */
+  /** Every note, in display order. */
   notes: Note[];
+  /** The note the overlay shows. */
+  activeNote: string | null;
+  /** The notes the overlay has open (its tabs), in display order. */
+  open: string[];
+  /** Whose notes those are: a program's, or (null) the general ones. */
+  program: ProgramRef | null;
+}
+
+/** The overlay's tabs after `selectNote` or `closeNote`. */
+export interface OpenNotes {
+  /** In display order. */
+  open: string[];
   activeNote: string | null;
 }
 
@@ -256,6 +317,46 @@ function arr(what: string, v: unknown): unknown[] {
   return v;
 }
 
+function strings(what: string, value: unknown): string[] {
+  return arr(what, value).map((x) => {
+    if (typeof x !== "string") {
+      throw invalid(what, value);
+    }
+    return x;
+  });
+}
+
+export function parseProgram(value: unknown): Program {
+  const w = "program";
+  const v = rec(w, value);
+  return {
+    id: str(w, v, "id"),
+    name: str(w, v, "name"),
+    process: str(w, v, "process"),
+    title: optStr(w, v, "title"),
+    showOverlay: bool(w, v, "showOverlay"),
+  };
+}
+
+function parseProgramRef(value: unknown): ProgramRef | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const v = rec("program", value);
+  return { id: str("program", v, "id"), name: str("program", v, "name") };
+}
+
+function parseSeen(value: unknown): SeenProgram {
+  const w = "program seen in front";
+  const v = rec(w, value);
+  return { name: str(w, v, "name"), process: str(w, v, "process"), title: str(w, v, "title"), program: optStr(w, v, "program") };
+}
+
+function parseOpenNotes(value: unknown): OpenNotes {
+  const v = rec("open notes", value);
+  return { open: strings("open notes", v["open"]), activeNote: optStr("open notes", v, "activeNote") };
+}
+
 function parseBinding(value: unknown): Binding {
   const v = rec("shortcut", value);
   const chord = v["chord"];
@@ -289,6 +390,7 @@ export function parseSettings(value: unknown): OverlaySettings {
     newNote: oneOf(w, NEW_NOTE_TEMPLATES, v, "newNote"),
     openNote: oneOf(w, OPEN_NOTES, v, "openNote"),
     shortcuts,
+    programs: arr(w, v["programs"]).map(parseProgram),
   };
 }
 
@@ -326,6 +428,11 @@ export function parseStatus(value: unknown): OverlayStatus {
     noteCount: num(w, v, "noteCount"),
     hotkeys: arr(w, v["hotkeys"]).map(parseHotkey),
     shortcutsNote: optStr(w, v, "shortcutsNote"),
+    program: parseProgramRef(v["program"]),
+    front: v["front"] === null || v["front"] === undefined ? null : parseSeen(v["front"]),
+    recentPrograms: arr(w, v["recentPrograms"]).map(parseSeen),
+    programsSeq: num(w, v, "programsSeq"),
+    frontNote: optStr(w, v, "frontNote"),
     notice: optStr(w, v, "notice"),
     storageError: optStr(w, v, "storageError"),
   };
@@ -360,6 +467,8 @@ export function parseConfig(value: unknown): OverlayConfig {
       maxNotes: num(w, l, "maxNotes"),
       maxTitleChars: num(w, l, "maxTitleChars"),
       maxBodyChars: num(w, l, "maxBodyChars"),
+      maxPrograms: num(w, l, "maxPrograms"),
+      maxProgramNameChars: num(w, l, "maxProgramNameChars"),
     },
   };
 }
@@ -469,7 +578,12 @@ export async function openNoteLink(id: string, url: string): Promise<void> {
 
 export async function listNotes(): Promise<NotesList> {
   const v = rec("notes", await call(LIST_NOTES));
-  return { notes: arr("notes", v["notes"]).map(parseNote), activeNote: optStr("notes", v, "activeNote") };
+  return {
+    notes: arr("notes", v["notes"]).map(parseNote),
+    activeNote: optStr("notes", v, "activeNote"),
+    open: strings("notes", v["open"]),
+    program: parseProgramRef(v["program"]),
+  };
 }
 
 export async function createNote(title: string | null = null): Promise<Note> {
@@ -499,6 +613,21 @@ export async function moveNote(id: string, index: number): Promise<NoteOrder[]> 
   return parseOrder(await call(MOVE_NOTE, { id, index }));
 }
 
-export async function selectNote(id: string): Promise<void> {
-  await call(SELECT_NOTE, { id });
+/** Shows note `id` in the overlay, opening it if it was closed. */
+export async function selectNote(id: string): Promise<OpenNotes> {
+  return parseOpenNotes(await call(SELECT_NOTE, { id }));
+}
+
+/** Closes note `id`'s tab in the overlay; the note stays. */
+export async function closeNote(id: string): Promise<OpenNotes> {
+  return parseOpenNotes(await call(CLOSE_NOTE, { id }));
+}
+
+/** Keeps the notes the overlay has open for the program in front. */
+export async function keepNotesForProgram(): Promise<ProgramRef> {
+  const p = parseProgramRef(await call(KEEP_NOTES_FOR_PROGRAM));
+  if (p === null) {
+    throw invalid("program", p);
+  }
+  return p;
 }

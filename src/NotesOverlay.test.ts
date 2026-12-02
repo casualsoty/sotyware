@@ -26,6 +26,9 @@ interface FakeChannel {
 let calls: { cmd: string; payload: Record<string, unknown> }[];
 let notes: Record<string, unknown>[];
 let activeNote: string | null;
+/** The open notes (the tabs); `null`: every note. */
+let openIds: string[] | null;
+let program: { id: string; name: string } | null;
 let channel: FakeChannel | null;
 let current: Record<string, unknown>;
 let fail: Record<string, unknown> | null;
@@ -59,6 +62,11 @@ function status(over: Record<string, unknown> = {}): Record<string, unknown> {
     noteCount: notes.length,
     hotkeys: [hotkey("toggle-visible", "Ctrl + Shift + F1"), hotkey("toggle-mode", "Ctrl + Shift + F2")],
     shortcutsNote: null,
+    program: null,
+    front: null,
+    recentPrograms: [],
+    programsSeq: 0,
+    frontNote: null,
     notice: null,
     storageError: null,
     ...over,
@@ -84,6 +92,8 @@ beforeEach(() => {
     note("loot", "Loot", "Legendary sword"),
   ];
   activeNote = "boss";
+  openIds = null;
+  program = null;
   channel = null;
   fail = null;
   current = status();
@@ -96,9 +106,28 @@ beforeEach(() => {
       fail = null;
       throw e;
     }
+    const opened = (): string[] => notes.map((n) => n["id"] as string).filter((id) => openIds === null || openIds.includes(id));
     switch (cmd) {
       case "list_notes":
-        return { notes, activeNote };
+        return { notes, activeNote, open: opened(), program };
+      case "select_note": {
+        const id = p["id"] as string;
+        openIds = [...opened().filter((x) => x !== id), id];
+        activeNote = id;
+        return { open: opened(), activeNote };
+      }
+      case "close_note": {
+        const before = opened();
+        const at = before.indexOf(p["id"] as string);
+        openIds = before.filter((x) => x !== p["id"]);
+        if (activeNote === p["id"]) {
+          activeNote = before[at + 1] ?? before[at - 1] ?? null;
+        }
+        return { open: opened(), activeNote };
+      }
+      case "keep_notes_for_program":
+        program = { id: "program-1", name: "Guild Wars 2" };
+        return program;
       case "watch_overlay":
         channel = p["onEvent"] as FakeChannel;
         channel.onmessage(current);
@@ -592,5 +621,209 @@ describe("the window's controls", () => {
     button("New note").click();
     await settle();
     expect(sent("create_note")).toHaveLength(1);
+  });
+});
+
+describe("open notes and programs", () => {
+  function seen(over: Record<string, unknown> = {}): Record<string, unknown> {
+    return { name: "Guild Wars 2", process: "Gw2-64.exe", title: "Guild Wars 2", program: null, ...over };
+  }
+
+  it("shows only the open notes as tabs and closes one without deleting it", async () => {
+    openIds = ["route", "boss"];
+    await render();
+    expect(tabs()).toEqual(["Pinned: Route", "Boss strategy"]);
+    expect(selectedTab()).toBe("Boss strategy");
+    button("More actions for this note").click();
+    flushSync();
+    button("Close tab (keeps the note)").click();
+    await settle();
+    expect(sent("close_note")).toEqual([{ id: "boss" }]);
+    expect(sent("delete_note")).toEqual([]);
+    expect(tabs()).toEqual(["Pinned: Route"]);
+    expect(selectedTab()).toBe("Pinned: Route");
+    expect(root.querySelector("h1")?.textContent).toBe("Route");
+  });
+
+  it("closes a tab with Delete, a middle click and Ctrl+W, saving what was typed first", async () => {
+    await render();
+    const title = root.querySelector<HTMLInputElement>("input.note-title");
+    if (!title) {
+      throw new Error("no title field");
+    }
+    type(title, "Boss: phase 2");
+    const boss = root.querySelector<HTMLElement>("#tab-boss");
+    if (!boss) {
+      throw new Error("no tab");
+    }
+    key(boss, "Delete");
+    await settle();
+    expect(sent("save_note")).toEqual([expect.objectContaining({ id: "boss", title: "Boss: phase 2" })]);
+    expect(calls.findIndex((c) => c.cmd === "save_note")).toBeLessThan(calls.findIndex((c) => c.cmd === "close_note"));
+    expect(tabs()).toEqual(["Pinned: Route", "Loot"]);
+    expect(selectedTab()).toBe("Loot");
+    root.querySelector<HTMLElement>("#tab-route")?.dispatchEvent(new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
+    await settle();
+    expect(tabs()).toEqual(["Loot"]);
+    key(window, "w", { ctrlKey: true });
+    await settle();
+    expect(sent("close_note").map((p) => p["id"])).toEqual(["boss", "route", "loot"]);
+    expect(tabs()).toEqual([]);
+    expect(root.textContent).toContain("No note open.");
+  });
+
+  it("opens a closed note from the search: with nothing typed, the notes not open", async () => {
+    openIds = ["boss"];
+    await render();
+    key(window, "f", { ctrlKey: true });
+    await settle();
+    const list = root.querySelector("[aria-label='Notes not open']");
+    expect([...(list?.querySelectorAll(".hit-title") ?? [])].map((t) => t.textContent)).toEqual(["Route", "Loot"]);
+    const search = root.querySelector<HTMLInputElement>("input[type='search']");
+    if (!search) {
+      throw new Error("no search field");
+    }
+    type(search, "sword");
+    expect(root.querySelector("[aria-label='Search results']")?.textContent).toContain("Not open: open it");
+    type(search, "");
+    button("Loot Not open: open it").click();
+    await settle();
+    expect(sent("select_note")).toEqual([{ id: "loot" }]);
+    expect(tabs()).toEqual(["Boss strategy", "Loot"]);
+    expect(selectedTab()).toBe("Loot");
+    // Everything open: nothing to pick, the search says so.
+    key(window, "f", { ctrlKey: true });
+    await settle();
+    expect(root.querySelector("[aria-label='Notes not open']")?.textContent).toContain("Route");
+    button("Route Not open: open it").click();
+    await settle();
+    key(window, "f", { ctrlKey: true });
+    await settle();
+    expect(root.textContent).toContain("Every note is open.");
+  });
+
+  it("with no note open it says whose notes these are and offers to open one", async () => {
+    openIds = [];
+    activeNote = null;
+    program = { id: "program-1", name: "Guild Wars 2" };
+    current = status({ activeNote: null, program });
+    await render();
+    expect(tabs()).toEqual([]);
+    expect(root.textContent).toContain("No note open for Guild Wars 2.");
+    button("Open a note").click();
+    await settle();
+    expect(root.querySelector("[aria-label='Notes not open']")?.textContent).toContain("Not open with Guild Wars 2");
+  });
+
+  it("names whose notes these are and keeps them for the program in front", async () => {
+    current = status({ front: seen() });
+    await render();
+    const menuButton = button("General notes");
+    expect(menuButton.getAttribute("aria-expanded")).toBe("false");
+    menuButton.click();
+    flushSync();
+    expect(root.querySelector("[role='menu']")?.textContent).toContain("Shown while none of your programs is in front.");
+    button("Keep these notes for Guild Wars 2").click();
+    await settle();
+    expect(sent("keep_notes_for_program")).toEqual([{}]);
+    expect(button("Notes for Guild Wars 2").getAttribute("aria-haspopup")).toBe("menu");
+    expect(root.querySelector("[role='menu']")).toBeNull();
+    // A program in front that has its notes already is offered nothing.
+    send({ front: seen({ program: "program-1" }), program: { id: "program-1", name: "Guild Wars 2" } });
+    button("Notes for Guild Wars 2").click();
+    flushSync();
+    expect(root.querySelector("[role='menu']")?.textContent).not.toContain("Keep these notes");
+    button("Programs…").click();
+    await settle();
+    expect(sent("open_overlay_settings")).toHaveLength(1);
+  });
+
+  it("says when sotyware cannot tell which program is in front", async () => {
+    current = status({ front: seen(), frontNote: "this desktop session uses Wayland" });
+    await render();
+    button("General notes").click();
+    flushSync();
+    const menu = root.querySelector("[role='menu']")?.textContent ?? "";
+    expect(menu).toContain("cannot tell which program is in front here: this desktop session uses Wayland.");
+    expect(menu).not.toContain("Keep these notes");
+  });
+
+  it("follows Rust switching to a program's notes and back", async () => {
+    await render();
+    expect(tabs()).toEqual(["Pinned: Route", "Boss strategy", "Loot"]);
+    // Guild Wars 2 came to the front: its notes, "loot" only.
+    program = { id: "program-1", name: "Guild Wars 2" };
+    openIds = ["loot"];
+    activeNote = "loot";
+    send({ notesSeq: 1, activeSeq: 1, activeNote: "loot", program });
+    await settle();
+    expect(tabs()).toEqual(["Loot"]);
+    expect(selectedTab()).toBe("Loot");
+    expect(button("Notes for Guild Wars 2").querySelector("svg")).not.toBeNull();
+    // Its window closed: the general notes again.
+    program = null;
+    openIds = null;
+    activeNote = "boss";
+    send({ notesSeq: 2, activeSeq: 2, activeNote: "boss", program: null });
+    await settle();
+    expect(tabs()).toEqual(["Pinned: Route", "Boss strategy", "Loot"]);
+    expect(selectedTab()).toBe("Boss strategy");
+    button("General notes");
+  });
+
+  it("moves a tab among the open ones by the order of every note", async () => {
+    openIds = ["boss", "loot"];
+    await render();
+    expect(tabs()).toEqual(["Boss strategy", "Loot"]);
+    button("More actions for this note").click();
+    flushSync();
+    expect(button("Move left").disabled).toBe(true);
+    button("Move right").click();
+    await settle();
+    // After "loot", which is second once "boss" is taken out of every note.
+    expect(sent("move_note")).toEqual([{ id: "boss", index: 2 }]);
+    // Rust's order now: route, loot, boss.
+    expect(tabs()).toEqual(["Loot", "Boss strategy"]);
+    button("More actions for this note").click();
+    flushSync();
+    expect(button("Move right").disabled).toBe(true);
+    button("Move left").click();
+    await settle();
+    // Before "loot", in the order without "boss": route, loot.
+    expect(sent("move_note").at(-1)).toEqual({ id: "boss", index: 1 });
+  });
+
+  it("goes to the next open note with Ctrl+Tab and the number keys, skipping the closed ones", async () => {
+    openIds = ["route", "loot"];
+    activeNote = "route";
+    current = status({ activeNote: "route" });
+    await render();
+    key(window, "Tab", { ctrlKey: true });
+    await settle();
+    expect(selectedTab()).toBe("Loot");
+    key(window, "1", { ctrlKey: true });
+    await settle();
+    expect(selectedTab()).toBe("Pinned: Route");
+    // No third tab: nothing changes.
+    key(window, "3", { ctrlKey: true });
+    await settle();
+    expect(selectedTab()).toBe("Pinned: Route");
+  });
+});
+
+describe("a switch of note set while editing", () => {
+  it("saves what was typed and closes the editor before showing the program's notes", async () => {
+    await render();
+    const editor = await edit();
+    type(editor, "Kill the adds first");
+    program = { id: "program-1", name: "Guild Wars 2" };
+    openIds = ["loot"];
+    activeNote = "loot";
+    send({ notesSeq: 1, activeSeq: 1, activeNote: "loot", program });
+    await settle();
+    expect(sent("save_note")).toEqual([expect.objectContaining({ id: "boss", body: "Kill the adds first" })]);
+    expect(root.querySelector("textarea")).toBeNull();
+    expect(selectedTab()).toBe("Loot");
+    expect(root.querySelector("h1")?.textContent).toBe("Loot");
   });
 });
