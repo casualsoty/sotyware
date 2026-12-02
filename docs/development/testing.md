@@ -1958,7 +1958,11 @@ Linux, a private Xvfb where the test sets the root's
 Windows, the end of a tracked window (runs on a private desktop too) and
 a window coming to the front (takes the foreground: the real desktop
 only, as Windows gives none on a private one; ask first on someone's
-desktop):
+desktop). Windows lets a background program take the foreground only
+within its foreground lock: while someone uses the desktop, and never
+where the lock timeout is the maximum, it is refused and the test fails
+before its check (it did on the maintainer's desktop on 2026-12-02, also
+with the thread attached to the input of the window in front):
 
 ```bash
 cd src-tauri && cargo test --lib automation::x11 -- --ignored --test-threads=1

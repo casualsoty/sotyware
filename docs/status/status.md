@@ -215,8 +215,16 @@ Windows 11 (a copy of the tree, `C:\dev\sotyware-programs`): `cargo fmt
 (the WinEvent destroy hook limited to the window's process, and a window
 gone already) passed three times on a private desktop.
 `the_window_coming_to_the_front_is_reported` failed there as expected:
-Windows gives no foreground on a private desktop; it needs the real
-desktop and was not run. Not run either: `windows-overlay.ps1` (it has no
+Windows gives no foreground on a private desktop. On the maintainer's
+Windows 11 desktop, with their go-ahead, it failed three times the same
+day before its check, while they used the desktop: Windows refused the
+test window the foreground (`SetForegroundWindow` false). Their
+foreground lock timeout is the maximum (2147483647 ms), so a program in
+the background never gets the foreground there, and it did not either
+with the test's thread attached to the input of the window in front
+(`AttachThreadInput` succeeded; tried, not kept). So the Windows hook's
+report of a window coming to the front is still unverified: its window
+needs the foreground from a click, the way a game gets it. Not run either: `windows-overlay.ps1` (it has no
 program checks yet), a real game (Guild Wars 2 included), a real Linux
 desktop, Wayland, macOS, GitHub's runners. Committed on the branch
 `feat/overlay-notes-per-program`; not pushed.
