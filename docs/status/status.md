@@ -153,6 +153,23 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Hosted runs at `f1c4f3f`: the Windows driver's program checks on `main` (2026-12-02)
+
+Pushed to `main` with the maintainer's approval (`2d4fd3b..f1c4f3f`: the
+WebView2 fix `beb5421`, the settings fix `a29c59c` and the driver's
+program checks `f1c4f3f`, below). Every workflow the push starts passed
+at the first attempt:
+[`ci.yml`](https://github.com/casualsoty/sotyware/actions/runs/46863213355)
+(Ubuntu 22.04: Vitest 481, Rust 886 + 33 ignored, recorder build 915 +
+33, the standalone recovery script; Windows: Vitest 481, Rust 867 + 33
+ignored; the account service job),
+[`macos.yml`](https://github.com/casualsoty/sotyware/actions/runs/46863213335)
+(Apple Silicon and Intel: Vitest 481, Rust 875 + 30 ignored each, the
+Keychain round trip; the package job skipped, as on every push) and
+[`isolation-guard.yml`](https://github.com/casualsoty/sotyware/actions/runs/46863213317)
+(the guard and the PowerShell helpers' self-test: a driver changed). Not
+run: `desktop-virtual.yml`, `release-build.yml` (manual).
+
 ### Program checks in the Windows overlay driver (2026-12-02)
 
 `tests/desktop/windows-overlay.ps1` checks the notes for each program

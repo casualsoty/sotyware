@@ -80,6 +80,8 @@ from WinEvent hooks (Windows) or `_NET_ACTIVE_WINDOW`/`DestroyNotify`
 the maintainer's desktop, 63/63 unattended), whose first runs found that
 WebView2's content window counted as the program in front, fixed,
 [status](status/status.md#program-checks-in-the-windows-overlay-driver-2026-12-02);
+hosted CI passed at `f1c4f3f` on Ubuntu 22.04, Windows and both Macs
+([runs](status/status.md#hosted-runs-at-f1c4f3f-the-windows-drivers-program-checks-on-main-2026-12-02));
 21 commands (150 in
 all). On Windows sotyware shows, hides and styles the window itself (a
 tool window, `SWP_NOACTIVATE`): tao's `SW_SHOW` activates a window even
