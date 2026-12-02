@@ -153,6 +153,57 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Program checks in the Windows overlay driver (2026-12-02)
+
+`tests/desktop/windows-overlay.ps1` checks the notes for each program
+(ADR-055) too ([testing.md](../development/testing.md#notes-overlay-tests)).
+Unattended, on a private desktop, what needs no window in front: the
+program button and its menu (General notes, nothing to keep, Programs…
+opening Settings › Notes overlay), a tab closed and opened again from
+the search, and the settings' programs card (a program added by file
+and name, a window title part, Show the overlay switched off, Remove),
+each read back from `notes.sqlite3`. With real input: the program menu
+keeping the notes for the game (the script's own PowerShell window,
+stored as a program named after it), a tab closed there, a window of
+another program in front (a WinForms program the script compiles into
+the test profile) changing nothing, the game's window closing bringing
+the general notes back, a new game window bringing the game's notes back
+and showing the hidden overlay without taking the keyboard, which hides
+again when that window closes, and the settings listing the game,
+offering the other program and removing the game. The script now stops
+before any input when another program holds Ctrl+Shift+F1 to F5: the
+maintainer's installed 0.1.6, its overlay on, held them, and the presses
+would have reached it (Ctrl+Shift+F3 creating a note in their own
+notes).
+
+The first runs found a defect of the app: on Windows the window in front
+could be WebView2's content window ("Chrome Legacy Window", owned by
+`msedgewebview2.exe` though it sits in sotyware's window), which did not
+count as sotyware's own, so after a click into the overlay or the
+dashboard the overlay offered "Keep these notes for Chrome Legacy
+Window" (on the private desktop too). A reported window is now its
+top-level window, sotyware's own when that window or its owner is
+(`automation/windows.rs`). And one of the settings page: a program added
+there was built anew when Rust gave it its id, under the cursor of
+someone typing in its row (the list is no longer keyed by id; a
+frontend test fails without that). Each program's fields are now named
+after it ("Name of Guild Wars 2"), so screen readers and the driver tell
+them apart. The driver's own defects, fixed: its game window titled "s"
+(the ANSI `DefWindowProcA` for a Unicode window), `FindWindow($null, …)`
+(PowerShell passes `$null` to a string parameter as an empty string), a
+syntax error in its reader of the stored programs, and a click on the
+settings' heading after the page had scrolled.
+
+Runs on the maintainer's Windows 11 desktop (a test-profile build of
+this tree; with their go-ahead for real input, their installed sotyware
+quit): first 87 passed, 12 failed with real input and 59 passed, 4
+failed unattended (the causes above), then 96/3 and 61/2, then **99/99
+with real input (40 s) and 63/63 unattended (113 s)**, one run each
+after the last change. Also native Windows 11: `cargo fmt --check`,
+`cargo clippy --all-targets -D warnings`, `cargo test --lib`
+867 passed, 33 ignored; WSL2: `npm run check`, `npm run test:headless` (Vitest
+481, Rust 886 + 33 ignored, every guard). Not run: a real game.
+
 ### Hosted runs at `06a0b98`: the macOS build fixed (2026-12-02)
 
 Pushed to `main` with the maintainer's approval (`d2266ea..06a0b98`: the

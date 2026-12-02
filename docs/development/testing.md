@@ -1989,7 +1989,13 @@ Value pattern and autosaved, passive (`WS_EX_TRANSPARENT`,
 interactive, collapse, three new places, hiding by its button and by
 `WM_CLOSE`, a move onto another monitor, a restart (ended with
 `Stop-Process`: a private desktop has no taskbar, so no tray) and turning
-it off. With `-ConfirmRealInput pointer-and-keys` it runs on the **real
+it off; and of the notes for each program (ADR-055) what needs no window
+in front (a private desktop has none): the program button and its menu
+(General notes, nothing to keep, Programs… opening Settings › Notes
+overlay), a tab closed with its note kept and opened again from the
+search, and the settings' programs card (a program added by file and
+name, a window title part, Show the overlay switched off, Remove), each
+read back from `notes.sqlite3`. With `-ConfirmRealInput pointer-and-keys` it runs on the **real
 desktop and moves the pointer, clicks and presses keys** (virtual keys and
 Unicode text, so any layout works), with a plain window of the script as
 the game: the Linux phase's checks, plus the overlay still drawn on the
@@ -1997,9 +2003,21 @@ screen in passive mode (screen captures compared with the hidden
 overlay's), the game never receiving F1 to F5 or an Alt (tao's
 `set_focus` makes up an Alt press when Windows refuses the foreground,
 which is why sotyware takes it with `SetForegroundWindow` alone),
-sotyware's own process idle while the overlay is shown, and the tray's
-Quit for the restart. Run that one on an idle desktop, with the installed
-sotyware quit (it writes to the folders whose fingerprints are compared);
+sotyware's own process idle while the overlay is shown, the tray's
+Quit for the restart, and the notes of the program in front: the program
+menu keeping the notes open for the game (the script's own PowerShell,
+stored as a program named after its window), a tab closed there, a
+window of another program in front (a small WinForms program the script
+compiles into the test profile, brought to the front with a click)
+changing nothing, the game's window closing bringing the general notes
+back, a new game window bringing the game's notes back and showing the
+hidden overlay without taking the keyboard, which hides again when it
+closes, and the settings listing the game, offering the other program
+and removing the game. Run that one on an idle desktop, with the installed
+sotyware quit (it writes to the folders whose fingerprints are compared,
+and with its notes overlay on it holds Ctrl+Shift+F1 to F5: the run then
+stops before any input, since those presses would reach it and, with
+Ctrl+Shift+F3, create a note in the user's own notes);
 it needs `node` on PATH (the notes are read with `node:sqlite`). About
 1.5 minutes unattended (80 s on 2026-11-23), half a minute with real input
 (30 to 32 s on 2026-11-24):

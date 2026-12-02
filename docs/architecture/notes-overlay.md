@@ -534,9 +534,11 @@ they are (`program`).
   ([testing.md](../development/testing.md#notes-overlay-tests)).
 - **On Windows** (opt-in): `tests/desktop/windows-overlay.ps1` through UI
   Automation, unattended on a private desktop (styles, places, modes,
-  notes, a restart; no input), or with `-ConfirmRealInput
+  notes, a restart, the program menu, a tab closed and reopened, the
+  settings' programs; no input), or with `-ConfirmRealInput
   pointer-and-keys` on the real desktop with real keys and clicks and a
   window of the script playing the game (the keyboard, click-through,
-  the shortcuts, screen captures).
+  the shortcuts, screen captures, the notes of the program in front with
+  a second program's window).
 
 Commands to run them: [testing.md](../development/testing.md#notes-overlay-tests).

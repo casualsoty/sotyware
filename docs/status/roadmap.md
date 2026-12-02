@@ -278,11 +278,9 @@ ADR-026; public ACLs do not).
   Linux desktop with a compositor (GNOME on Xorg, KDE), and Wayland;
   monitors with different scalings.
 - Notes for each program (ADR-055,
-  [status](status.md#notes-for-each-program-2026-12-02)): with the
-  maintainer's go-ahead, program checks in `windows-overlay.ps1` (its
-  real-input run has a game
-  window of the driver); Guild Wars 2 itself (its window title, its
-  launcher sharing `Gw2-64.exe`, a hidden window at exit).
+  [status](status.md#notes-for-each-program-2026-12-02)): Guild Wars 2
+  itself (its window title, its launcher sharing `Gw2-64.exe`, a hidden
+  window at exit).
 - Possible later work, each a decision of its own: macOS (see-through
   windows through Tauri's private API, a shortcut backend, the window in
   front), images in notes, timers.

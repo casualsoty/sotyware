@@ -23,9 +23,17 @@
 #   button and WM_CLOSE (Alt+F4) hiding it, the window kept; a move onto
 #   another monitor (when there is one) at that monitor's scaling; a
 #   restart that keeps the notes and the place; and turning it off, which
-#   destroys the window and releases the shortcuts.
+#   destroys the window and releases the shortcuts. The notes for each
+#   program (ADR-055), as far as they need no window in front (a private
+#   desktop has none): the overlay's program button and menu (General
+#   notes, nothing to keep, Programs... opening the settings), a tab closed
+#   with its note kept and opened again from the search, and Settings >
+#   Notes overlay > Notes for each program: a program added by file and
+#   name, a window title part, Show the overlay switched off, Remove, each
+#   read back from notes.sqlite3.
 #   What needs the input desktop is not checked there: focus, real keys
-#   and clicks, the shortcuts' effect, pixels on the screen, the tray.
+#   and clicks, the shortcuts' effect, pixels on the screen, the tray, a
+#   window coming to the front.
 #
 # - -ConfirmRealInput pointer-and-keys: on the REAL desktop, with real
 #   input (SendInput: keys by virtual key, text as Unicode characters, so
@@ -34,7 +42,9 @@
 #   Escape, Home, Down, A, and typed text), and quits sotyware with the
 #   tray icon's Quit (a real right click in the "Show Hidden Icons"
 #   flyout). Run it only on an idle, unlocked desktop, and do not use the
-#   mouse or keyboard while it runs (about half a minute). A plain window of
+#   mouse or keyboard while it runs (about half a minute). It stops before
+#   any input when another program (an installed sotyware with its notes
+#   overlay on) holds Ctrl+Shift+F1 to F5: pressed, they would act there. A plain window of
 #   this script plays the game, partly under the overlay, and records the
 #   clicks and keys it gets; it is made topmost only for the clicks that
 #   bring it to the front (a window of a program in the background opens
@@ -48,8 +58,16 @@
 #   Ctrl+Shift+F2 again makes it interactive with the keyboard; the game
 #   never gets F1 to F5 or an Alt; Ctrl+Shift+F3 creates a note with the
 #   cursor in its title; Ctrl+Shift+F5 and Ctrl+Shift+F4 switch notes and
-#   leave the keyboard to the game; and sotyware's own process stays idle
-#   while the overlay is shown.
+#   leave the keyboard to the game; sotyware's own process stays idle
+#   while the overlay is shown; and the notes of the program in front
+#   (ADR-055): the program menu keeps the notes open for the game (this
+#   script's PowerShell, stored as a program named after its window), a tab
+#   closed there leaves one, a window of another program in front (a small
+#   program this script compiles into the test profile) changes nothing,
+#   the game's window closing brings the general notes back, a new game
+#   window brings the game's notes back and, the overlay hidden, shows it
+#   without taking the keyboard and hides it again when it closes, and the
+#   settings list the game, offer the other program and remove the game.
 #
 # usage (PowerShell, repository root, after npm run build:test-profile):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\desktop\windows-overlay.ps1
@@ -316,7 +334,9 @@ public static class OvGame {
   [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr h; public uint m; public IntPtr w, l; public uint t; public int x, y; }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern ushort RegisterClass(ref WNDCLASS c);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr CreateWindowEx(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
-  [DllImport("user32.dll")] static extern IntPtr DefWindowProc(IntPtr h, uint m, IntPtr w, IntPtr l);
+  // Unicode, like the class: DefWindowProcA would read the window's title
+  // from WM_NCCREATE as ANSI ("s" for "sotyware e2e game").
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr DefWindowProc(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern int GetMessage(out MSG m, IntPtr h, uint a, uint b);
   [DllImport("user32.dll")] static extern bool TranslateMessage(ref MSG m);
   [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG m);
@@ -356,7 +376,10 @@ public static class OvGame {
     var ready = new ManualResetEvent(false);
     var t = new Thread(delegate() {
       OvW.SetThreadDpiAwarenessContext(new IntPtr(-4));
-      keep = Proc;
+      // One delegate for every window opened: the class keeps the first
+      // one's pointer, which must stay alive (a second RegisterClass of the
+      // same name fails, and the class is reused).
+      if (keep == null) keep = Proc;
       var wc = new WNDCLASS();
       wc.proc = keep; wc.inst = GetModuleHandle(null); wc.name = "sotyware-e2e-game";
       wc.cursor = LoadCursor(IntPtr.Zero, new IntPtr(32512)); wc.brush = CreateSolidBrush(0x00505050);
@@ -459,6 +482,7 @@ $Invoke = [System.Windows.Automation.InvokePattern]::Pattern
 $ValueP = [System.Windows.Automation.ValuePattern]::Pattern
 $ToggleP = [System.Windows.Automation.TogglePattern]::Pattern
 $SelItem = [System.Windows.Automation.SelectionItemPattern]::Pattern
+$ExpandP = [System.Windows.Automation.ExpandCollapsePattern]::Pattern
 $OvTitle = "sotyware notes (test profile)"
 # Virtual keys, and RegisterHotKey's modifiers.
 $VkCtrl = 0xA2; $VkShift = 0xA0; $VkAlt = 0x12; $VkEnter = 0x0D; $VkEsc = 0x1B; $VkHome = 0x24; $VkDown = 0x28; $VkA = 0x41
@@ -521,6 +545,37 @@ function FieldIn($el, [string]$label) {
 }
 function SetValueOf($el, [string]$text) { if (-not $el) { return $false }; try { $el.GetCurrentPattern($ValueP).SetValue($text); Start-Sleep -Milliseconds 300; $true } catch { Info "set value" $_.Exception.Message; $false } }
 function FocusedName { try { $A::FocusedElement.Current.Name } catch { "" } }
+# A control of a page by its name, whatever its type: WebView2 gives a
+# button that opens a menu (aria-haspopup) and a menu's items types of
+# their own. The last one so named.
+function ControlIn($el, [string]$label) {
+  if (-not $el) { return $null }
+  try {
+    $all = @($el.FindAll($TS::Descendants, (PCN $label)) | Where-Object {
+        $t = $_.Current.ControlType
+        $t -eq $CT::Button -or $t -eq $CT::MenuItem -or $t -eq $CT::SplitButton -or $t -eq $CT::ComboBox -or $t -eq $CT::CheckBox })
+  } catch { return $null }
+  if ($all.Count -eq 0) { $null } else { $all[$all.Count - 1] }
+}
+# Acts on a control as a click would: Invoke, else Expand, else Toggle.
+function ActOn($control) {
+  if (-not $control) { return $false }
+  foreach ($pattern in @($Invoke, $ExpandP, $ToggleP)) {
+    $pat = $null
+    try { $pat = $control.GetCurrentPattern($pattern) } catch { continue }
+    try {
+      if ($pattern -eq $Invoke) { $pat.Invoke() } elseif ($pattern -eq $ExpandP) { $pat.Expand() } else { $pat.Toggle() }
+      return $true
+    } catch { }
+  }
+  $false
+}
+function OvAct([string]$label) {
+  $script:ctl = $null
+  WaitFor { $script:ctl = ControlIn (Ov) $label; $null -ne $script:ctl } 5 | Out-Null
+  if (-not $script:ctl) { Info "no control '$label' in the overlay" ((NamesOf (Ov)) -join " | "); return $false }
+  ActOn $script:ctl
+}
 # Settings > Notes overlay. An Invoke of the sidebar's link was once lost
 # right after a launch on the real desktop (the page stayed on the
 # Overview): the link is invoked again, at most three times, and said so.
@@ -553,6 +608,9 @@ function FrontDash([string]$heading) {
   $hd = NamedIn (Dash) $heading $CT::Text
   if (-not $hd) { $hd = NamedIn (Dash) $heading $CT::Header }
   if (-not $hd) { Info "no heading" $heading; return $false }
+  # A button pressed further down the page through UI Automation scrolls
+  # it there: the heading back into view first.
+  try { $hd.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView(); Start-Sleep -Milliseconds 300 } catch { }
   $hr = $hd.Current.BoundingRectangle
   $at = @(([int]($hr.X + [Math]::Min(10, $hr.Width / 2))), ([int]($hr.Y + $hr.Height / 2)))
   if ([OvW]::RootAt($at[0], $at[1]) -ne $dh) { Info "front the dashboard" "something covers its heading"; return $false }
@@ -651,6 +709,12 @@ function NotesRows {
   $rows
 }
 function Titles { @(NotesRows | ForEach-Object { $_.Split("|")[0] }) }
+# "name|process|title|showOverlay" per program in the stored settings
+# (ADR-055); the title empty when there is none.
+$ProgramsJs = "const {DatabaseSync}=require('node:sqlite');let d;try{d=new DatabaseSync(process.argv[1],{readOnly:true})}catch(e){process.exit(0)}" +
+  "try{const r=d.prepare('SELECT data FROM overlay_documents WHERE name = ?').get('settings');" +
+  "for(const p of ((r?JSON.parse(r.data).programs:null)||[]))console.log([p.name,p.process,p.title===null?'':p.title,p.showOverlay].join('|'))}catch(e){}"
+function StoredPrograms { @(& node --no-warnings -e $ProgramsJs $NotesDb 2>$null | Where-Object { "$_" -ne "" }) }
 
 # ---- the shortcuts ----
 function Free { @(1..5 | Where-Object { [OvW]::CanRegister($ModCtrlShift, $VkF[$_]) }) }
@@ -660,6 +724,57 @@ function Shortcut([int]$n) { [OvW]::Chord(@($VkCtrl, $VkShift), $VkF[$n]) }
 function Mark { [OvGame]::Count }
 function Clicks([int]$mark) { @([OvGame]::Since($mark) | Where-Object { $_[0] -eq 3 } | ForEach-Object { "$($_[2]),$($_[3])" }) }
 function KeysSince([int]$mark) { @([OvGame]::Since($mark) | Where-Object { $_[0] -eq 1 } | ForEach-Object { [int]$_[1] }) }
+
+# ---- another program (ADR-055, real input) ----
+# The game is a window of this script (powershell.exe): a window of
+# another program needs a process of its own, a small WinForms program
+# compiled into this run's test profile when first needed (removed with
+# it), its window titled $OtherTitle.
+$OtherTitle = "sotyware e2e browser"
+$OtherSource = @'
+using System; using System.Drawing; using System.Windows.Forms;
+public static class SotywareE2EOther {
+  [STAThread] public static void Main(string[] a) {
+    var f = new Form();
+    f.Text = "sotyware e2e browser";
+    f.StartPosition = FormStartPosition.Manual;
+    f.Location = new Point(int.Parse(a[0]), int.Parse(a[1]));
+    f.ClientSize = new Size(360, 240);
+    Application.Run(f);
+  }
+}
+'@
+$script:otherProc = $null; $script:otherHwnd = [IntPtr]::Zero
+function OpenOther([int]$otherX, [int]$otherY) {
+  $exePath = Join-Path $Prof.Root "sotyware-e2e-other.exe"
+  if (-not (Test-Path -LiteralPath $exePath)) {
+    Add-Type -OutputType WindowsApplication -OutputAssembly $exePath -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition $OtherSource | Out-Null
+  }
+  $script:otherProc = Start-Process -FilePath $exePath -ArgumentList "$otherX $otherY" -PassThru
+  $null = $script:otherProc.Handle
+  $script:otherHwnd = [IntPtr]::Zero
+  # [NullString]: PowerShell would pass $null to a string parameter as "",
+  # a class name no window has.
+  $null = WaitFor { $script:otherHwnd = [OvW]::FindWindow([NullString]::Value, $OtherTitle); $script:otherHwnd -ne [IntPtr]::Zero } 15
+}
+# That window to the front with a click in its middle, as a person would:
+# topmost for the click only, as the game (a window of a program in the
+# background opens behind the one in front); the click only where it is.
+function FrontOther {
+  $r = [OvW]::Rect($script:otherHwnd); if (-not $r) { return $false }
+  $mid = @(([int]($r[0] + $r[2] / 2)), ([int]($r[1] + $r[3] / 2)))
+  [void][OvW]::SetWindowPos($script:otherHwnd, [IntPtr](-1), 0, 0, 0, 0, 0x0013)
+  $reachable = WaitFor { [OvW]::RootAt($mid[0], $mid[1]) -eq $script:otherHwnd } 3
+  if ($reachable) { [OvW]::ClickAt($mid[0], $mid[1]) }
+  [void][OvW]::SetWindowPos($script:otherHwnd, [IntPtr](-2), 0, 0, 0, 0, 0x0013)
+  $reachable -and (WaitFor { [OvW]::GetForegroundWindow() -eq $script:otherHwnd } 3)
+}
+function CloseOther {
+  if ($script:otherProc -and -not $script:otherProc.HasExited) {
+    Stop-Process -Id $script:otherProc.Id -Force -EA SilentlyContinue
+    $null = $script:otherProc.WaitForExit(5000)
+  }
+}
 
 # ---- the tray (as in windows-autoclicker.ps1): real right click, then Quit ----
 $UiRoot = $A::RootElement
@@ -752,6 +867,11 @@ try {
   Check "off by default: no overlay window" ((OvHwnd) -eq [IntPtr]::Zero)
   $free = Free
   Check "off by default: this script can register the five suggested shortcuts (Ctrl+Shift+F1 to F5) itself" ($free.Count -eq 5) "free: F$($free -join ', F')"
+  # With real input, a shortcut another program holds would reach that
+  # program: an installed sotyware with its notes overlay on would show,
+  # hide and switch its overlay and create a note in the user's own notes
+  # (Ctrl+Shift+F3). So nothing is pressed then. Nothing was before this.
+  if ($Real -and $free.Count -ne 5) { throw "ABORT: another program holds Ctrl+Shift+F1 to F5 (an installed sotyware with its notes overlay on?); this run would press them there. Quit it and run again; nothing was pressed" }
   $ok = Settings
   Check "Settings > Notes overlay says it is off" ($ok -and (StatusLine).StartsWith("Off.")) (StatusLine)
 
@@ -935,6 +1055,83 @@ try {
     Check "its tabs switch notes" $ok ((NoteTabs) -join " | ")
   }
 
+  # ---- notes for each program (ADR-055) ----
+  # The tabs are the notes open, and each program the user keeps notes for
+  # has its own, brought back when one of its windows comes to the front.
+  # Nothing comes to the front on a private desktop (no foreground there):
+  # unattended, the program menu, closing and reopening a tab and the
+  # settings' programs are checked without it.
+  Check "the overlay's program button says the general notes are shown" (WaitFor { $null -ne (ControlIn (Ov) "General notes") } 5) ((NamesOf (Ov)) -join " | ")
+  $twoTabs = { ((NoteTabs | ForEach-Object { $_.TrimEnd("*") }) -join "|") -ceq "Boss strategy|Route" }
+  if ($Real) {
+    $null = FrontGame
+    $prgGame = "sotyware e2e game"
+    $prgExe = Split-Path -Leaf (Get-Process -Id $PID).Path
+    $ok = (OvAct "General notes") -and (WaitFor { $null -ne (ControlIn (Ov) "Keep these notes for $prgGame") } 5)
+    Check "its menu offers to keep these notes for the game in front" $ok ((NamesOf (Ov)) -join " | ")
+    $ok = $ok -and (OvAct "Keep these notes for $prgGame") -and (WaitFor { ((StoredPrograms) -join "~") -ceq "$prgGame|$prgExe||true" } 10)
+    Check "Keep these notes for...: the game ($prgExe) is a program in the stored settings, named after its window" $ok ((StoredPrograms) -join " ~ ")
+    Check "...and the overlay says whose notes it shows" (WaitFor { $null -ne (ControlIn (Ov) "Notes for $prgGame") } 5)
+    $ok = (SelectNote "Route") -and (WaitFor { (SelectedNote) -ceq "Route" } 5)
+    $ok = $ok -and (OvAct "More actions for this note") -and (OvAct "Close tab (keeps the note)") -and (WaitFor { ((NoteTabs) -join "|") -ceq "Boss strategy*" } 5)
+    Check "Close tab in the game's notes: one tab left, shown, both notes kept" ($ok -and (Titles).Count -eq 2) "$((NoteTabs) -join ' | ') / $((NotesRows) -join ' ~ ')"
+    $msc = Scale $mon
+    OpenOther ($mon[0] + (Px 60 $msc)) ($mon[1] + (Px 140 $msc))
+    $fronted = ($script:otherHwnd -ne [IntPtr]::Zero) -and (FrontOther)
+    Check "another program's window ('$OtherTitle') has the keyboard" $fronted "window $($script:otherHwnd), foreground '$([OvW]::TitleOf([OvW]::GetForegroundWindow()))'"
+    Start-Sleep -Milliseconds 800
+    Check "another program in front changes nothing: the game's notes stay" (($null -ne (ControlIn (Ov) "Notes for $prgGame")) -and ((NoteTabs) -join "|") -ceq "Boss strategy*") ((NoteTabs) -join " | ")
+    [OvGame]::Close()
+    $ok = WaitFor { ($null -ne (ControlIn (Ov) "General notes")) -and (& $twoTabs) } 10
+    Check "the game's window closes: the general notes come back, both open" $ok ((NoteTabs) -join " | ")
+    $ok = (OvPress "Hide the overlay (notes are kept)") -and (WaitFor { -not (OvShown) } 5)
+    Check "the overlay hidden by its close button" $ok
+    $game = [OvGame]::Open($gx, $gy, $gw, $gh)
+    $fronted = ($game -ne [IntPtr]::Zero) -and (FrontGame)
+    Check "the game again, in front" $fronted
+    $ok = WaitFor { OvShown } 10
+    Start-Sleep -Milliseconds 500
+    Check "it shows the overlay by itself (the program asks for it), the game keeping the keyboard" ($ok -and [OvW]::GetForegroundWindow() -eq $game) "foreground '$([OvW]::TitleOf([OvW]::GetForegroundWindow()))'"
+    Check "...with the game's notes as it left them" (WaitFor { ($null -ne (ControlIn (Ov) "Notes for $prgGame")) -and ((NoteTabs) -join "|") -ceq "Boss strategy*" } 5) ((NoteTabs) -join " | ")
+    [OvGame]::Close()
+    $ok = WaitFor { -not (OvShown) } 10
+    Check "the game closes: the overlay hides again, as it was before" $ok
+    $ok = (Settings) -and (Press "Show overlay") -and (WaitFor { OvShown } 5)
+    $ok = $ok -and (WaitFor { ($null -ne (ControlIn (Ov) "General notes")) -and (& $twoTabs) } 5)
+    Check "shown again from the settings: the general notes" $ok ((NoteTabs) -join " | ")
+    Check "Settings > Notes overlay lists the game and offers the other program seen in front" (WaitFor { ($null -ne (NamedIn (Dash) "Remove $prgGame" $CT::Button)) -and ($null -ne (NamedIn (Dash) "Add $OtherTitle" $CT::Button)) } 5) ((ButtonsOf (Dash)) -join ", ")
+    $ok = (Press "Remove $prgGame") -and (WaitFor { (StoredPrograms).Count -eq 0 } 10)
+    Check "Remove: no program stored any more, the game offered again" ($ok -and (WaitFor { $null -ne (NamedIn (Dash) "Add $prgGame" $CT::Button) } 5)) ((StoredPrograms) -join " ~ ")
+    CloseOther
+    # The game again for what follows, now no program's.
+    $game = [OvGame]::Open($gx, $gy, $gw, $gh)
+    Check "the game is up again and in front, for the rest" (($game -ne [IntPtr]::Zero) -and (FrontGame))
+  } else {
+    $ok = (OvAct "General notes") -and (WaitFor { OvSays "Shown while none of your programs is in front." } 5)
+    Check "its menu says whose notes these are" $ok (OvText)
+    Check "...and offers no program to keep: only sotyware's own windows were in front (WebView2's included)" (-not (OvSays "Keep these notes for")) (OvText)
+    $ok = (Link "Overview") -and (WaitFor { -not (DashSays "Notes for each program") } 5)
+    $ok = $ok -and (OvAct "Programs$([char]0x2026)") -and (WaitFor { DashSays "Notes for each program" } 10)
+    Check "Programs... in that menu opens Settings > Notes overlay on the dashboard" $ok
+    $ok = (SelectNote "Route") -and (WaitFor { (SelectedNote) -ceq "Route" } 5)
+    $ok = $ok -and (OvAct "More actions for this note") -and (OvAct "Close tab (keeps the note)") -and (WaitFor { ((NoteTabs) -join "|") -ceq "Boss strategy*" } 5)
+    Check "Close tab: the tab goes, its note stays" ($ok -and (Titles).Count -eq 2) "$((NoteTabs) -join ' | ') / $((NotesRows) -join ' ~ ')"
+    $ok = (OvPress "Open or search notes (Ctrl+F)") -and (OvAct "Route Not open: open it") -and (WaitFor { ((NoteTabs) -join "|") -ceq "Boss strategy|Route*" } 5)
+    Check "the search lists the note not open; picking it opens it again" $ok ((NoteTabs) -join " | ")
+    Check "Notes for each program: none yet" (DashSays "No program yet")
+    $ok = (SetValueOf (FieldIn (Dash) "Or by its file") "sotyware-e2e-game.exe") -and (SetValueOf (FieldIn (Dash) "Its name") "E2E game") -and (Press "Add")
+    $ok = $ok -and (WaitFor { ((StoredPrograms) -join "~") -ceq "E2E game|sotyware-e2e-game.exe||true" } 10)
+    Check "a program added by its file and name is stored, shown with it by default" $ok ((StoredPrograms) -join " ~ ")
+    $ok = (SetValueOf (FieldIn (Dash) "Window title part of E2E game") "e2e game") -and (WaitFor { ((StoredPrograms) -join "~") -ceq "E2E game|sotyware-e2e-game.exe|e2e game|true" } 10)
+    Check "a part of its window title, set, is stored" $ok ((StoredPrograms) -join " ~ ")
+    $showBox = NamedIn (Dash) "Show the overlay with E2E game" $CT::CheckBox
+    $ok = ($null -ne $showBox) -and $(try { $showBox.GetCurrentPattern($ToggleP).Toggle(); $true } catch { $false })
+    $ok = $ok -and (WaitFor { ((StoredPrograms) -join "~") -ceq "E2E game|sotyware-e2e-game.exe|e2e game|false" } 10)
+    Check "Show the overlay with it, switched off, is stored" $ok ((StoredPrograms) -join " ~ ")
+    $ok = (Press "Remove E2E game") -and (WaitFor { (StoredPrograms).Count -eq 0 } 10) -and (WaitFor { DashSays "No program yet" } 5)
+    Check "Remove: no program stored any more" $ok ((StoredPrograms) -join " ~ ")
+  }
+
   # ---- collapse, corner, hiding ----
   $og = OvRect; $sc = [double][OvW]::GetDpiForWindow($ov) / 96.0
   $ok = (OvPress "Collapse to the title bar") -and (WaitFor { $r = OvRect; $r -and $r[3] -le (Px 38 $sc) + 2 } 5)
@@ -1025,6 +1222,7 @@ try {
 } finally {
   if ($Real) { [OvW]::ReleaseAll() }
   [OvGame]::Close()
+  CloseOther
   Procs | ForEach-Object { Stop-Process -Id $_.Id -Force -EA SilentlyContinue }
   $null = WaitFor { (Procs).Count -eq 0 } 10
   if ($Real) {

@@ -87,8 +87,8 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   for the general ones when that window closes, from the system's window
   events through the same backend; Windows and X11 only; tested headless,
   with real input on the private Xvfb of `cloud-ui.sh overlay`, and on
-  native Windows 11, the window in front once with a click on the
-  maintainer's desktop). No other product features exist yet. Current milestone and status:
+  native Windows 11 by `windows-overlay.ps1` with real input on the
+  maintainer's desktop and unattended on a private desktop). No other product features exist yet. Current milestone and status:
   [docs/status/status.md](docs/status/status.md).
 
 ### Terminology

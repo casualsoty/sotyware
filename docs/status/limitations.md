@@ -1290,12 +1290,14 @@ server only; no real provider was asked.
     `cloud-ui.sh overlay` with openbox and real input (a window of the
     driver as the game, another with a `sleep` child's pid as another
     program), and on native Windows 11 the end of a tracked window on a
-    private desktop and, once, a window of the test brought to the front
-    by its click on the maintainer's desktop (2026-12-02; a window of
-    another program in front only on X11). **Not yet**:
-    `windows-overlay.ps1`
-    (no program checks), a real game (Guild Wars 2 included), a real
-    Linux desktop. GitHub's runners build and test it headless on Ubuntu
+    private desktop, a window of the test brought to the front by its
+    click on the maintainer's desktop, and `windows-overlay.ps1`'s
+    program checks, with real input on that desktop (the script's own
+    window as the game, a small program it compiles as another program)
+    and unattended on a private desktop (2026-12-02,
+    [status](status.md#program-checks-in-the-windows-overlay-driver-2026-12-02)).
+    **Not yet**: a real game (Guild Wars 2 included), a real Linux
+    desktop. GitHub's runners build and test it headless on Ubuntu
     22.04, Windows and both Macs (`06a0b98`; macOS without a backend, so
     without detection).
 - **Two editors, last save wins**: the dashboard's Notes page and the

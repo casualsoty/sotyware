@@ -76,6 +76,10 @@ is in front and given up for the general ones when that window closes,
 optionally showing and hiding the overlay with it; the window in front
 from WinEvent hooks (Windows) or `_NET_ACTIVE_WINDOW`/`DestroyNotify`
 (X11) on the same backend, no polling; Wayland and macOS: none;
+`windows-overlay.ps1` checks it too (2026-12-02: 99/99 with real input on
+the maintainer's desktop, 63/63 unattended), whose first runs found that
+WebView2's content window counted as the program in front, fixed,
+[status](status/status.md#program-checks-in-the-windows-overlay-driver-2026-12-02);
 21 commands (150 in
 all). On Windows sotyware shows, hides and styles the window itself (a
 tool window, `SWP_NOACTIVATE`): tao's `SW_SHOW` activates a window even
