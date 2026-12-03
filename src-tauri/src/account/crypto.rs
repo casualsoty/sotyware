@@ -317,6 +317,75 @@ pub fn decrypt_vault(
     open_aead(ak, &env, VAULT_FORMAT, &vault_aad(account, &env.kid))
 }
 
+const ITEM_FORMAT: &str = "sotyware-item";
+
+/// The associated data of one chunk of a sync item: the chunk is bound to
+/// its account, its id, and its place in the item, so the service cannot
+/// swap, reorder or truncate chunks unnoticed (ADR-056).
+fn item_aad(account: &str, chunk: &str, index: usize, count: usize) -> String {
+    format!("{ITEM_FORMAT}|v1|{account}|{chunk}|{index}/{count}")
+}
+
+/// Encrypts chunk `index` of `count` of a sync item under the item's own
+/// random key (not the account key: a rotation re-encrypts only the vault,
+/// which holds the item keys).
+pub fn encrypt_item(
+    key: &SecretKey,
+    account: &str,
+    chunk: &str,
+    index: usize,
+    count: usize,
+    plaintext: &[u8],
+) -> String {
+    let kid = key.id();
+    let env = seal_aead(
+        key,
+        ITEM_FORMAT,
+        &kid,
+        &item_aad(account, chunk, index, count),
+        plaintext,
+    );
+    serde_json::to_string(&env).expect("an envelope serializes")
+}
+
+/// Decrypts one chunk; refuses another format, key, account, chunk id or
+/// place.
+pub fn decrypt_item(
+    key: &SecretKey,
+    account: &str,
+    chunk: &str,
+    index: usize,
+    count: usize,
+    envelope: &str,
+) -> Result<Zeroizing<Vec<u8>>, CryptoError> {
+    let env: Envelope =
+        serde_json::from_str(envelope).map_err(|e| CryptoError::Format(e.to_string()))?;
+    if env.kid != key.id() {
+        return Err(CryptoError::Decrypt);
+    }
+    open_aead(
+        key,
+        &env,
+        ITEM_FORMAT,
+        &item_aad(account, chunk, index, count),
+    )
+}
+
+/// A random identifier (128 bits from the operating system, hex) for a
+/// sync item's chunk: it says nothing about the content.
+pub fn random_id() -> String {
+    let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+    nonce[..16].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// SHA-256 of `data`, hex.
+pub fn sha256_hex(data: &[u8]) -> String {
+    Sha256::digest(data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 /// Wraps `AK` under the recovery key.
 pub fn wrap_with_recovery(ak: &SecretKey, rk: &SecretKey, account: &str) -> String {
     let kek = hkdf(rk.bytes(), b"sotyware recovery v1", account.as_bytes());
@@ -522,6 +591,45 @@ mod tests {
         assert_ne!(
             encrypt_vault(&ak, "acc-1", b"x"),
             encrypt_vault(&ak, "acc-1", b"x")
+        );
+    }
+
+    #[test]
+    fn items_decrypt_only_with_their_key_account_chunk_and_place() {
+        let key = SecretKey::generate();
+        let id = random_id();
+        assert_eq!(id.len(), 32);
+        assert_ne!(id, random_id());
+        let env = encrypt_item(&key, "acct", &id, 1, 3, b"chunk two");
+        assert_eq!(
+            &*decrypt_item(&key, "acct", &id, 1, 3, &env).unwrap(),
+            b"chunk two"
+        );
+        assert!(!env.contains("chunk two"));
+        let other = SecretKey::generate();
+        assert_eq!(
+            decrypt_item(&other, "acct", &id, 1, 3, &env),
+            Err(CryptoError::Decrypt)
+        );
+        for (account, chunk, index, count) in [
+            ("other", id.as_str(), 1, 3),
+            ("acct", "another-chunk", 1, 3),
+            ("acct", id.as_str(), 0, 3),
+            ("acct", id.as_str(), 1, 2),
+        ] {
+            assert_eq!(
+                decrypt_item(&key, account, chunk, index, count, &env),
+                Err(CryptoError::Decrypt),
+                "{account} {chunk} {index}/{count}"
+            );
+        }
+        // A vault envelope is not an item, and the other way round.
+        let vault = encrypt_vault(&key, "acct", b"x");
+        assert!(decrypt_item(&key, "acct", &id, 0, 1, &vault).is_err());
+        assert!(decrypt_vault(&key, "acct", &env).is_err());
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
     }
 

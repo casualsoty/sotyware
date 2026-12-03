@@ -349,6 +349,9 @@ export interface AutomationStatus {
   activeProfile: { id: string; name: string };
   activeWindow: WindowInfo | null;
   notice: string | null;
+  /** Bumped when the sotyware account's sync changed the macros: a page
+   * showing the library reads it again. */
+  librarySeq: number;
   storageError: string | null;
 }
 
@@ -846,6 +849,7 @@ export function parseStatus(value: unknown): AutomationStatus {
     activeProfile: { id: str(w, a, "id"), name: str(w, a, "name") },
     activeWindow: optWindow(v["activeWindow"]),
     notice: optStr(w, v, "notice"),
+    librarySeq: num(w, v, "librarySeq"),
     storageError: optStr(w, v, "storageError"),
   };
 }

@@ -250,6 +250,9 @@ pub struct AutomationStatus {
     pub active_window: Option<WindowInfo>,
     /// Something a shortcut could not do ("F6: the recording runs").
     pub notice: Option<String>,
+    /// Bumped when the sotyware account's sync changed the macros (ADR-056):
+    /// a page showing the library reads it again.
+    pub library_seq: u64,
     pub storage_error: Option<String>,
 }
 
@@ -350,6 +353,7 @@ struct Inner {
     profiles: Vec<Profile>,
     active: String,
     macros: Vec<MacroSummary>,
+    library_seq: u64,
     storage_error: Option<String>,
     backend: Option<Arc<dyn Backend>>,
     registrations: Vec<Registration>,
@@ -522,6 +526,7 @@ impl Automation {
                 profiles,
                 active,
                 macros,
+                library_seq: 0,
                 storage_error,
                 backend: None,
                 registrations: Vec::new(),
@@ -977,6 +982,7 @@ impl Automation {
             active_profile,
             active_window: None,
             notice: inner.notice.clone(),
+            library_seq: inner.library_seq,
             storage_error: inner.storage_error.clone(),
         };
         drop(inner);
@@ -1805,6 +1811,52 @@ impl Automation {
         for p in &changed {
             self.persist_profile(p)?;
         }
+        self.touch();
+        Ok(())
+    }
+
+    // ----------------------------------------------- account sync (ADR-056)
+
+    /// Every macro as stored (`(id, JSON document)`), for the sotyware
+    /// account's sync.
+    pub fn synced_macros(&self) -> Result<Vec<(String, String)>> {
+        let ids: Vec<String> = self.lock().macros.iter().map(|m| m.id.clone()).collect();
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            if let Some(text) = self.with_store(|s| s.load_macro(&id))? {
+                out.push((id, text));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Writes a macro another computer synced (added or replaced); returns
+    /// the document as stored. Its shortcut is registered like any other;
+    /// one that clashes here shows as not registered.
+    pub fn apply_synced_macro(&self, id: &str, text: &str) -> Result<String> {
+        let m: Macro = serde_json::from_str(text).map_err(|e| {
+            invalid(format!(
+                "a synced macro cannot be read by this version of sotyware: {e}"
+            ))
+        })?;
+        if m.id != id {
+            return Err(invalid("a synced macro does not carry its own id"));
+        }
+        m.validate().map_err(invalid)?;
+        self.store_macro(&m)?;
+        self.lock().library_seq += 1;
+        self.touch();
+        serde_json::to_string(&m).map_err(|e| invalid(e.to_string()))
+    }
+
+    /// Removes a macro another computer deleted (nothing if it is gone).
+    /// Refused while it plays: the sync tries again next time.
+    pub fn remove_synced_macro(&self, id: &str) -> Result<()> {
+        if !self.lock().macros.iter().any(|m| m.id == id) {
+            return Ok(());
+        }
+        self.delete_macro(id)?;
+        self.lock().library_seq += 1;
         self.touch();
         Ok(())
     }

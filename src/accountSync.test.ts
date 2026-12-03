@@ -20,6 +20,7 @@ function make(over: Partial<AccountStatus> = {}): AccountStatus {
     vaultAccess: "enrolled",
     lastSyncMs: null,
     lastSyncError: null,
+    syncNotice: null,
     conflicts: [],
     storageError: null,
     ...over,
@@ -118,5 +119,9 @@ describe("what the shell says about sync", () => {
     expect(syncSummary(make({ lastSyncMs: now - 3 * 60_000 }), now)).toEqual({ tone: "success", text: "Synced 3 minutes ago." });
     expect(syncSummary(make({ lastSyncMs: now }), now)?.text).toBe("Synced just now.");
     expect(syncSummary(make())?.text).toBe("Not synced yet.");
+    expect(syncSummary(make({ lastSyncMs: now, syncNotice: 'Note "Raid" could not be uploaded' }), now)).toEqual({
+      tone: "warning",
+      text: 'Synced, but not everything: Note "Raid" could not be uploaded.',
+    });
   });
 });

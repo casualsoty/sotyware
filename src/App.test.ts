@@ -134,6 +134,7 @@ function backend(cmd: string): unknown {
         activeProfile: { id: "profile-1", name: "Default" },
         activeWindow: null,
         notice: null,
+        librarySeq: 0,
         storageError: null,
       };
     case AUTOMATION_WATCH_CMD:
@@ -642,6 +643,7 @@ describe("automatic sync of the sotyware account", () => {
       vaultAccess: "enrolled",
       lastSyncMs,
       lastSyncError: null,
+      syncNotice: null,
       conflicts: [],
       storageError: null,
     });

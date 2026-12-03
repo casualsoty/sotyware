@@ -121,6 +121,7 @@ function status(over: Record<string, unknown> = {}): Record<string, unknown> {
     activeProfile: { id: "profile-1", name: "Default" },
     activeWindow: null,
     notice: null,
+    librarySeq: 0,
     storageError: null,
     ...over,
   };
@@ -305,6 +306,22 @@ function push(over: Record<string, unknown>): void {
   channel?.onmessage(current);
   flushSync();
 }
+
+describe("sync", () => {
+  it("reads the library again when the account's sync changed the macros", async () => {
+    const { model } = await render();
+    await model.loadMacros();
+    const before = sent("list_macros").length;
+    push({ librarySeq: 0 });
+    await settle();
+    expect(sent("list_macros").length).toBe(before);
+    macros = [summary(), summary({ id: "macro-2", name: "From the laptop" })];
+    push({ seq: 11, librarySeq: 1 });
+    await settle();
+    expect(sent("list_macros").length).toBe(before + 1);
+    expect(model.macros?.map((m) => m.name)).toContain("From the laptop");
+  });
+});
 
 describe("availability", () => {
   it("explains a feature that is off and turns it on when asked", async () => {

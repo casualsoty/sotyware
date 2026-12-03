@@ -120,7 +120,8 @@ and the [journal](../status/journal.md), not here.
 - *Residual:* the service can deny service, delete data, serve an old vault
   to a **fresh** device that has never seen a newer revision (rollback not
   detectable there), and learn metadata (email, device names and platforms,
-  sync times, vault size). It could also present a malicious new-device
+  sync times, vault size, and the number, sizes and times of the sync items
+  of notes and macros, ADR-056). It could also present a malicious new-device
   enrollment request; the fingerprint comparison is the control.
 
 ### Compromised cloud provider account or key

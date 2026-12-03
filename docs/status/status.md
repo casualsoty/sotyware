@@ -105,6 +105,7 @@ verified byte for byte; the object was deleted again by its version id
 | Storage usage by listing, history and 30-day cost estimates from price lists (ADR-041) — local test servers only | `cloud/usage.rs`, `cloud/pricing.rs`, `src-tauri/pricing/`, `src/CloudUsage.svelte` |
 | Snapshots & backups tab: Backblaze console snapshots explained; sotyware backup snapshots with details, back up, verify, typed deletion (ADR-041) | `src/CloudSnapshots.svelte`, `backup/mod.rs`, `backup/engine.rs` |
 | Automatic sync of an enrolled device on startup, focus and local changes, state in the sidebar (ADR-042) | `src/accountSync.svelte.ts`, `Sidebar.svelte` |
+| Notes and macros through the sotyware account as encrypted sync items beside the vault (ADR-056): the service's `/v1/items` (migration 3, quota), per-blob keys, the device's own merge base per item, deletion of old chunks after an hour, vault format 2 that older clients refuse, `syncNotice` — headless tests only, the service not deployed with it (2026-12-03) | `server/src/api.rs`, `server/src/db.rs`, `src-tauri/src/account/items.rs`, `account/mod.rs`, `account/vault.rs`; `src/Account.svelte` ([accounts.md](../architecture/accounts.md#sync-items), [validation](#notes-and-macros-sync-through-the-sotyware-account-2026-12-03)) |
 | Folder sync (ADR-043): an account's bucket kept in step with a folder the user chose, in both directions, in the background (`folder-sync` feature): three-way comparison against the synced state (`folder-sync.sqlite3`), file watcher and periodic listing, live checks before every change, replacements only over the synced ETag (`S3Store::upload_with`), moves as server-side copies and local renames, conflicts kept twice and settled later, deletions into the sync trash or as delete markers behind the deletion guard, the folder's marker (unplugged drives wait, foreign folders stop), moving the folder (verified copies) or starting fresh, the Sync tab, the sidebar's indicator, the local copy on the Usage & costs tab — local test servers only ([validation](#folder-sync-2026-11-16)) | `src-tauri/src/folder_sync/`, `storage/folder_sync.rs`, `features/folder_sync.rs`, `cloud/s3/upload.rs`; `src/CloudSync.svelte`, `src/folderSync.ts`, `src/folderSyncModel.svelte.ts` ([folder-sync.md](../architecture/folder-sync.md)) |
 | Autoclicker and macros (ADR-050): the clicker, recorder, editor, playback, macro library and profiles, from global shortcuts with an emergency stop, sent and recorded by Rust through native APIs on Windows and Linux X11 (`autoclicker` feature, off by default; refused on Wayland, none on macOS) — X11 with real input on private displays only; the Windows backend with real input by its opt-in test on the maintainer's Windows 11 (the page not driven there) ([validation](#autoclicker-and-macros-2026-11-17), [Windows](#the-autoclickers-windows-backend-with-real-input-2026-11-18)) | `src-tauri/src/automation/`, `storage/automation.rs`, `features/autoclicker.rs`; `src/Autoclicker*.svelte`, `src/automation.ts`, `src/automationFormat.ts`, `src/automationModel.svelte.ts` ([automation.md](../architecture/automation.md)) |
 | Gaming notes overlay (ADR-052): a second window created at runtime, frameless, transparent, always on top, interactive or passive (click-through), several Markdown notes with checklists autosaved in `notes.sqlite3`, its own global shortcuts (Ctrl+Shift+F1 to F5), Settings › Notes overlay (`notes-overlay` feature, off by default; on `main` since `fe816d1`, 2026-11-24) — Linux with real input on a private display only; native Windows 11 on a private desktop without input and with real input on the maintainer's desktop ([validation](#gaming-notes-overlay-2026-11-23)); notes for each program (ADR-055: open notes, a note set per program brought back by its window in front; on `main` since `3adbaa3`, 2026-12-02) — headless, the X11 backend on a private Xvfb, the app with real input on the private display of `cloud-ui.sh overlay`, native Windows 11 without the real desktop ([validation](#notes-for-each-program-2026-12-02)) | `src-tauri/src/overlay/`, `storage/notes.rs`, `features/notes_overlay.rs`, `automation/claims.rs`, `capabilities/overlay.json`; `overlay.html`, `src/NotesOverlay.svelte`, `src/NoteView.svelte`, `src/NotesOverlaySettings.svelte`, `src/noteMarkdown.ts`, `src/noteAutosave.ts` |
@@ -152,6 +153,41 @@ about another.
 "Native Windows 2026-11-10" means it ran on the Windows 11 machine described below.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
+
+### Notes and macros sync through the sotyware account (2026-12-03)
+
+At the maintainer's request ("save as many things as possible via the
+sotyware account in order to prevent data loss when switching devices"),
+the notes overlay's notes and the autoclicker's macros sync through the
+account (ADR-056). They do not fit the 1 MiB vault, so each note text and
+macro document is an encrypted blob stored as immutable items at the
+service (`/v1/items`, migration 3), referred to by the vault; vaults that
+hold them are written as `sotyware-vault-doc-2`, which `v0.1.2` to
+`v0.1.7` refuse instead of deleting the records they do not know. On the
+way, a sync now tombstones and replaces only record kinds it knows.
+
+Tests (**not WSL2**: a native Ubuntu 26.04 machine without a Rust
+toolchain; Rust ran in a `rust:1-trixie` Docker container, Rust 1.100.1,
+with the CI's Linux build packages; Node 24.12.0 on the host):
+`server/`: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`,
+`cargo test` (44, two new: the items API with its key proof, ids,
+immutability, other accounts and account deletion; the quota).
+`src-tauri/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D
+warnings`, `cargo test` (896 + 33 ignored; new: item encryption bound to
+key, account, chunk and place; vault format and unknown kinds never
+tombstoned or dropped; chunking and hashes; end to end with the service in
+process and two device profiles on real SQLite note and macro databases:
+notes and a multi-chunk macro reaching a second device only as
+ciphertext, edits, moves and deletions both ways, old chunks deleted only
+after an hour by the service's clock, concurrent edits of one note kept as
+a conflict copy and resolved). `check:rfd-patch` and
+`check:release-binary --manifest` in the container;
+`check:desktop-isolation`, `check:icons`, `check:update-key`, `npm run
+check` clean, `npm run build`, Vitest 483 (three new). Not run: a desktop
+driver, native Windows, macOS, two real computers, the deployed service
+(it does not have `/v1/items` yet). Not committed to a release; the
+privacy notice is not updated yet
+([roadmap](roadmap.md#desktop-ux-usage-snapshots-accounts-after-adr-040-to-adr-042)).
 
 ### Release 0.1.7 (2026-12-02)
 

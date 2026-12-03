@@ -31,7 +31,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   (accounts, browsing, downloads, uploads that never overwrite, file
   management as reviewed plans, ADR-026), the operation journal and
   recovery view (ADR-030), backups (ADR-031), optional sotyware accounts
-  with end-to-end encrypted sync (ADR-032; service at
+  with end-to-end encrypted sync (ADR-032, notes and macros too: ADR-056; service at
   `https://accounts.sotyware.com` since 2026-11-17, ADR-045, used by builds
   from `main` and `v0.1.2` onwards), signed updates from this public
   repository's GitHub Releases (ADR-033, ADR-036, ADR-039), the desktop
@@ -67,6 +67,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
 | backup job / snapshot | a configured copy of an account's bucket (or folder) into another destination / one completed run's manifest (`snapshots/<job>/<time>-<id>.json`) listing every object and its content blob (ADR-031) |
 | vault / account key / recovery key | the end-to-end encrypted sync document / the random key that encrypts it / the 256-bit key shown once that can unwrap the account key on a new computer (ADR-032) |
 | enrolled device | a computer whose sealed copy of the account key is stored at the service (unlocked with the recovery key or approved by another enrolled device) |
+| sync item / blob | a note's text or a macro document synced through the sotyware account beside the vault / its encrypted content: chunks stored as immutable items at the service, with its own key, SHA-256 and chunk ids in the vault record (ADR-056) |
 | provider capability | one behaviour a provider may or may not have (conditional writes, delete markers, …) with its evidence: documented, verified at the provider, assumed from Amazon S3, or unknown (ADR-029) |
 | test profile | a directory a desktop test creates for one run; a test-profile build (Cargo feature `test-profile`) refuses to start without one and keeps its databases, webview data and credentials (own namespace) inside it (ADR-027) |
 | sync / sync folder (folder sync) | one storage account's bucket kept in step with one folder on this computer, in both directions, in the background (`SyncConfig`, ADR-043) / that folder, chosen by the user, marked by `.sotyware-sync/root.json`; not the vault sync of the sotyware account |
@@ -267,8 +268,11 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   page `src/Backup.svelte`; standalone `scripts/recovery/sotyware-restore.py`.
   **Accounts and sync** (ADR-032): `src-tauri/src/account/` (`crypto.rs`:
   XChaCha20-Poly1305 envelopes, HKDF recovery and key-proof derivations,
-  X25519 sealed boxes, recovery key format, fingerprints; `vault.rs`: the
-  vault document and three-way merge with conflict copies; `client.rs`:
+  X25519 sealed boxes, recovery key format, fingerprints, sync item
+  chunks; `vault.rs`: the vault document (format 2 once it holds items),
+  known record kinds and three-way merge with conflict copies; `items.rs`:
+  notes and macros as sync items, blobs beside the vault (ADR-056);
+  `client.rs`:
   HTTPS to the service (loopback HTTP only for development); `mod.rs`:
   `AccountService`, 20 commands); secrets in the OS store through
   `cloud::keyring::OsSecretStore` (entries `sotyware-account/<name>`),
@@ -425,8 +429,8 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   lockout), `api.rs` (`/v1`: registration with verification codes, sign-in,
   refresh rotation with reuse detection, sign-out, account, password change
   and reset, deletion, recovery wrap, device wraps with a key proof, vault
-  with optimistic concurrency, devices, enrollment by approval, audit
-  events, `/healthz`), `main.rs` (`serve`, `backup`, `restore`, `send-test-mail`, `outbox`),
+  with optimistic concurrency, sync items (ADR-056), devices, enrollment
+  by approval, audit events, `/healthz`), `main.rs` (`serve`, `backup`, `restore`, `send-test-mail`, `outbox`),
   `mail.rs` (ADR-044: the outbox delivered through an SMTP relay set by
   `SOTYWARE_SMTP_*`, retried, never logging an address; without a relay
   mails stay in the outbox), `db::purge` run hourly by `run_purge`

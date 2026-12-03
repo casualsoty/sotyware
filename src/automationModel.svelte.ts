@@ -49,9 +49,13 @@ export class AutomationModel {
       const id = await watchAutomation((s) => {
         if (!this.stopped && (this.status === null || s.seq >= this.status.seq)) {
           const profileChanged = this.status?.activeProfile.id !== s.activeProfile.id;
+          const libraryChanged = this.status !== null && this.status.librarySeq !== s.librarySeq;
           this.status = s;
           if (profileChanged && this.config !== null) {
             void this.loadConfig();
+          }
+          if (libraryChanged && this.macros !== null) {
+            void this.loadMacros();
           }
         }
       });

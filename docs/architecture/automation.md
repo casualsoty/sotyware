@@ -332,7 +332,9 @@ second while a session runs, so the clock moves): whether the feature runs
 and the system's support, the session's view, the last session's outcome,
 the draft, every registered (or refused) shortcut with its keys' names, the
 active profile, the program in front while a session runs, a notice from a
-shortcut that could not act, and a storage error. The configuration
+shortcut that could not act, `librarySeq` (bumped when the sotyware
+account's sync changed the macros, so a page showing the library reads it
+again), and a storage error. The configuration
 (`automation_config`: settings, profiles, the active profile, the key list,
 the suggestions) and the library (`list_macros`, summaries without actions)
 are read when the page needs them; every save returns what Rust stored. No
@@ -419,6 +421,15 @@ macro and profile is checked on its own and reported if refused; imported
 ones get new ids and free names (`Name (2)`), imported macro shortcuts are
 switched off (they may clash), and a profile's macro follows its imported
 copy (or an existing macro with the same id).
+
+**Account sync** (ADR-056, [accounts.md](accounts.md#sync-items)): with a
+sotyware account, every macro document syncs to the user's other
+computers as an encrypted sync item (`Automation::synced_macros`,
+`apply_synced_macro`, `remove_synced_macro`), whether or not the feature
+runs. A synced macro keeps its id, its shortcut as set (one that clashes
+here shows as not registered) and its absolute screen positions, which
+may not suit another computer's screens; a macro that is playing is
+removed only after it stopped. Settings and profiles stay per computer.
 
 ## Commands
 

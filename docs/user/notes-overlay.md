@@ -207,9 +207,11 @@ In `notes.sqlite3` in sotyware's data folder, on this computer only
 `~/.local/share/com.sotyware.desktop/`). They are saved as you type (at
 most about two seconds behind while you keep typing), when you switch
 notes, hide the overlay or click elsewhere, so a crash loses at most the
-last moment of typing. They are plain text: not encrypted, not synced to
-your sotyware account and not part of sotyware's backups (copy the file
-to keep a copy).
+last moment of typing. On this computer they are plain text, not
+encrypted and not part of sotyware's backups (copy the file to keep a
+copy). With a sotyware account set up for sync, builds from `main` (not
+yet a release) also sync them to your other computers, encrypted on this
+computer before they are sent; see [the Account page](../architecture/accounts.md#sync-items).
 
 ## What it cannot do
 

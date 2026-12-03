@@ -7,7 +7,8 @@
   import { openGithubPage } from "./githubPage";
 
   // The optional sotyware account (ADR-032): sign in on several computers
-  // and find the same storage accounts and backup jobs everywhere. The
+  // and find the same storage accounts, backup jobs, notes and macros
+  // everywhere (ADR-056). The
   // storage keys travel only inside a vault encrypted on this computer;
   // the service cannot read them. Without an account nothing changes.
 
@@ -241,8 +242,8 @@
     <div class="titles">
       <h1 id="account-heading">Account</h1>
       <p class="lede">
-        A sotyware account is optional. With one, the storage accounts and backup jobs you set up here appear on your other
-        computers. Their keys are encrypted on this computer before anything is sent: the sotyware service stores only
+        A sotyware account is optional. With one, the storage accounts, backup jobs, notes and macros you set up here appear on
+        your other computers. Their keys are encrypted on this computer before anything is sent: the sotyware service stores only
         ciphertext it cannot read. Your password signs you in; it never unlocks your keys. A new computer needs your
         <strong>recovery key</strong> or an approval from a computer that is already set up.
       </p>
@@ -325,8 +326,8 @@
       {#if status.vaultAccess === "none"}
         <h3>Set up sync</h3>
         <p>
-          Synced: your storage accounts (with their keys, encrypted) and backup jobs. Not synced: files, local folders,
-          recent items and anything running.
+          Synced, encrypted: your storage accounts (with their keys), backup jobs, notes and macros. Not synced: files,
+          local folders, recent items, settings and anything running.
         </p>
         <button type="button" class="primary" disabled={busy} onclick={() => void doSetUp()}>Set up sync</button>
       {:else if status.vaultAccess === "pending"}
@@ -348,6 +349,9 @@
         <p>
           Last sync: {when(status.lastSyncMs)}{#if status.lastSyncError}<span class="error"> — {status.lastSyncError}</span>{/if}
         </p>
+        {#if status.syncNotice && !status.lastSyncError}
+          <p class="callout warning" role="status" data-sync-notice>Not everything synced: {status.syncNotice}.</p>
+        {/if}
         <button type="button" disabled={busy} onclick={() => void doSync()}>Sync now</button>
 
         {#if status.conflicts.length > 0}

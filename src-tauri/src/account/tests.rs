@@ -6,32 +6,41 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use super::*;
+use crate::automation::Automation;
+use crate::automation::model::{Action, ActionKind};
 use crate::cloud::account::MemoryAccountStore;
 use crate::cloud::credentials::{CredentialStore, MemoryCredentialStore};
 use crate::cloud::dashboard::{AccountInput, CredentialInput};
 use crate::cloud::keyring::MemorySecretStore;
 use crate::cloud::s3::ClientOptions;
 use crate::cloud::test_server::TempDir;
-use crate::storage::SqliteAccountState;
+use crate::overlay::{NotesOverlay, Origin};
+use crate::storage::{SqliteAccountState, SqliteAutomationStore, SqliteNotesStore};
 
 struct Service {
     url: String,
     state: Arc<sotyware_server::AppState>,
+    /// Added to the service's clock (milliseconds).
+    offset: Arc<AtomicI64>,
     dir: TempDir,
 }
 
 async fn service() -> Service {
     let dir = TempDir::new("account-server");
     let conn = sotyware_server::db::open(&dir.path("server.sqlite3")).unwrap();
+    let offset = Arc::new(AtomicI64::new(0));
+    let o = Arc::clone(&offset);
     let state = sotyware_server::AppState::new(
         conn,
         sotyware_server::Config {
             cost: sotyware_server::security::Cost::TEST,
             ..sotyware_server::Config::default()
         },
-    );
+    )
+    .with_clock(move || sotyware_server::now_ms() + o.load(Ordering::SeqCst));
     let app = sotyware_server::api::router(Arc::clone(&state));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -46,11 +55,22 @@ async fn service() -> Service {
     Service {
         url: format!("http://{addr}"),
         state,
+        offset,
         dir,
     }
 }
 
 impl Service {
+    /// The chunks the service stores.
+    fn item_count(&self) -> i64 {
+        self.state
+            .db
+            .lock()
+            .unwrap()
+            .query_row("SELECT count(*) FROM items", [], |r| r.get(0))
+            .unwrap()
+    }
+
     fn code(&self, email: &str) -> String {
         let mails = sotyware_server::db::outbox(&self.state.db.lock().unwrap()).unwrap();
         let (_, _, body) = mails
@@ -78,6 +98,8 @@ struct Device {
     accounts: Arc<CloudAccounts>,
     keys: Arc<MemoryCredentialStore>,
     secrets: Arc<MemorySecretStore>,
+    notes: Arc<NotesOverlay>,
+    automation: Arc<Automation>,
     _dir: TempDir,
 }
 
@@ -97,11 +119,36 @@ fn device(service: &Service, name: &str) -> Device {
             .map(|s| Box::new(s) as Box<dyn StateStore>),
         Arc::clone(&accounts),
     );
+    // The notes and the macros in their real databases, without a window
+    // or an input backend: sync never needs either.
+    let notes = NotesOverlay::with(
+        Ok(Box::new(
+            SqliteNotesStore::open(&dir.path("notes.sqlite3")).unwrap(),
+        )),
+        None,
+        Box::new(|_| Err("no input backend in this test".into())),
+    );
+    let automation = Automation::with(
+        Ok(Box::new(
+            SqliteAutomationStore::open(&dir.path("automation.sqlite3")).unwrap(),
+        )),
+        crate::automation::input::Support {
+            available: false,
+            backend: "none",
+            note: None,
+        },
+        Box::new(|_| Err("no input backend in this test".into())),
+        crate::automation::timing::RealClock::new(),
+    );
+    svc.with_items(Arc::new(items::NoteItems(Arc::clone(&notes))));
+    svc.with_items(Arc::new(items::MacroItems(Arc::clone(&automation))));
     Device {
         svc,
         accounts,
         keys,
         secrets,
+        notes,
+        automation,
         _dir: dir,
     }
 }
@@ -111,6 +158,71 @@ const PW: &str = "a long enough passphrase";
 const SECRET_KEY: &str = "K003-the-storage-secret-0123456789";
 
 impl Device {
+    fn add_note(&self, title: &str, body: &str) -> String {
+        let n = self
+            .notes
+            .create_note(Some(title.into()), Origin::Dashboard)
+            .unwrap();
+        self.edit_note(&n.id, title, body);
+        n.id
+    }
+
+    fn edit_note(&self, id: &str, title: &str, body: &str) {
+        let rev = self
+            .notes
+            .synced_notes()
+            .unwrap()
+            .into_iter()
+            .find(|n| n.id == id)
+            .unwrap()
+            .revision;
+        self.notes
+            .save_note(id, title, body, rev, Origin::Dashboard)
+            .unwrap();
+    }
+
+    /// `(title, body, pinned)` of every note, by title.
+    fn notes(&self) -> Vec<(String, String, bool)> {
+        let mut v: Vec<_> = self
+            .notes
+            .synced_notes()
+            .unwrap()
+            .into_iter()
+            .map(|n| (n.title, n.body, n.pinned))
+            .collect();
+        v.sort();
+        v
+    }
+
+    /// A macro of `steps` moves (about 50 bytes each in its document).
+    fn add_macro(&self, name: &str, steps: usize) -> String {
+        let mut m = self.automation.create_macro(name, "", "").unwrap();
+        m.actions = (0..steps)
+            .map(|i| {
+                Action::new(
+                    10,
+                    ActionKind::Move {
+                        x: (i % 1920) as i32,
+                        y: (i / 1920) as i32,
+                    },
+                )
+            })
+            .collect();
+        self.automation.save_macro(m.clone()).unwrap();
+        m.id
+    }
+
+    fn macro_names(&self) -> Vec<String> {
+        let mut v: Vec<_> = self
+            .automation
+            .macros()
+            .into_iter()
+            .map(|m| m.name)
+            .collect();
+        v.sort();
+        v
+    }
+
     fn add_storage_account(&self, label: &str) -> String {
         self.accounts
             .add(
@@ -473,4 +585,151 @@ fn a_test_profile_build_never_uses_the_production_service() {
     if std::env::var_os("SOTYWARE_ACCOUNT_SERVER").is_none() {
         assert_eq!(configured_server(), None);
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn notes_and_macros_reach_a_second_device_only_through_ciphertext() {
+    let s = service().await;
+    let a = device(&s, "a");
+    signed_up(&s, &a).await;
+    a.add_note("Raid plan", "Boss 1: stack on the tank, then spread.");
+    a.add_note("Empty", "");
+    // More than one chunk: more than the vault itself could hold.
+    let big = a.add_macro("Farm route", 40_000);
+    let big_doc = a.automation.load_macro(&big).unwrap();
+    let big_len = serde_json::to_string(&big_doc).unwrap().len();
+    assert!(big_len > items::CHUNK, "{big_len}");
+    let big_chunks = i64::try_from(big_len.div_ceil(items::CHUNK)).unwrap();
+    let rk = a.svc.set_up_sync().await.unwrap();
+    assert_eq!(a.svc.status().await.sync_notice, None);
+    let stored = s.stored_bytes();
+    assert!(!stored.contains("stack on the tank"), "the note's text");
+    assert!(!stored.contains("Raid plan"), "its title");
+    assert!(!stored.contains("Farm route"), "the macro's name");
+    // Two notes (one chunk each) and the macro's chunks.
+    assert_eq!(s.item_count(), 2 + big_chunks);
+
+    // Only a version that knows notes and macros reads the vault now.
+    let ak = a.svc.account_key().unwrap().unwrap();
+    let env = a.svc.local().unwrap().unwrap().base_envelope.unwrap();
+    let doc = decrypt_doc(&ak, &a.svc.local().unwrap().unwrap().account_id, &env).unwrap();
+    assert_eq!(doc.format, vault::DOC_FORMAT_V2);
+
+    let b = device(&s, "b");
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+    assert_eq!(b.notes(), a.notes());
+    assert_eq!(b.macro_names(), ["Farm route"]);
+    assert_eq!(b.automation.load_macro(&big).unwrap(), big_doc);
+    assert_eq!(b.svc.status().await.sync_notice, None);
+    // Syncing again changes nothing and uploads nothing.
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    assert_eq!(s.item_count(), 2 + big_chunks);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn note_edits_moves_and_deletions_propagate_and_old_chunks_go() {
+    let s = service().await;
+    let a = device(&s, "a");
+    signed_up(&s, &a).await;
+    let raid = a.add_note("Raid plan", "v1");
+    let shop = a.add_note("Shopping", "Ectoplasm");
+    let farm = a.add_macro("Farm", 3);
+    let rk = a.svc.set_up_sync().await.unwrap();
+    let b = device(&s, "b");
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+
+    a.edit_note(&raid, "Raid plan", "v2");
+    a.notes.set_pinned(&shop, true, Origin::Dashboard).unwrap();
+    a.automation.delete_macro(&farm).unwrap();
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(
+        b.notes(),
+        [
+            ("Raid plan".into(), "v2".into(), false),
+            ("Shopping".into(), "Ectoplasm".into(), true)
+        ]
+    );
+    assert!(b.macro_names().is_empty());
+    // B deletes a note; A's copy goes too.
+    b.notes.delete_note(&shop, Origin::Dashboard).unwrap();
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    assert_eq!(a.notes(), [("Raid plan".into(), "v2".into(), false)]);
+
+    // The replaced text, the deleted note and the macro left chunks no
+    // record refers to: kept for an hour, then deleted by a sync.
+    assert_eq!(s.item_count(), 4);
+    s.offset
+        .store(items::ORPHAN_AGE_MS + 1_000, Ordering::SeqCst);
+    a.svc.sync().await.unwrap();
+    assert_eq!(s.item_count(), 1, "only the current text of the one note");
+    assert_eq!(b.notes(), a.notes());
+    b.svc.sync().await.unwrap();
+    assert_eq!(b.notes(), [("Raid plan".into(), "v2".into(), false)]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn concurrent_note_edits_keep_both_texts_and_the_user_chooses() {
+    let s = service().await;
+    let a = device(&s, "a");
+    signed_up(&s, &a).await;
+    let id = a.add_note("Build", "base");
+    let rk = a.svc.set_up_sync().await.unwrap();
+    let b = device(&s, "b");
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+    a.edit_note(&id, "Build", "from the desktop");
+    b.edit_note(&id, "Build", "from the laptop");
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    // The first writer's text stays; the laptop's is a conflict copy.
+    assert_eq!(b.notes()[0].1, "from the desktop");
+    let st = b.svc.status().await;
+    assert_eq!(st.conflicts.len(), 1, "{st:?}");
+    assert_eq!(st.conflicts[0].of, format!("note:{id}"));
+    assert_eq!(st.conflicts[0].summary, "Note \"Build\"");
+    b.svc
+        .resolve_conflict(&st.conflicts[0].key, true)
+        .await
+        .unwrap();
+    assert_eq!(b.notes()[0].1, "from the laptop");
+    a.svc.sync().await.unwrap();
+    assert_eq!(a.notes()[0].1, "from the laptop");
+}
+
+#[test]
+fn an_older_service_without_items_is_told_apart_from_a_missing_item() {
+    let route = client::HttpError {
+        status: 404,
+        code: "error".into(),
+        message: "x".into(),
+    };
+    assert!(matches!(
+        ItemFailure::from_http(&route),
+        ItemFailure::Unsupported
+    ));
+    let item = client::HttpError {
+        status: 404,
+        code: "no-item".into(),
+        message: "no such item is stored".into(),
+    };
+    assert!(matches!(
+        ItemFailure::from_http(&item),
+        ItemFailure::Refused(_)
+    ));
+    let quota = client::HttpError {
+        status: 507,
+        code: "quota".into(),
+        message: "at most 64 MiB".into(),
+    };
+    let f = ItemFailure::from_http(&quota);
+    assert!(f.stops_uploads());
+    assert_eq!(
+        f.message("Note \"A\""),
+        "Note \"A\" stays on this computer: at most 64 MiB"
+    );
 }

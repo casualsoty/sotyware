@@ -19,6 +19,7 @@ function status(over: Partial<AccountStatus> = {}): AccountStatus {
     vaultAccess: "unknown",
     lastSyncMs: null,
     lastSyncError: null,
+    syncNotice: null,
     conflicts: [],
     storageError: null,
     ...over,
@@ -223,6 +224,20 @@ describe("the Account page", () => {
     expect(text(c)).toContain('Storage account "Photos (laptop)" was also changed elsewhere');
     await click(c, "Use this version");
     expect(calls.find((x) => x.cmd === "account_resolve_conflict")!.payload).toEqual({ key: "conflict:storage-account:photos:dev2", keepLocal: true });
+  });
+
+  it("says which notes or macros did not sync while the rest did", async () => {
+    current = status({
+      signedIn: true,
+      email: "me@example.org",
+      vaultAccess: "enrolled",
+      lastSyncMs: 1,
+      syncNotice: 'Note "Raid" stays on this computer: the account service does not keep notes and macros yet',
+    });
+    const root = await render();
+    expect(text(root.querySelector("[data-sync-notice]"))).toBe(
+      'Not everything synced: Note "Raid" stays on this computer: the account service does not keep notes and macros yet.',
+    );
   });
 
   it("deletes the account only after a confirmation with the password", async () => {

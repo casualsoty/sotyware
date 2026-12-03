@@ -3,7 +3,7 @@
 //! configuration (ADR-032). Pure: no I/O, no keys.
 //!
 //! A record is one synced thing (`storage-account:<id>`,
-//! `backup-job:<id>`), with a revision counter and a tombstone for
+//! `backup-job:<id>`, `note:<id>`, `macro:<id>`), with a revision counter and a tombstone for
 //! deletions. Merging a device's local records with the remote vault uses
 //! the last vault this device synced as the common base:
 //!
@@ -20,7 +20,36 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// The document format older clients (`v0.1.2` to `v0.1.7`) read and
+/// write: storage accounts and backup jobs only.
 pub const DOC_FORMAT: &str = "sotyware-vault-doc";
+/// The format of a document that also holds sync items (notes, macros;
+/// ADR-056). Older clients refuse it instead of reading it: they would
+/// take its records for things deleted on their computer (they tombstone
+/// every record they do not hold) and remove them everywhere.
+pub const DOC_FORMAT_V2: &str = "sotyware-vault-doc-2";
+
+/// The record kinds this version syncs. A record of another kind (from a
+/// newer version) is kept as it is: never applied, never tombstoned.
+pub const KNOWN_KINDS: &[&str] = &["storage-account:", "backup-job:", "note:", "macro:"];
+/// The kinds whose records refer to sync items and need [`DOC_FORMAT_V2`].
+pub const ITEM_KINDS: &[&str] = &["note:", "macro:"];
+
+/// Whether `key` is a record of one of `kinds`.
+pub fn is_kind(key: &str, kinds: &[&str]) -> bool {
+    kinds.iter().any(|k| key.starts_with(k))
+}
+
+/// The format a document with `records` must be written in: the old one
+/// while it holds nothing an older client would destroy.
+pub fn format_for(records: &BTreeMap<String, Record>) -> &'static str {
+    let item = |k: &str| is_kind(k.strip_prefix("conflict:").unwrap_or(k), ITEM_KINDS);
+    if records.iter().any(|(k, r)| !r.deleted && item(k)) {
+        DOC_FORMAT_V2
+    } else {
+        DOC_FORMAT
+    }
+}
 
 /// One synced thing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -77,7 +106,7 @@ impl Doc {
     }
 
     pub fn check(&self) -> Result<(), String> {
-        if self.format != DOC_FORMAT {
+        if self.format != DOC_FORMAT && self.format != DOC_FORMAT_V2 {
             return Err(format!("not a sotyware vault document ({})", self.format));
         }
         Ok(())
@@ -120,7 +149,13 @@ pub fn merge(
         .collect();
     let mut out = Merged::default();
     for key in keys {
-        let (b, l, r) = (base.get(key), local.get(key), remote.get(key));
+        let (b, r) = (base.get(key), remote.get(key));
+        // This version holds no records of kinds it does not know: its
+        // missing copy is no opinion, not a deletion.
+        let l = match local.get(key) {
+            None if !is_kind(key, KNOWN_KINDS) => b,
+            l => l,
+        };
         let next_rev = [b, l, r].iter().flatten().map(|x| x.rev).max().unwrap_or(0) + 1;
         let stamp = |rec: &Record| Record {
             rev: next_rev,
@@ -171,7 +206,9 @@ pub fn merge(
 }
 
 /// Adds tombstones to `local` for every record of `base` this device no
-/// longer has (it deleted them since the last sync).
+/// longer has (it deleted them since the last sync). Only for kinds this
+/// version knows: a record of a newer version's kind is not "deleted here"
+/// just because this version does not hold it.
 pub fn with_tombstones(
     mut local: BTreeMap<String, Record>,
     base: &BTreeMap<String, Record>,
@@ -179,7 +216,7 @@ pub fn with_tombstones(
     now: i64,
 ) -> BTreeMap<String, Record> {
     for (k, b) in base {
-        if !k.starts_with("conflict:") && !b.deleted && !local.contains_key(k) {
+        if is_kind(k, KNOWN_KINDS) && !b.deleted && !local.contains_key(k) {
             local.insert(
                 k.clone(),
                 Record {
@@ -265,25 +302,71 @@ mod tests {
 
     #[test]
     fn deletions_propagate_but_never_beat_a_change() {
-        let base = map(&[("a", rec(1, json!(1))), ("b", rec(1, json!(2)))]);
+        let base = map(&[
+            ("backup-job:a", rec(1, json!(1))),
+            ("backup-job:b", rec(1, json!(2))),
+        ]);
         // Locally deleted a (tombstone); remote unchanged → deleted.
-        let local = with_tombstones(map(&[("b", rec(1, json!(2)))]), &base, "dev", 5);
-        assert!(local["a"].deleted);
+        let local = with_tombstones(map(&[("backup-job:b", rec(1, json!(2)))]), &base, "dev", 5);
+        assert!(local["backup-job:a"].deleted);
         let m = merge(&base, &local, &base, "dev", 5);
-        assert!(m.records["a"].deleted);
+        assert!(m.records["backup-job:a"].deleted);
         // Locally deleted a, remote changed a → the change stays.
-        let remote = map(&[("a", rec(2, json!(100))), ("b", rec(1, json!(2)))]);
+        let remote = map(&[
+            ("backup-job:a", rec(2, json!(100))),
+            ("backup-job:b", rec(1, json!(2))),
+        ]);
         let m = merge(&base, &local, &remote, "dev", 5);
-        assert!(!m.records["a"].deleted);
-        assert_eq!(m.records["a"].data, json!(100));
+        assert!(!m.records["backup-job:a"].deleted);
+        assert_eq!(m.records["backup-job:a"].data, json!(100));
         // Remote deleted b, locally changed b → the local change stays.
         let mut tomb = rec(2, Value::Null);
         tomb.deleted = true;
-        let remote = map(&[("a", rec(1, json!(1))), ("b", tomb)]);
-        let local = map(&[("a", rec(1, json!(1))), ("b", rec(1, json!(22)))]);
+        let remote = map(&[("backup-job:a", rec(1, json!(1))), ("backup-job:b", tomb)]);
+        let local = map(&[
+            ("backup-job:a", rec(1, json!(1))),
+            ("backup-job:b", rec(1, json!(22))),
+        ]);
         let m = merge(&base, &local, &remote, "dev", 5);
-        assert_eq!(m.records["b"].data, json!(22));
-        assert!(!m.records["b"].deleted);
+        assert_eq!(m.records["backup-job:b"].data, json!(22));
+        assert!(!m.records["backup-job:b"].deleted);
+    }
+
+    #[test]
+    fn unknown_kinds_are_never_tombstoned() {
+        let base = map(&[
+            ("note:a", rec(1, json!(1))),
+            ("calendar:x", rec(1, json!(2))),
+            ("conflict:note:a:dev", rec(1, json!(3))),
+        ]);
+        let local = with_tombstones(BTreeMap::new(), &base, "dev", 5);
+        assert!(local["note:a"].deleted);
+        assert!(!local.contains_key("calendar:x"), "a newer version's kind");
+        assert!(!local.contains_key("conflict:note:a:dev"));
+        // So a merge keeps the newer kind's record as the remote has it.
+        let m = merge(&base, &local, &base, "dev", 5);
+        assert_eq!(m.records["calendar:x"].data, json!(2));
+        assert_eq!(m.records["conflict:note:a:dev"].data, json!(3));
+        // And another device's change to it wins, as for any one-sided change.
+        let mut remote = base.clone();
+        remote.insert("calendar:x".into(), rec(2, json!(9)));
+        let m = merge(&base, &local, &remote, "dev", 5);
+        assert_eq!(m.records["calendar:x"].data, json!(9));
+    }
+
+    #[test]
+    fn documents_with_items_use_the_format_older_clients_refuse() {
+        let mut records = map(&[("storage-account:a", rec(1, json!(1)))]);
+        assert_eq!(format_for(&records), DOC_FORMAT);
+        let mut tomb = rec(2, Value::Null);
+        tomb.deleted = true;
+        records.insert("note:x".into(), tomb);
+        assert_eq!(format_for(&records), DOC_FORMAT, "a tombstone only");
+        records.insert("conflict:macro:y:dev".into(), rec(1, json!(1)));
+        assert_eq!(format_for(&records), DOC_FORMAT_V2);
+        let mut d = Doc::empty();
+        d.format = DOC_FORMAT_V2.into();
+        assert_eq!(d.check(), Ok(()));
     }
 
     #[test]

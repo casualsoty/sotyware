@@ -863,8 +863,31 @@ server only; no real provider was asked.
   newer revision); existing devices refuse one.
 - **Revoked devices keep what they decrypted;** rotate the keys and the
   storage keys at the providers after losing a computer.
-- **Only storage accounts and backup jobs sync;** favorites, recent items
-  and feature switches stay per device.
+- **What syncs:** storage accounts, backup jobs and, in builds from
+  `main` since 2026-12-03 (not yet released), the notes overlay's notes
+  and the autoclicker's macros (ADR-056). Favorites, recent items, the
+  overlay's settings and programs, the autoclicker's settings and
+  profiles, feature switches and the theme stay per device.
+- **Notes and macros need the deployed service to have `/v1/items`**
+  (migration 3, ADR-056); the service at `accounts.sotyware.com` does not
+  have it yet. Until it does, they stay on each computer and the Account
+  page says so (`syncNotice`).
+- **Once a vault holds a note or a macro, `v0.1.2` to `v0.1.7` stop
+  syncing** (they refuse the `sotyware-vault-doc-2` format, which keeps
+  them from deleting what they do not know) until they are updated.
+- **Editing a note or a macro does not start a sync:** it travels with
+  the next one (startup, focus at most every 15 minutes, a storage
+  account change, "Sync now"). A computer turned off right after an edit
+  has not sent it yet.
+- **At most 64 MiB and 20,000 sync items per account** at the service;
+  above that, changed notes and macros stay on the computer (named on the
+  Account page) and the rest still syncs.
+- **Synced macros replay absolute screen positions,** which may not match
+  another computer's screens; a synced macro shortcut that clashes there
+  is shown as not registered.
+- **A sync item whose chunks are missing at the service** (lost or
+  deleted by mistake) cannot be fetched: that note or macro stays as it
+  was on each computer and the Account page names it at every sync.
 - **Tested with in-memory secret stores only;** the OS credential store
   path (`OsSecretStore`) shares the code of the storage credentials but
   was not run with account secrets on Windows or Linux.

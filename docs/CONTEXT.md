@@ -95,6 +95,8 @@ does not work is in [limitations.md](status/limitations.md).
   ADR-045, [accounts.md](architecture/accounts.md),
   [privacy notice](user/privacy.md)): optional account; storage accounts
   and backup jobs synced in a vault encrypted under a random account key,
+  notes and macros as encrypted items the vault refers to (ADR-056, on
+  `main` only, the service not yet deployed with it),
   wrapped by a recovery key and sealed to each enrolled device; a password
   never unlocks it. An enrolled device syncs on events (startup, focus,
   local changes). The service (`server/`) runs at

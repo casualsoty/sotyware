@@ -15,18 +15,20 @@
 //! The page never receives a token or a key; it receives the recovery key
 //! exactly once, to show it, and sends a typed recovery key when unlocking.
 //!
-//! Synced: storage accounts (configuration and credentials) and backup jobs.
-//! Not synced: local paths, journal entries, running work, recent items,
-//! feature switches (per device).
+//! Synced: storage accounts (configuration and credentials), backup jobs,
+//! and, as sync items (ADR-056, [`items`]), the notes overlay's notes and
+//! the autoclicker's macros. Not synced: local paths, journal entries,
+//! running work, recent items, feature switches (per device).
 //!
 //! Without a configured service (a test-profile build whose run names
 //! none) the Account page says so and nothing is sent.
 
 pub mod client;
 pub mod crypto;
+pub mod items;
 pub mod vault;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
@@ -43,7 +45,8 @@ use crate::features::StoreError;
 use crate::journal::now_ms;
 use client::{Http, HttpError};
 use crypto::{CryptoError, DeviceKey, SecretKey};
-use vault::{Doc, Record, TrustedDevice};
+use items::{Blob, ItemSource, LocalItem, SyncedItem};
+use vault::{Doc, ITEM_KINDS, Record, TrustedDevice};
 
 /// The production account service, deployed 2026-11-17
 /// (`docs/development/server-setup.md`). Release
@@ -94,6 +97,15 @@ pub struct LocalState {
     pub base_envelope: Option<String>,
     pub last_sync_ms: Option<i64>,
     pub last_sync_error: Option<String>,
+    /// Per sync item (`note:<id>`, `macro:<id>`): what this device last
+    /// agreed with the vault on, the item's merge base (ADR-056).
+    #[serde(default)]
+    pub items: BTreeMap<String, SyncedItem>,
+    /// What the last sync could not do for single items (uploads, downloads
+    /// or writes that failed and are tried again next time) while the rest
+    /// synced.
+    #[serde(default)]
+    pub sync_notice: Option<String>,
 }
 
 /// What the page shows.
@@ -110,6 +122,9 @@ pub struct AccountStatus {
     pub vault_access: String,
     pub last_sync_ms: Option<i64>,
     pub last_sync_error: Option<String>,
+    /// Notes or macros the last sync could not upload, download or write
+    /// here (tried again next time), while everything else synced.
+    pub sync_notice: Option<String>,
     /// Records whose local change lost to another device's (kept as
     /// conflict copies in the vault).
     pub conflicts: Vec<ConflictInfo>,
@@ -168,6 +183,8 @@ pub struct AccountService {
     access: Mutex<Option<String>>,
     accounts: Arc<CloudAccounts>,
     backups: OnceLock<Arc<Backups>>,
+    /// The kinds of sync items and where they live (notes, macros).
+    sources: Mutex<Vec<Arc<dyn ItemSource>>>,
     /// One sync (or key operation) at a time.
     busy: tokio::sync::Mutex<()>,
 }
@@ -192,6 +209,7 @@ impl AccountService {
             access: Mutex::new(None),
             accounts,
             backups: OnceLock::new(),
+            sources: Mutex::new(Vec::new()),
             busy: tokio::sync::Mutex::new(()),
         })
     }
@@ -199,6 +217,14 @@ impl AccountService {
     /// Lets backup jobs sync too. Once.
     pub fn with_backups(&self, backups: Arc<Backups>) {
         let _ = self.backups.set(backups);
+    }
+
+    /// Lets one kind of sync item sync too (ADR-056).
+    pub fn with_items(&self, source: Arc<dyn ItemSource>) {
+        self.sources
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(source);
     }
 
     fn http(&self) -> Result<&Http, CommandError> {
@@ -286,6 +312,20 @@ impl AccountService {
         path: &str,
         body: Option<Value>,
     ) -> Result<(u16, Value), CommandError> {
+        self.api_http(method, path, body)
+            .await?
+            .map_err(|e| http_error(&e))
+    }
+
+    /// [`api`](Self::api) with the service's refusal as it came (status and
+    /// code), for callers that tell refusals apart; the outer error is a
+    /// session that could not be renewed.
+    async fn api_http(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<Result<(u16, Value), HttpError>, CommandError> {
         let http = self.http()?;
         let token = self
             .access
@@ -295,7 +335,7 @@ impl AccountService {
         if let Some(t) = &token {
             match http.call(method, path, Some(t), body.clone()).await {
                 Err(e) if e.status == 401 => {}
-                other => return other.map_err(|e| http_error(&e)),
+                other => return Ok(other),
             }
         }
         self.refresh().await?;
@@ -304,9 +344,7 @@ impl AccountService {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
-        http.call(method, path, token.as_deref(), body)
-            .await
-            .map_err(|e| http_error(&e))
+        Ok(http.call(method, path, token.as_deref(), body).await)
     }
 
     async fn refresh(&self) -> Result<(), CommandError> {
@@ -378,6 +416,7 @@ impl AccountService {
             vault_access,
             last_sync_ms: state.as_ref().and_then(|s| s.last_sync_ms),
             last_sync_error: state.as_ref().and_then(|s| s.last_sync_error.clone()),
+            sync_notice: state.as_ref().and_then(|s| s.sync_notice.clone()),
             conflicts,
             storage_error: storage_error.or_else(|| self.config_error.clone()),
         }
@@ -790,6 +829,7 @@ impl AccountService {
             doc.revision = rev + 1;
             doc.updated_at = now_ms();
             doc.updated_by = state.device_id.clone();
+            doc.format = vault::format_for(&doc.records).into();
             let envelope = crypto::encrypt_vault(
                 &ak,
                 &state.account_id,
@@ -976,6 +1016,7 @@ impl AccountService {
         doc.revision = expected + 1;
         doc.updated_at = now_ms();
         doc.updated_by = state.device_id.clone();
+        doc.format = vault::format_for(&doc.records).into();
         let env = crypto::encrypt_vault(
             ak,
             &state.account_id,
@@ -1006,26 +1047,60 @@ impl AccountService {
         untrust: Option<String>,
     ) -> Result<(), CommandError> {
         let mut state = self.signed_in()?;
+        let sources: Vec<Arc<dyn ItemSource>> = self
+            .sources
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let mut notices = Notices::default();
         let result = async {
+            // Blobs uploaded during this sync, by content hash: a retry
+            // after a concurrent write reuses them.
+            let mut uploaded: BTreeMap<String, Blob> = BTreeMap::new();
             for _ in 0..4 {
+                notices = Notices::default();
                 let ak = self.current_key(&state).await?;
                 let remote = self.remote_doc(&state, &ak).await?;
                 let (rev, mut doc) = remote.unwrap_or((0, Doc::empty()));
-                let base = match state.base_envelope.as_deref() {
+                let vault_base = match state.base_envelope.as_deref() {
                     Some(env) => decrypt_doc(&ak, &state.account_id, env)
                         .map(|d| d.records)
                         .unwrap_or_default(),
                     None => BTreeMap::new(),
                 };
                 let now = now_ms();
-                let local = vault::with_tombstones(
-                    self.local_records(&state, &doc.records)?,
-                    &base,
-                    &state.device_id,
-                    now,
-                );
+                let plan = self
+                    .local_items(
+                        &state,
+                        &ak,
+                        &sources,
+                        &doc.records,
+                        &mut uploaded,
+                        &mut notices,
+                    )
+                    .await?;
+                // Items merge from what this device last agreed on (its own
+                // base); everything else from the last vault it synced.
+                let mut base: BTreeMap<String, Record> = vault_base
+                    .into_iter()
+                    .filter(|(k, _)| !vault::is_kind(k, ITEM_KINDS))
+                    .collect();
+                base.extend(plan.base.clone());
+                let mut local = self.local_records(&state, &doc.records)?;
+                local.extend(plan.local.clone());
+                let local = vault::with_tombstones(local, &base, &state.device_id, now);
                 let merged = vault::merge(&base, &local, &doc.records, &state.device_id, now);
                 self.apply(&merged.records, &local)?;
+                let synced = self
+                    .apply_items(
+                        &state,
+                        &sources,
+                        &plan,
+                        &merged.records,
+                        &local,
+                        &mut notices,
+                    )
+                    .await;
                 let mut must_write = merged.changed || rev == 0;
                 doc.records = merged.records;
                 if add_self && !doc.trusted_devices.contains_key(&state.device_id) {
@@ -1058,12 +1133,17 @@ impl AccountService {
                     {
                         state.base_envelope = v["envelope"].as_str().map(str::to_owned);
                     }
+                    state.items = synced;
+                    self.collect_garbage(&state, &ak, &doc).await;
                     return Ok(());
                 }
+                let written = doc.clone();
                 match self.write_doc(&state, &ak, rev, doc).await? {
                     Ok(env) => {
                         state.highest_revision = rev + 1;
                         state.base_envelope = Some(env);
+                        state.items = synced;
+                        self.collect_garbage(&state, &ak, &written).await;
                         return Ok(());
                     }
                     // Another device wrote meanwhile: merge again.
@@ -1078,8 +1158,293 @@ impl AccountService {
         .await;
         state.last_sync_ms = Some(now_ms());
         state.last_sync_error = result.as_ref().err().map(|e| e.message.clone());
+        if result.is_ok() {
+            state.sync_notice = notices.summary();
+        }
         self.save_local(&state)?;
         result
+    }
+
+    /// This device's sync items as records, and their merge base. A changed
+    /// item's content is uploaded as a new blob unless a blob of the same
+    /// content exists in the vault (or was uploaded during this sync); an
+    /// item whose upload fails is held: it stays as this device last synced
+    /// it, and nothing synced overwrites it, until an upload succeeds.
+    async fn local_items(
+        &self,
+        state: &LocalState,
+        ak: &SecretKey,
+        sources: &[Arc<dyn ItemSource>],
+        remote: &BTreeMap<String, Record>,
+        uploaded: &mut BTreeMap<String, Blob>,
+        notices: &mut Notices,
+    ) -> Result<ItemPlan, CommandError> {
+        let mut plan = ItemPlan::default();
+        let reusable = items::blobs_by_content(remote.values());
+        let mut can_upload = true;
+        for source in sources {
+            let kind = source.kind();
+            let things = match source.export() {
+                Ok(t) => t,
+                Err(e) => {
+                    // Its database cannot be read: nothing of this kind is
+                    // synced (and nothing taken for deleted) this time.
+                    notices.push(format!("{} could not be read: {e}", kind_name(kind)));
+                    plan.unavailable.insert(kind);
+                    continue;
+                }
+            };
+            for (key, synced) in state.items.iter().filter(|(k, _)| k.starts_with(kind)) {
+                plan.base.insert(
+                    key.clone(),
+                    item_record(state, remote, key, synced.data.clone()),
+                );
+            }
+            for (id, item) in things {
+                let key = format!("{kind}{id}");
+                let content_hash = item.content_hash();
+                let state_hash = items::state_hash(&item.meta, &content_hash);
+                let synced = state.items.get(&key);
+                let data = if synced.is_some_and(|s| s.state == state_hash) {
+                    synced.map(|s| s.data.clone())
+                } else if let Some(blob) = uploaded
+                    .get(&content_hash)
+                    .or_else(|| reusable.get(&content_hash))
+                {
+                    Some(item.data(blob))
+                } else if !can_upload {
+                    plan.held.insert(key.clone());
+                    None
+                } else {
+                    match self.upload_blob(state, ak, &item.content).await? {
+                        Ok(blob) => {
+                            let data = item.data(&blob);
+                            uploaded.insert(content_hash.clone(), blob);
+                            Some(data)
+                        }
+                        Err(failure) => {
+                            if failure.stops_uploads() {
+                                can_upload = false;
+                            }
+                            notices.push(failure.message(&item_label(kind, &item.meta)));
+                            plan.held.insert(key.clone());
+                            None
+                        }
+                    }
+                };
+                let data = match data {
+                    Some(d) => d,
+                    // Held: as it was last synced (if it ever was).
+                    None => match synced {
+                        Some(s) => s.data.clone(),
+                        None => {
+                            plan.items.insert(key, (state_hash, item));
+                            continue;
+                        }
+                    },
+                };
+                plan.local
+                    .insert(key.clone(), item_record(state, remote, &key, data));
+                plan.items.insert(key, (state_hash, item));
+            }
+        }
+        Ok(plan)
+    }
+
+    /// Writes the sync items the merge took from other devices, and returns
+    /// what this device now agrees with the vault on. An item whose content
+    /// cannot be fetched or written stays as it was and is tried again next
+    /// time (its merge base does not move).
+    async fn apply_items(
+        &self,
+        state: &LocalState,
+        sources: &[Arc<dyn ItemSource>],
+        plan: &ItemPlan,
+        merged: &BTreeMap<String, Record>,
+        local: &BTreeMap<String, Record>,
+        notices: &mut Notices,
+    ) -> BTreeMap<String, SyncedItem> {
+        let mut synced = state.items.clone();
+        let source_of = |key: &str| {
+            sources
+                .iter()
+                .find(|s| key.starts_with(s.kind()) && !plan.unavailable.contains(s.kind()))
+        };
+        // An item the vault no longer has at all (not even a tombstone) is
+        // new again here: it is uploaded next time instead of removed.
+        synced.retain(|k, _| source_of(k).is_none() || merged.contains_key(k));
+        for (key, rec) in merged {
+            let Some(source) = source_of(key) else {
+                continue;
+            };
+            if plan.held.contains(key) {
+                continue;
+            }
+            let id = &key[source.kind().len()..];
+            let mine = plan.items.get(key);
+            if local.get(key).is_some_and(|l| l.same(rec)) {
+                // Nothing to write: unchanged, or this device's own change.
+                match (rec.deleted, mine) {
+                    (false, Some((state_hash, _))) => {
+                        synced.insert(
+                            key.clone(),
+                            SyncedItem {
+                                state: state_hash.clone(),
+                                data: rec.data.clone(),
+                            },
+                        );
+                    }
+                    _ => {
+                        synced.remove(key);
+                    }
+                }
+                continue;
+            }
+            if rec.deleted {
+                match source.remove(id) {
+                    Ok(()) => {
+                        synced.remove(key);
+                    }
+                    Err(e) => notices.push(format!(
+                        "{} could not be removed here: {e}",
+                        item_label(
+                            source.kind(),
+                            &items::meta_of(
+                                &local.get(key).map_or(Value::Null, |l| l.data.clone())
+                            )
+                        )
+                    )),
+                }
+                continue;
+            }
+            let meta = items::meta_of(&rec.data);
+            let label = item_label(source.kind(), &meta);
+            let Some(blob) = Blob::of(&rec.data) else {
+                notices.push(format!("{label} is malformed in the vault"));
+                continue;
+            };
+            let content = match mine {
+                // Only its metadata changed (a note moved): no download.
+                Some((_, item)) if item.content_hash() == blob.sha256 => Ok(item.content.clone()),
+                _ => self.download_blob(state, &blob).await,
+            };
+            let content = match content {
+                Ok(c) => c,
+                Err(e) => {
+                    notices.push(format!("{label} could not be downloaded: {e}"));
+                    continue;
+                }
+            };
+            match source.apply(id, &meta, &content) {
+                Ok(stored) => {
+                    synced.insert(
+                        key.clone(),
+                        SyncedItem {
+                            state: items::state_hash(&meta, &crypto::sha256_hex(&stored)),
+                            data: rec.data.clone(),
+                        },
+                    );
+                }
+                Err(e) => notices.push(format!("{label} could not be saved here: {e}")),
+            }
+        }
+        synced
+    }
+
+    /// Encrypts `content` under a new random key and stores its chunks.
+    async fn upload_blob(
+        &self,
+        state: &LocalState,
+        ak: &SecretKey,
+        content: &[u8],
+    ) -> Result<Result<Blob, ItemFailure>, CommandError> {
+        let key = SecretKey::generate();
+        let parts = items::chunks(content);
+        let proof = crypto::key_proof(ak, &state.account_id);
+        let mut ids = Vec::with_capacity(parts.len());
+        for (i, part) in parts.iter().enumerate() {
+            let id = crypto::random_id();
+            let envelope = crypto::encrypt_item(&key, &state.account_id, &id, i, parts.len(), part);
+            let r = self
+                .api_http(
+                    "PUT",
+                    &format!("/v1/items/{id}"),
+                    Some(json!({ "envelope": envelope, "keyProof": proof })),
+                )
+                .await?;
+            match r {
+                Ok((201, _)) => ids.push(id),
+                Ok((status, _)) => {
+                    return Ok(Err(ItemFailure::Refused(format!(
+                        "the account service answered HTTP {status}"
+                    ))));
+                }
+                Err(e) => return Ok(Err(ItemFailure::from_http(&e))),
+            }
+        }
+        Ok(Ok(Blob {
+            key: key.to_base64().to_string(),
+            sha256: crypto::sha256_hex(content),
+            size: content.len() as u64,
+            chunks: ids,
+        }))
+    }
+
+    /// Fetches and decrypts a blob; checks its size and SHA-256.
+    async fn download_blob(&self, state: &LocalState, blob: &Blob) -> Result<Vec<u8>, String> {
+        let key = SecretKey::from_base64(&blob.key).map_err(|e| e.to_string())?;
+        let mut out = Vec::with_capacity(usize::try_from(blob.size).unwrap_or(0));
+        let count = blob.chunks.len();
+        for (i, id) in blob.chunks.iter().enumerate() {
+            let r = self
+                .api_http("GET", &format!("/v1/items/{id}"), None)
+                .await
+                .map_err(|e| e.message)?;
+            let (_, v) = r.map_err(|e| ItemFailure::from_http(&e).message("it"))?;
+            let plain = crypto::decrypt_item(
+                &key,
+                &state.account_id,
+                id,
+                i,
+                count,
+                v["envelope"].as_str().unwrap_or_default(),
+            )
+            .map_err(|e| e.to_string())?;
+            out.extend_from_slice(&plain);
+        }
+        if out.len() as u64 != blob.size || crypto::sha256_hex(&out) != blob.sha256 {
+            return Err("its content does not match what the vault records".into());
+        }
+        Ok(out)
+    }
+
+    /// Deletes the chunks no record of `doc` refers to, once they are old
+    /// enough by the service's clock that no other device can be about to
+    /// refer to them ([`items::ORPHAN_AGE_MS`]). Best effort: a failure
+    /// leaves them for the next sync.
+    async fn collect_garbage(&self, state: &LocalState, ak: &SecretKey, doc: &Doc) {
+        let Ok(Ok((_, list))) = self.api_http("GET", "/v1/items", None).await else {
+            return;
+        };
+        let used = items::referenced_chunks(doc.records.values());
+        let now = list["nowMs"].as_i64().unwrap_or(i64::MIN);
+        let proof = crypto::key_proof(ak, &state.account_id);
+        for item in list["items"].as_array().into_iter().flatten() {
+            let (Some(id), Some(created)) = (item["id"].as_str(), item["createdMs"].as_i64())
+            else {
+                continue;
+            };
+            if used.contains(id) || created > now.saturating_sub(items::ORPHAN_AGE_MS) {
+                continue;
+            }
+            let _ = self
+                .api_http(
+                    "DELETE",
+                    &format!("/v1/items/{id}"),
+                    Some(json!({ "keyProof": proof })),
+                )
+                .await;
+        }
     }
 
     /// The account key, renewed from this device's wrap if the vault was
@@ -1279,8 +1644,122 @@ fn describe(key: &str, data: &Value) -> String {
         )
     } else if key.starts_with("backup-job:") {
         format!("Backup job \"{}\"", data["name"].as_str().unwrap_or("?"))
+    } else if let Some(kind) = ITEM_KINDS.iter().find(|k| key.starts_with(**k)) {
+        item_label(kind, data)
     } else {
         key.to_owned()
+    }
+}
+
+/// A sync item kind in words.
+fn kind_name(kind: &str) -> &'static str {
+    match kind {
+        "note:" => "The notes",
+        "macro:" => "The macros",
+        _ => "Some synced items",
+    }
+}
+
+/// One sync item in words, from its metadata.
+fn item_label(kind: &str, meta: &Value) -> String {
+    match kind {
+        "note:" => format!("Note \"{}\"", meta["title"].as_str().unwrap_or("?")),
+        "macro:" => format!("Macro \"{}\"", meta["name"].as_str().unwrap_or("?")),
+        _ => "A synced item".to_owned(),
+    }
+}
+
+/// A record for sync item `key` with `data`, numbered after the vault's.
+fn item_record(
+    state: &LocalState,
+    remote: &BTreeMap<String, Record>,
+    key: &str,
+    data: Value,
+) -> Record {
+    Record {
+        rev: remote.get(key).map_or(0, |r| r.rev),
+        updated_at: now_ms(),
+        device: state.device_id.clone(),
+        deleted: false,
+        data,
+    }
+}
+
+/// This device's sync items for one merge.
+#[derive(Default)]
+struct ItemPlan {
+    /// The merge base: what this device last agreed on, per item.
+    base: BTreeMap<String, Record>,
+    /// This device's records (a held item as it was last synced).
+    local: BTreeMap<String, Record>,
+    /// Every item this device has: its state hash and the item.
+    items: BTreeMap<String, (String, LocalItem)>,
+    /// Items whose change could not be uploaded: nothing overwrites them.
+    held: BTreeSet<String>,
+    /// Kinds whose database could not be read: left alone entirely.
+    unavailable: BTreeSet<&'static str>,
+}
+
+/// Why a blob could not be stored.
+#[derive(Debug)]
+enum ItemFailure {
+    /// The service has no `/v1/items` (an older service).
+    Unsupported,
+    /// The account's items are at the quota.
+    Quota(String),
+    /// Anything else (network, a refusal).
+    Refused(String),
+}
+
+impl ItemFailure {
+    fn from_http(e: &HttpError) -> Self {
+        match (e.status, e.code.as_str()) {
+            // Not a route of the service (no error code of its own).
+            (404 | 405, "error") => Self::Unsupported,
+            (507, _) => Self::Quota(e.message.clone()),
+            _ => Self::Refused(e.to_string()),
+        }
+    }
+
+    /// Whether further uploads in this sync would fail the same way.
+    fn stops_uploads(&self) -> bool {
+        matches!(self, Self::Unsupported | Self::Quota(_))
+    }
+
+    fn message(&self, what: &str) -> String {
+        match self {
+            Self::Unsupported => format!(
+                "{what} stays on this computer: the account service does not keep notes and macros yet"
+            ),
+            Self::Quota(m) => format!("{what} stays on this computer: {m}"),
+            Self::Refused(m) => format!("{what} could not be uploaded: {m}"),
+        }
+    }
+}
+
+/// What a sync could not do for single items, in words.
+#[derive(Default)]
+struct Notices(Vec<String>);
+
+impl Notices {
+    fn push(&mut self, m: String) {
+        if !self.0.contains(&m) {
+            self.0.push(m);
+        }
+    }
+
+    /// The first few, and how many more.
+    fn summary(&self) -> Option<String> {
+        const SHOWN: usize = 3;
+        match self.0.len() {
+            0 => None,
+            n if n <= SHOWN => Some(self.0.join("; ")),
+            n => Some(format!(
+                "{}; and {} more",
+                self.0[..SHOWN].join("; "),
+                n - SHOWN
+            )),
+        }
     }
 }
 

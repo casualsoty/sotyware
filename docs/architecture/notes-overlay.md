@@ -440,8 +440,12 @@ the settings are saved, the feature stops and at exit.
 and changes of order are one transaction. A corrupt, newer or unopenable
 database is refused and left untouched: the overlay then shows that
 notes cannot be saved, and every command that needs it fails with that
-reason. Notes are plain text on this computer, not encrypted, not synced,
-not backed up by sotyware.
+reason. Notes are plain text on this computer, not encrypted, not
+backed up by sotyware. With a sotyware account they sync to the user's
+other computers as encrypted sync items (ADR-056,
+[accounts.md](accounts.md#sync-items)): `NotesOverlay::synced_notes`,
+`apply_synced_note` and `remove_synced_note`, whether or not the feature
+runs; a synced change makes both windows read the notes again.
 
 ## Commands
 

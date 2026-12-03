@@ -849,6 +849,7 @@ pub fn run() {
         Arc::clone(&app.state::<Arc<cloud::dashboard::CloudAccounts>>()),
     );
     account_service.with_backups(Arc::clone(&backups));
+    let account_link = Arc::clone(&account_service);
     app.manage(account_service);
     app.manage(backups);
     app.manage(journal);
@@ -886,6 +887,12 @@ pub fn run() {
     automation.share_claims(Arc::clone(&claims));
     notes.share_claims(claims);
     let _ = overlay::LINK.set(Arc::clone(&notes));
+    // Notes and macros sync through the sotyware account too (ADR-056),
+    // whether or not their features run.
+    account_link.with_items(Arc::new(account::items::NoteItems(Arc::clone(&notes))));
+    account_link.with_items(Arc::new(account::items::MacroItems(Arc::clone(
+        &automation,
+    ))));
     app.manage(notes);
     app.manage(automation);
     // Where the dashboard was last (ADR-040): read now, applied in `setup`

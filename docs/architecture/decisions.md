@@ -3285,3 +3285,79 @@ ADR-050 (the input backend gains the window in front). Code:
   apart). Settings and state documents written by this version are
   not read by an older one (unknown fields are refused), as for every
   new field before.
+
+## ADR-056: Notes and macros sync through the sotyware account as encrypted items the vault refers to
+
+Status: Accepted (2026-12-03). Amends ADR-032 (what the vault holds, the
+service's API, the merge) and ADR-042 (what a sync carries). Code:
+`server/src/api.rs` (`/v1/items`), `server/src/db.rs` (migration 3,
+`items`), `src-tauri/src/account/items.rs` (`Blob`, `ItemSource`,
+`NoteItems`, `MacroItems`, `SyncedItem`), `account/mod.rs`
+(`local_items`, `apply_items`, `upload_blob`, `download_blob`,
+`collect_garbage`), `account/vault.rs` (`DOC_FORMAT_V2`, `KNOWN_KINDS`),
+`account/crypto.rs` (`encrypt_item`). Details:
+[accounts.md](accounts.md#sync-items).
+
+- **Context:** the maintainer asked that as much as possible be saved
+  through the sotyware account, so that switching computers loses
+  nothing (never the buckets' content). Until then only storage accounts
+  and backup jobs were synced. The notes overlay's notes (up to 500 of
+  50,000 characters) and the autoclicker's macros (up to 100,000 steps)
+  do not fit the vault: it is one document of at most 1 MiB, re-encrypted
+  and uploaded whole on every change.
+- **Decision:**
+  - **Items beside the vault.** A note's text and a whole macro document
+    are each a *blob*: encrypted (XChaCha20-Poly1305) under its own random
+    key, in chunks of at most 1 MiB, each stored at the service as an
+    immutable item with a random id (`PUT`/`GET`/`DELETE
+    /v1/items/{id}`, `GET /v1/items`; writes need the key proof, reads an
+    enrolled device). Each chunk's associated data binds the account, its
+    id and its place (`index/count`), so chunks cannot be swapped,
+    reordered or cut off unnoticed; the vault records the blob's key,
+    SHA-256, size and chunk ids, checked after decrypting. The vault keeps
+    small metadata: a note's title and place, a macro's name.
+  - **Per-blob keys, not the account key:** a key rotation re-encrypts
+    only the vault (which holds the blob keys) in the same single
+    transaction as before; re-uploading every item there would not fit a
+    request. A revoked device could open the blobs it could already read,
+    as it keeps what it decrypted (ADR-032), and it can no longer fetch
+    any.
+  - **A device's own merge base for items.** For each item the device
+    keeps what it last agreed with the vault on (`LocalState.items`: a
+    hash of its metadata and content, and the record). That is the item's
+    base in the three-way merge, not the last vault: an upload that
+    failed (offline, quota) leaves the item *held* (its change is not
+    lost and nothing synced overwrites it), and a download that failed
+    leaves it as it was, and both are tried again next time, never taken
+    for a change. Unchanged content reuses a blob the vault already refers
+    to (a note moved or renamed uploads nothing).
+  - **Old chunks are deleted by any sync** once no record refers to them
+    (`data.blob.chunks`, the convention every item kind keeps) and they
+    are an hour old by the service's clock, so a blob another computer
+    uploaded for a vault it has not written yet survives.
+  - **Older versions must not see items.** `v0.1.2` to `v0.1.7` tombstone
+    every record they do not hold: they would delete every note and macro
+    everywhere. A vault holding items is written as
+    `sotyware-vault-doc-2`, which they refuse (their sync fails with an
+    error until they update); a vault without items stays in the old
+    format. From now on a sync tombstones and replaces only kinds it
+    knows (`KNOWN_KINDS`), so a later kind needs no new format.
+  - **Limits at the service:** 64 MiB and 20,000 items per account, an
+    item envelope of at most 1,500,000 bytes, and a rate limit per account
+    for items (2,000, refilling 600 a minute: a new computer fetches
+    every note at once).
+  - **What a page sees:** a sync that could not upload, download or write
+    single items still succeeds; `syncNotice` names them on the Account
+    page and in the sidebar's sync summary. Concurrent edits of a note on
+    two computers are a conflict copy like any other record.
+- **Alternatives:** a larger vault (simple, but every keystroke-saved
+  note re-uploads everything, and a ceiling remains); items encrypted
+  under the account key (a rotation would have to re-encrypt all of them
+  at once); content-addressed ids (they would tell the service which
+  computers hold equal content).
+- **Consequences:** the service must be deployed with migration 3 before
+  notes and macros sync (an older service is detected and they stay on
+  the computer, said in `syncNotice`). The service holds more
+  ciphertext, so its database and its hourly backups grow (ADR-047).
+  Settings (the overlay's, the autoclicker's settings and profiles,
+  feature switches, theme) and favorites are still per computer.

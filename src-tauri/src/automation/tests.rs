@@ -1204,6 +1204,7 @@ fn the_page_receives_the_status_in_this_shape() {
             "draft",
             "hotkeys",
             "last",
+            "librarySeq",
             "notice",
             "running",
             "seq",

@@ -19,6 +19,9 @@ export interface AccountStatus {
   vaultAccess: "enrolled" | "pending" | "none" | "unknown";
   lastSyncMs: number | null;
   lastSyncError: string | null;
+  /** Notes or macros the last sync could not upload, download or write here
+   * (tried again next time), while everything else synced. */
+  syncNotice: string | null;
   conflicts: ConflictInfo[];
   storageError: string | null;
 }
@@ -84,6 +87,7 @@ export function parseStatus(value: unknown): AccountStatus {
     vaultAccess: access,
     lastSyncMs: v["lastSyncMs"],
     lastSyncError: optS(w, v, "lastSyncError"),
+    syncNotice: optS(w, v, "syncNotice"),
     conflicts: v["conflicts"].map((c: unknown) => {
       const x = rec("conflict", c);
       if (typeof x["key"] !== "string" || typeof x["of"] !== "string" || typeof x["summary"] !== "string") {

@@ -34,7 +34,7 @@ working exactly as before; nothing is sent anywhere.
 
 | Piece | Where | Knows |
 | --- | --- | --- |
-| Account service | `server/` (Rust, axum, SQLite) | email, Argon2id password hash, devices (name, platform, public key, state), token hashes, the vault **ciphertext**, wrapped account keys, audit events |
+| Account service | `server/` (Rust, axum, SQLite) | email, Argon2id password hash, devices (name, platform, public key, state), token hashes, the vault **ciphertext** and its sync items' **ciphertext** (ids and sizes visible), wrapped account keys, audit events |
 | Desktop client | `src-tauri/src/account/` | everything above for its own account plus, in the OS credential store: refresh token, the device's X25519 private key, the unwrapped account key |
 | The user | — | password, recovery key (shown once) |
 
@@ -79,10 +79,60 @@ AAD = `sotyware-vault|v1|<account id>|<kid>`. Clients refuse any other
 ```
 
 Synced: provider type, display name, region, endpoint, addressing, buckets,
-transfer limit, credentials (only inside the ciphertext), favorites, backup
-job definitions (source/destination by account id, schedule, retention).
-Never synced: local paths, temporary files, journal entries, running
-operations, SQLite internals, recent items (device-specific).
+transfer limit, credentials (only inside the ciphertext), backup job
+definitions (source/destination by account id, schedule, retention), and
+as [sync items](#sync-items) the notes overlay's notes and the
+autoclicker's macros (ADR-056). Not synced: local paths, temporary files,
+journal entries, running operations, SQLite internals, recent items and
+favorites, settings (the overlay's, the autoclicker's settings and
+profiles, feature switches, theme).
+
+A vault that holds a note or a macro is written as
+`"format": "sotyware-vault-doc-2"` (else `sotyware-vault-doc`): `v0.1.2`
+to `v0.1.7` refuse it, because they would take records they do not know
+for deletions on their computer and remove them everywhere. A sync
+tombstones, applies and replaces only the kinds it knows
+(`vault::KNOWN_KINDS`); records of other kinds stay as they are.
+
+### Sync items
+
+Notes (`note:<id>`: title, pinned, position) and macros (`macro:<id>`:
+name) keep their content outside the vault, as a **blob**:
+
+```json
+"note:note-…": { "rev": 4, …, "data": { "title": "Raid plan", "pinned": false, "position": 3,
+  "blob": { "key": "<random 256-bit key, base64>", "sha256": "<plaintext>", "size": 812,
+            "chunks": ["<random 128-bit id, hex>", …] } } }
+```
+
+- The content (a note's text, a whole macro document) is cut into chunks
+  of at most 1 MiB, each encrypted with XChaCha20-Poly1305 under the
+  blob's key with AAD `sotyware-item|v1|<account id>|<chunk id>|<index>/<count>`
+  and stored as an item (`PUT /v1/items/{id} {envelope, keyProof}` →
+  `201`, an existing id `409`; `GET /v1/items/{id}` → `{envelope}`;
+  `DELETE /v1/items/{id} {keyProof}`; `GET /v1/items` → ids, sizes,
+  creation times, `usedBytes`, `quotaBytes`, `quotaItems`, `nowMs`). Items
+  never change. Limits: an envelope of at most 1,500,000 bytes, 64 MiB and
+  20,000 items per account (`507 quota`), 2,000 item requests refilling
+  600 a minute per account. The service sees ids and sizes only.
+- After fetching, the client checks size and SHA-256 against the vault.
+- Each device keeps, per item, what it last agreed with the vault on
+  (`LocalState.items`): the merge base of that item. A change is uploaded
+  as a new blob, unless the vault already refers to a blob of the same
+  content; an upload that fails holds the item (its change waits, nothing
+  synced overwrites it), a fetch or write that fails leaves it as it was;
+  both are tried at the next sync and named in `syncNotice`.
+- After a sync, chunks no record refers to (any record's
+  `data.blob.chunks`, conflict copies included) are deleted once they are
+  an hour old by `nowMs`.
+- A key rotation re-encrypts only the vault: the blob keys are inside it.
+- An older service without `/v1/items` (route `404`) is detected: notes
+  and macros stay on the computer and `syncNotice` says why.
+- Applying a synced note replaces its title, text and place (both windows
+  read the notes again); a synced macro is stored as it came, its shortcut
+  registered like any other (one that clashes here shows as not
+  registered), and a macro that is playing is removed only once it
+  stopped.
 
 ## Flows
 
@@ -143,6 +193,9 @@ signed in and enrolled (`src/accountSync.svelte.ts`):
 - when sotyware starts, so a computer picks up what the others changed;
 - when the window is focused again, at most every 15 minutes;
 - after a storage account was added, changed or removed on this computer.
+
+Notes and macros are carried by the same syncs (ADR-056); editing one does
+not start a sync by itself.
 
 These are events, not a timer: there is still no background (periodic)
 sync, and a window that stays unfocused does not sync. Offline, the sync

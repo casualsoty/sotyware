@@ -42,6 +42,9 @@ export function syncSummary(s: AccountStatus | null, now: number = Date.now()): 
   if (s.lastSyncMs === null) {
     return { tone: "warning", text: "Not synced yet." };
   }
+  if (s.syncNotice !== null) {
+    return { tone: "warning", text: `Synced, but not everything: ${s.syncNotice}.` };
+  }
   const minutes = Math.max(0, Math.round((now - s.lastSyncMs) / 60_000));
   return { tone: "success", text: minutes < 1 ? "Synced just now." : `Synced ${minutes} minute${minutes === 1 ? "" : "s"} ago.` };
 }

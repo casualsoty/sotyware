@@ -2009,6 +2009,94 @@ impl NotesOverlay {
         Ok(order)
     }
 
+    // ----------------------------------------------- account sync (ADR-056)
+
+    /// Every note as stored, for the sotyware account's sync.
+    pub fn synced_notes(&self) -> Result<Vec<Note>> {
+        self.with_store(|s| s.notes())
+    }
+
+    /// Writes a note another computer synced: added if this computer does
+    /// not have it, else its title, text and place replaced. Both pages read
+    /// the notes again; a page still editing it gets a conflict on its next
+    /// save (the revision moved), as for an edit in the other window.
+    pub fn apply_synced_note(
+        &self,
+        id: &str,
+        title: &str,
+        body: &str,
+        pinned: bool,
+        position: i64,
+    ) -> Result<()> {
+        let title = model::clean_title(title).map_err(invalid)?;
+        let body = model::clean_body(body).map_err(invalid)?;
+        let mut inner = self.lock();
+        let current = self.with_store(|s| s.note(id))?;
+        let now = now_ms();
+        match current {
+            Some(old) => {
+                let revision = old.revision + 1;
+                if old.title != title || old.body != body {
+                    self.with_store(|s| s.update_content(id, &title, &body, now, revision))?;
+                }
+                if old.pinned != pinned || old.position != position {
+                    self.with_store(|s| {
+                        s.update_order(&[NoteOrder {
+                            id: id.to_owned(),
+                            pinned,
+                            position,
+                        }])
+                    })?;
+                }
+                if let Some(meta) = inner.notes.iter_mut().find(|n| n.id == id) {
+                    meta.title = title;
+                    meta.pinned = pinned;
+                    meta.position = position;
+                    meta.revision = revision;
+                }
+            }
+            None => {
+                let note = Note {
+                    id: id.to_owned(),
+                    title,
+                    body,
+                    pinned,
+                    position,
+                    created_ms: now,
+                    updated_ms: now,
+                    revision: 1,
+                };
+                self.with_store(|s| s.insert_note(&note, &[]))?;
+                inner.notes.push(note.meta());
+            }
+        }
+        inner.notes_seq += 1;
+        inner.dashboard_notes_seq += 1;
+        drop(inner);
+        self.touch();
+        Ok(())
+    }
+
+    /// Removes a note another computer deleted (nothing if it is gone).
+    pub fn remove_synced_note(&self, id: &str) -> Result<()> {
+        let mut inner = self.lock();
+        if self.with_store(|s| s.note(id))?.is_none() {
+            return Ok(());
+        }
+        self.with_store(|s| s.delete_note(id))?;
+        let notes = std::mem::take(&mut inner.notes);
+        for set in inner.sets_mut() {
+            set.close(id, &notes);
+        }
+        inner.notes = notes;
+        inner.notes.retain(|n| n.id != id);
+        inner.notes_seq += 1;
+        inner.dashboard_notes_seq += 1;
+        drop(inner);
+        self.touch();
+        Ok(())
+    }
+
     /// The page shows note `id` now, opening it if it was closed
     /// (remembered for the next start and as the start of the
     /// next/previous shortcuts).

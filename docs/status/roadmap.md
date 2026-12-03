@@ -96,6 +96,25 @@ Not started unless status.md says so. Scope and procedures:
    review of the service and the vault design. `v0.1.2` was released on
    2026-11-17 without the rebuild and the review
    ([status](status.md#release-012-2026-11-17)); both stay open.
+5. Notes and macros through the account (ADR-056, implemented
+   2026-12-03, [status](status.md#notes-and-macros-sync-through-the-sotyware-account-2026-12-03)).
+   Before a release ships it:
+   - **the privacy notice:** [privacy.md](../user/privacy.md) promises
+     that a change to what the service stores is announced in the release
+     notes at least 30 days before it applies; the encrypted notes and
+     macros are new data at the service. Update the notice (what is
+     stored, its size visible, retention like the vault) and announce it;
+     a decision for the maintainer;
+   - **deploy the service** with migration 3 (`/v1/items`) by
+     [server-setup.md](../development/server-setup.md), after a fresh
+     backup (ADR-047); watch the backup size;
+   - run it between two real computers (Windows 11), including an old
+     `v0.1.7` that must refuse the new vault, not delete anything.
+   Then, each a decision of its own: start a sync shortly after a note or
+   macro changes (today only the next startup, focus or "Sync now" carry
+   it, ADR-042); sync settings too (the overlay's settings and programs
+   without its window placement, the autoclicker's settings and profiles,
+   feature switches, the theme, favorites), small enough for the vault.
 
 ## macOS (after ADR-037)
 
