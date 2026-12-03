@@ -3522,3 +3522,38 @@ Details: [accounts.md](accounts.md#before-2027-01-02-syncing-more-is-turned-on).
 - **Consequences:** one command more (153). Older versions stop syncing
   with an account once it is turned on, as they would from the date; the
   card says so.
+
+## ADR-061: Each release deploys the account service before it is published
+
+Status: Accepted (2026-12-03). Changes how ADR-045's service is updated.
+Code: the `server` job of `.github/workflows/release.yml`,
+`server/ops/sotyware-deploy` (with `sotyware-deploy.test.sh`, run by
+`ci.yml`), `sotyware-server version`. Setup:
+[server-setup.md](../development/server-setup.md#15-deploy-from-github-on-each-release).
+
+- **Context:** the maintainer asked (2026-12-03) for GitHub to update the
+  service when a version is published, without approving each time.
+  Until now it was built in WSL and installed by hand (server-setup.md
+  step 12).
+- **Decision:** a job of `release.yml`, after the builds and before
+  `publish`, so updated apps never reach a service without the endpoints
+  they need, and a failed deploy stops the release. It builds on Ubuntu
+  24.04 (the VM's system) and pushes the binary over SSH with a key that
+  can only run `sotyware-deploy` as root through a forced command and
+  sudo rule, and a pinned host key. The script verifies the SHA-256 and
+  that the binary starts, skips an unchanged binary, backs up off the host
+  (ADR-047), stops the service, copies the database while nothing writes,
+  installs, and rolls back binary and database when `/healthz` does not
+  answer within 30 s. The key and host key live only in the
+  `server-deploy` environment, which admits only `v*` tags; `prepare`
+  refuses a release otherwise.
+- **Rejected:** a pull from the VM (a timer polling GitHub, or a webhook
+  receiver: more code on the VM, and polling); deploying after publish
+  (updated apps could meet the old service); a required reviewer (the
+  maintainer wants none; one can be added to the environment at any time).
+- **Consequences:** whoever can push a `v*` tag can run new code on the
+  VM, as they can already ship new code to every installation. SSH (port
+  22) must stay reachable from GitHub's runners; keys only. A release
+  whose publish fails after the deploy leaves the new service running,
+  which must therefore keep serving older apps (it does: `/v1` only
+  grows).

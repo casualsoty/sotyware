@@ -442,7 +442,8 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   in `us-east1`, Caddy with Let's Encrypt in front, Brevo as the relay;
   `server/ops/sotyware-backup` (ADR-047): hourly age-encrypted copies to a
   Backblaze B2 bucket with Object Lock, running on the VM since
-  2026-11-17
+  2026-11-17; each release installs the service first through
+  `release.yml`'s `server` job and `server/ops/sotyware-deploy` (ADR-061)
   ([server.md](docs/development/server.md),
   [server-setup.md](docs/development/server-setup.md)).
 

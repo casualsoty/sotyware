@@ -33,7 +33,15 @@
 #                (macos.yml: the tests natively on Apple Silicon and on Intel,
 #                and the .app/.dmg, signed and notarized only with the Apple
 #                credentials of its `macos-signing` environment).
-#  4. publish  - real releases only. Environment `release`: the only job that
+#  4. server   - real releases only. Environment `server-deploy`: builds
+#                the account service (server/) on Ubuntu 24.04 like the VM,
+#                sends it over SSH to the VM's forced command
+#                (server/ops/sotyware-deploy: encrypted backup, local copy,
+#                install, /healthz, rollback on failure) and checks
+#                https://accounts.sotyware.com/healthz from outside. A
+#                failure stops the release, so updated apps never reach a
+#                service without what they need (ADR-061).
+#  5. publish  - real releases only. Environment `release`: the only job that
 #                can read the update signing key, and only once that
 #                environment's protection rules (tags only; a reviewer, if
 #                configured) let it start. Checks the tag still names the
@@ -62,6 +70,10 @@
 #     token is needed.
 #   environment `release`: TAURI_SIGNING_PRIVATE_KEY,
 #     TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
+#   environment `server-deploy`: SOTYWARE_DEPLOY_SSH_KEY (private key whose
+#     public half is the VM's forced command), SOTYWARE_DEPLOY_KNOWN_HOSTS
+#     (the VM's host key line); variable SOTYWARE_DEPLOY_TARGET
+#     (sotyware-deploy@<VM address>).
 #   environment `macos-signing` (used by macos.yml's package job): the six
 #     APPLE_* secrets, optional.
 #   repository variable SOTYWARE_ALLOW_UNSIGNED_WINDOWS=true while no
@@ -157,6 +169,7 @@ jobs:
           # repository (or organisation) secrets that every workflow run of
           # this repository could read. Only the comparison is evaluated.
           KEY_IN_REPOSITORY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' || secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+          DEPLOY_KEY_IN_REPOSITORY: ${{ secrets.SOTYWARE_DEPLOY_SSH_KEY != '' }}
           APPLE_IN_REPOSITORY: ${{ secrets.APPLE_CERTIFICATE != '' || secrets.APPLE_CERTIFICATE_PASSWORD != '' || secrets.APPLE_SIGNING_IDENTITY != '' || secrets.APPLE_API_ISSUER != '' || secrets.APPLE_API_KEY_ID != '' || secrets.APPLE_API_KEY != '' }}
         run: |
           set -eu
@@ -182,6 +195,7 @@ jobs:
           fi
 
           [ "$KEY_IN_REPOSITORY" = "false" ] || refuse "TAURI_SIGNING_PRIVATE_KEY or its password is a repository or organisation secret, readable by every workflow run here: delete it there and store it only in the release environment (docs/development/release.md#secrets)"
+          [ "$DEPLOY_KEY_IN_REPOSITORY" = "false" ] || refuse "SOTYWARE_DEPLOY_SSH_KEY is a repository or organisation secret: store it only in the server-deploy environment (docs/development/server-setup.md#15-deploy-from-github-on-each-release)"
           [ "$APPLE_IN_REPOSITORY" = "false" ] || refuse "an APPLE_* secret is a repository or organisation secret: store the Apple credentials only in the macos-signing environment (docs/development/release.md#secrets)"
 
           # The environment that holds the signing key must exist (GitHub
@@ -204,6 +218,18 @@ jobs:
               || echo "::warning::the release environment has no required reviewer: a pushed tag reaches the signing key without anyone approving it"
             echo "$envjson" | jq -e '.can_admins_bypass == false' > /dev/null \
               || echo "::warning::the release environment lets administrators bypass its protection rules: untick Allow administrators to bypass configured protection rules (docs/development/release.md#secrets)"
+          fi
+          # The deploy key's environment: like release, tags only.
+          if ! depjson=$(api "repos/$GITHUB_REPOSITORY/environments/server-deploy"); then
+            refuse "the server-deploy environment does not exist (docs/development/server-setup.md#15-deploy-from-github-on-each-release)"
+          else
+            deppolicy=$(echo "$depjson" | jq -r 'if .deployment_branch_policy == null then "every branch and tag" elif .deployment_branch_policy.custom_branch_policies then "custom" else "protected branches" end')
+            deprules=""
+            if [ "$deppolicy" = "custom" ]; then
+              deprules=$(api "repos/$GITHUB_REPOSITORY/environments/server-deploy/deployment-branch-policies" | jq -r '.branch_policies[] | "\(.type) \(.name)"') || deprules=""
+            fi
+            echo "server-deploy environment admits: ${deprules:-$deppolicy}"
+            [ "$deprules" = "tag v*" ] || refuse "the server-deploy environment must admit exactly one rule, the tag pattern v* (no branch rule)"
           fi
           # The Apple credentials' environment: the branch main (dry runs)
           # and the tag v* (releases), nothing else. Only warned about:
@@ -376,8 +402,57 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  publish:
+  server:
     needs: [prepare, ci, windows, macos, linux]
+    if: ${{ needs.prepare.outputs.dry-run != 'true' }}
+    # Ubuntu 24.04, as the VM: the binary needs the VM's glibc or older.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The deploy key lives only here (tags only, checked by prepare).
+    environment: server-deploy
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Build the account service
+        working-directory: server
+        run: cargo build --release --locked
+      - name: Install it on the VM
+        env:
+          SSH_KEY: ${{ secrets.SOTYWARE_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SOTYWARE_DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ vars.SOTYWARE_DEPLOY_TARGET }}
+        run: |
+          set -euo pipefail
+          [ -n "$SSH_KEY" ] && [ -n "$KNOWN_HOSTS" ] && [ -n "$TARGET" ] || { echo "::error::the server-deploy environment needs SOTYWARE_DEPLOY_SSH_KEY, SOTYWARE_DEPLOY_KNOWN_HOSTS and the variable SOTYWARE_DEPLOY_TARGET (docs/development/server-setup.md#15-deploy-from-github-on-each-release)"; exit 1; }
+          d="$RUNNER_TEMP/ssh"
+          install -d -m 700 "$d"
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$d/known_hosts"
+          chmod 600 "$d/key" "$d/known_hosts"
+          bin=server/target/release/sotyware-server
+          sum=$(sha256sum "$bin" | cut -d' ' -f1)
+          echo "sotyware-server SHA-256 $sum"
+          # The forced command ignores anything but "deploy <sha256>".
+          ssh -i "$d/key" -o IdentitiesOnly=yes -o UserKnownHostsFile="$d/known_hosts" \
+            -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 \
+            "$TARGET" "deploy $sum" < "$bin"
+          rm -rf -- "$d"
+      - name: The service answers from outside
+        run: |
+          set -euo pipefail
+          body=$(curl -fsS --proto '=https' -m 20 --retry 5 --retry-all-errors https://accounts.sotyware.com/healthz)
+          echo "$body"
+          echo "$body" | jq -e '.status == "ok" and .database == "ok" and .items == true' > /dev/null
+
+  publish:
+    needs: [prepare, ci, windows, macos, linux, server]
     if: ${{ needs.prepare.outputs.dry-run != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45

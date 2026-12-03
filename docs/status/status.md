@@ -154,6 +154,19 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Releases deploy the account service (2026-12-03)
+
+At the maintainer's request (ADR-061): `release.yml`'s new `server` job
+builds `server/` and installs it on the VM through
+`server/ops/sotyware-deploy` before the release is published. Tested:
+`sotyware-deploy.test.sh` in a disposable `debian:bookworm-slim`
+container (stubs for systemd, curl and the binaries; 9 cases: install,
+same binary, rollback of binary and database, damaged binary, other
+commands, failed backup, pruning), the workflows parse as YAML, `server/`
+fmt, clippy, tests and `sotyware-server version`. Not run: the job itself
+(needs a real release and the one-time setup of server-setup.md step 15,
+not done yet), the script on the VM.
+
 ### Syncing more can be turned on before 2027-01-02 (2026-12-03)
 
 At the maintainer's request (ADR-060): before 2027-01-02, notes, macros,

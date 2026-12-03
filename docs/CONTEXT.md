@@ -106,7 +106,8 @@ does not work is in [limitations.md](status/limitations.md).
   local changes). The service (`server/`) runs at
   `https://accounts.sotyware.com` since 2026-11-17 on one Google Cloud
   free-tier VM, mail through Brevo, hourly encrypted backups to Backblaze
-  B2 with Object Lock (ADR-047; [server.md](development/server.md),
+  B2 with Object Lock (ADR-047), installed by each release before it is
+  published (ADR-061; [server.md](development/server.md),
   [server-setup.md](development/server-setup.md)). An external review is
   still open.
 - **Signed updates** (ADR-033, ADR-036, ADR-039,

@@ -110,7 +110,9 @@ Not started unless status.md says so. Scope and procedures:
    - **deploy the service** with migration 3 (`/v1/items`) before the
      release that ships them is published: since ADR-060 only accounts
      that turned it on store items before 2027-01-02; watch the backup
-     size;
+     size. `release.yml` does it (ADR-061) once
+     [server-setup.md step 15](../development/server-setup.md#15-deploy-from-github-on-each-release)
+     is set up;
    - run it between two real computers (Windows 11), including an old
      `v0.1.7` that must refuse the new vault, not delete anything.
    A sync shortly after a change: done 2026-12-03 (ADR-057). Settings

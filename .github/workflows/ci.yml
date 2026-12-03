@@ -224,3 +224,5 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
       - working-directory: server
         run: cargo test --locked
+      - name: The deploy script (server/ops/sotyware-deploy), in a disposable container
+        run: docker run --rm -v "$PWD/server/ops:/ops:ro" debian:bookworm-slim bash /ops/sotyware-deploy.test.sh

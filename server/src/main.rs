@@ -44,6 +44,12 @@ fn main() {
                 println!("restored {from} to {}", db_path.display());
                 Ok(())
             }),
+        // The deploy script runs it before stopping the service: the new
+        // binary starts on this host (ADR-061).
+        Some("version") => {
+            println!("sotyware-server {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
         Some("send-test-mail") => args
             .get(1)
             .ok_or_else(|| "usage: send-test-mail <address>".to_owned())

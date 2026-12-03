@@ -51,7 +51,9 @@ Tokens are random and stored as SHA-256 hashes; passwords as Argon2id
 ## Deploying (outline)
 
 Done once, on 2026-11-17, by following [server-setup.md](server-setup.md)
-(ADR-045); the outline is the reasoning behind its steps.
+(ADR-045); the outline is the reasoning behind its steps. Since
+2026-12-03 each release installs the service before it is published
+(ADR-061, [server-setup.md](server-setup.md#15-deploy-from-github-on-each-release)).
 
 1. Run `sotyware-server serve` as an unprivileged user on `127.0.0.1`, with
    the database on a disk that is backed up (below).

@@ -1,0 +1,92 @@
+#!/bin/bash
+# sotyware-deploy: installs the account service binary the release workflow
+# sends (ADR-061, docs/development/server-setup.md step 15).
+#
+# Runs as root, only as the forced command of the deploy key:
+#   ssh sotyware-deploy@<VM> "deploy <sha256>" < sotyware-server
+# authorized_keys of sotyware-deploy:
+#   restrict,command="sudo -n /usr/local/sbin/sotyware-deploy \"$SSH_ORIGINAL_COMMAND\"" ssh-ed25519 AAAA…
+# sudoers (/etc/sudoers.d/sotyware-deploy):
+#   sotyware-deploy ALL=(root) NOPASSWD: /usr/local/sbin/sotyware-deploy
+#
+# Order: check the binary (size, SHA-256, it runs here); nothing to do if
+# it is the one installed; an encrypted backup off the host
+# (sotyware-backup.service); stop the service; a local copy of the
+# database while nothing writes; install, keeping the old binary; start;
+# /healthz must answer within 30 s. Otherwise roll back: the old binary
+# and the copy taken before (the database the new one left is kept beside
+# it by `restore`), start, and fail. Nothing here reads a secret.
+
+set -euo pipefail
+umask 077
+
+BIN=/usr/local/bin/sotyware-server
+PREV=/usr/local/bin/sotyware-server.previous
+DB=/var/lib/sotyware/server.sqlite3
+BACKUPS=/var/lib/sotyware/backups
+HEALTH=http://127.0.0.1:8787/healthz
+MAX_BYTES=$((100 * 1024 * 1024))
+KEEP_COPIES=5
+
+say() { echo "sotyware-deploy: $*"; }
+die() { echo "sotyware-deploy: $*" >&2; exit 1; }
+as_service() { runuser -u sotyware -- env SOTYWARE_SERVER_DB="$DB" "$@"; }
+healthy() {
+    local i
+    for i in $(seq 30); do
+        if curl -fsS -m 2 "$HEALTH" 2>/dev/null | grep -q '"status":"ok"'; then
+            return 0
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+[[ "${1:-}" =~ ^deploy\ ([0-9a-f]{64})$ ]] || die "usage: deploy <sha256 of the binary>, the binary on stdin"
+want=${BASH_REMATCH[1]}
+
+work=$(mktemp -d /var/tmp/sotyware-deploy.XXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+head -c $((MAX_BYTES + 1)) > "$work/new"
+[ "$(stat -c %s "$work/new")" -le "$MAX_BYTES" ] || die "the binary is larger than 100 MiB; nothing was changed"
+got=$(sha256sum "$work/new" | cut -d' ' -f1)
+[ "$got" = "$want" ] || die "the binary arrived damaged (SHA-256 $got, expected $want); nothing was changed"
+
+if [ -f "$BIN" ] && [ "$(sha256sum "$BIN" | cut -d' ' -f1)" = "$want" ]; then
+    say "this binary is already installed ($want); nothing to do"
+    exit 0
+fi
+
+chmod 711 "$work"
+chmod 755 "$work/new"
+version=$(runuser -u sotyware -- "$work/new" version) || die "the new binary does not run on this host; nothing was changed"
+say "installing $version ($want)"
+
+systemctl start sotyware-backup.service || die "the backup before the update failed (journalctl -u sotyware-backup); nothing was changed"
+
+systemctl stop sotyware-server
+pre="$BACKUPS/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite3"
+if ! as_service "$BIN" backup "$pre" > /dev/null; then
+    systemctl start sotyware-server
+    die "could not copy the database before the update; the old service runs again"
+fi
+install -m 755 "$BIN" "$PREV"
+install -m 755 "$work/new" "$BIN"
+systemctl start sotyware-server || true
+
+if healthy; then
+    say "running $version"
+    ls -1t "$BACKUPS"/pre-deploy-*.sqlite3 2>/dev/null | tail -n +$((KEEP_COPIES + 1)) | xargs -r rm -f --
+    exit 0
+fi
+
+echo "sotyware-deploy: the new service did not answer $HEALTH; rolling back" >&2
+journalctl -u sotyware-server -n 20 --no-pager >&2 || true
+systemctl stop sotyware-server || true
+install -m 755 "$PREV" "$BIN"
+as_service "$BIN" restore "$pre" >&2 || die "rolled back the binary, but could not restore $pre: restore it by hand (server-setup.md step 14)"
+systemctl start sotyware-server || true
+if healthy; then
+    die "rolled back to the previous service and the database as it was before the update"
+fi
+die "rolled back, but the previous service does not answer either: journalctl -u sotyware-server"

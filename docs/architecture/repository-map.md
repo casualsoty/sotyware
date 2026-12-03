@@ -120,6 +120,7 @@ Where things are. Generated and ignored paths are listed in
 │   ├── src/db.rs             SQLite schema (append-only MIGRATIONS), queries, online backup and checked restore
 │   ├── src/security.rs       Argon2id, random tokens/codes/ids, SHA-256 storage of secrets, constant-time comparison, rate limits, lockout
 │   ├── ops/sotyware-backup   Hourly backup script for the VM (ADR-047): online backup, age encryption, SigV4 PUT to Backblaze B2 through curl, ETag check, local pruning, monitor ping; ops/sotyware-backup.service and .timer: its systemd units
+│   ├── ops/sotyware-deploy   Installs the service binary release.yml sends over SSH (ADR-061): checks, backup, database copy, install, /healthz, rollback; ops/sotyware-deploy.test.sh: its self-test in a disposable container (ci.yml)
 │   ├── tests/api.rs          The API over HTTP in process (fresh database, controllable clock)
 │   └── tests/mail.rs         Mail delivery against an SMTP server in the test process (sent, retried, dropped; a registration code by mail)
 ├── scripts/

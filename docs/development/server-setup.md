@@ -497,7 +497,8 @@ nothing, so one line could leave the private key behind.
 
 ## 12. Updating the service
 
-In WSL:
+Each release deploys the service by itself once step 15 is set up. By
+hand, in WSL:
 
 ```bash
 git pull && cd server && cargo build --release --locked && scp target/release/sotyware-server <user>@<VM IP>:
@@ -560,3 +561,83 @@ changes after it come back when each device syncs.
    values are in your password manager if you kept `backup.env` there,
    otherwise create a new key in 11.1). Delete the decrypted copy in WSL
    (`rm -rf ~/sotyware-drill`).
+
+## 15. Deploy from GitHub on each release
+
+Since 2026-12-03 (ADR-061) `release.yml` installs the service itself: for
+each real release, after the builds and before the release is published,
+its `server` job builds `server/` on Ubuntu 24.04 (the VM's system: the
+binary needs the VM's glibc or older), sends it over SSH to the VM and
+checks `https://accounts.sotyware.com/healthz` from outside. A failure
+stops the release. On the VM, `server/ops/sotyware-deploy` (the only
+thing the key can run) checks the binary's SHA-256 and that it starts,
+does nothing if it is already installed, runs an encrypted backup off the
+host (step 11), stops the service, copies the database, installs the new
+binary (keeping the old one as `sotyware-server.previous`) and starts it.
+If `/healthz` does not answer within 30 s it puts back the old binary
+and the database copy, starts it again and fails. The last five copies
+stay in `/var/lib/sotyware/backups/pre-deploy-*.sqlite3`.
+
+Once, before the first release that should deploy:
+
+1. **Check that GitHub's runners can reach SSH.** Google's default
+   network has the firewall rule `default-allow-ssh` (port 22 from
+   anywhere); if you removed or narrowed it, GitHub's runners (addresses
+   that change) cannot connect. With it open, password logins stay off
+   (Google's images allow keys only).
+2. **On the VM:** a user that can do only this, and the script (copy it
+   first from WSL: `scp server/ops/sotyware-deploy <user>@<VM IP>:`):
+
+   ```bash
+   sudo useradd --create-home --shell /bin/sh sotyware-deploy && sudo passwd -l sotyware-deploy
+   ```
+
+   ```bash
+   sudo install -m 755 -o root -g root ~/sotyware-deploy /usr/local/sbin/sotyware-deploy && rm ~/sotyware-deploy
+   ```
+
+   ```bash
+   echo 'sotyware-deploy ALL=(root) NOPASSWD: /usr/local/sbin/sotyware-deploy' | sudo tee /etc/sudoers.d/sotyware-deploy && sudo chmod 440 /etc/sudoers.d/sotyware-deploy && sudo visudo -c
+   ```
+
+   (`/bin/sh` runs the forced command below; the key can run nothing
+   else, and the account has no password.)
+3. **A key for it, in WSL** (no passphrase: the workflow uses it
+   unattended; it never leaves WSL and GitHub):
+
+   ```bash
+   ssh-keygen -t ed25519 -N '' -C sotyware-deploy -f ~/.ssh/sotyware-deploy
+   ```
+
+   On the VM, allow the public half only for the forced command (paste
+   the contents of `~/.ssh/sotyware-deploy.pub` in place of `<public key>`):
+
+   ```bash
+   sudo install -d -o sotyware-deploy -g sotyware-deploy -m 700 /home/sotyware-deploy/.ssh && echo 'restrict,command="sudo -n /usr/local/sbin/sotyware-deploy \"$SSH_ORIGINAL_COMMAND\"" <public key>' | sudo tee /home/sotyware-deploy/.ssh/authorized_keys && sudo chown sotyware-deploy: /home/sotyware-deploy/.ssh/authorized_keys && sudo chmod 600 /home/sotyware-deploy/.ssh/authorized_keys
+   ```
+
+   Google's guest agent manages only keys set in the console or metadata,
+   not this file. Check from WSL: `ssh -i ~/.ssh/sotyware-deploy sotyware-deploy@<VM IP> hello`
+   must print `sotyware-deploy: usage: deploy <sha256 of the binary>, …`.
+4. **The VM's host key**, so the workflow trusts only this VM. In WSL:
+
+   ```bash
+   ssh-keyscan -t ed25519 <VM IP>
+   ```
+
+   Compare its fingerprint with the VM's own, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
+   on the VM, against `ssh-keyscan -t ed25519 <VM IP> | ssh-keygen -lf -`
+   in WSL; they must be the same.
+5. **On GitHub:** *Settings* → *Environments* → *New environment*
+   `server-deploy`. *Deployment branches and tags*: **Selected branches
+   and tags**, add the tag rule `v*` and nothing else (the release refuses
+   to start otherwise). Add the environment secrets
+   `SOTYWARE_DEPLOY_SSH_KEY` (the whole of `~/.ssh/sotyware-deploy`) and
+   `SOTYWARE_DEPLOY_KNOWN_HOSTS` (the line `ssh-keyscan` printed), and the
+   environment variable `SOTYWARE_DEPLOY_TARGET` (`sotyware-deploy@<VM IP>`).
+   Never store the key as a repository secret: every workflow could read
+   it, and the release refuses to start.
+
+When `sotyware-deploy` itself changes, install it again by hand as in
+point 2; the workflow sends only the service binary. Step 12 (by hand)
+still works, for example to deploy without a release.

@@ -310,12 +310,23 @@ asking before each push, tag, deletion or merge.
      allowed to bypass are warnings, and so is a `macos-signing`
      environment admitting anything but `main` and `v*`); the signing key
      and the Apple credentials are not repository secrets; unsigned
-     Windows installers are allowed.
+     Windows installers are allowed; the `server-deploy` environment
+     exists and admits exactly the tag rule `v*`, and the deploy key is
+     not a repository secret.
    - **ci, windows, linux, macos:** `ci.yml` on the commit; the Windows
      installers (`release-build.yml`, unpacked and checked); Linux
      (Ubuntu 22.04: AppImage, deb, rpm); macOS (`macos.yml`: tests on both
      architectures, packages signed and notarized in `macos-signing` when
      the Apple credentials are there).
+   - **server**, in the `server-deploy` environment (ADR-061): builds
+     `server/` on Ubuntu 24.04, installs it on the VM over SSH through
+     `server/ops/sotyware-deploy` (backup off the host, a database copy,
+     the new binary, `/healthz`, rollback on failure; nothing when the
+     binary is unchanged) and checks `https://accounts.sotyware.com/healthz`
+     from outside. Publish needs it: a release never reaches users before
+     the service it needs ([server-setup.md](server-setup.md#15-deploy-from-github-on-each-release)).
+     A service deployed by a release whose publish then fails stays
+     deployed; it must keep serving older apps anyway.
    - **publish**, in the `release` environment: if it has a reviewer, the
      run waits for your approval on its page (**Review deployments**).
      Then: the tag still names the built commit; no release (or draft)
@@ -426,6 +437,8 @@ with secrets or a write token next to code from a fork.
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | secret, environment **`release`** | the same step | yes (the key must have a password) |
 | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` | secrets, environment **`macos-signing`** | `macos.yml` package job, signing steps | for Mac packages ([macos.md](macos.md#signing-and-notarization)) |
 | `APPLE_API_ISSUER`, `APPLE_API_KEY_ID`, `APPLE_API_KEY` | secrets, environment **`macos-signing`** | `macos.yml` package job, notarization step | for Mac packages |
+| `SOTYWARE_DEPLOY_SSH_KEY`, `SOTYWARE_DEPLOY_KNOWN_HOSTS` | secrets, environment **`server-deploy`** | `release.yml` server job, its install step | yes ([server-setup.md](server-setup.md#15-deploy-from-github-on-each-release)) |
+| `SOTYWARE_DEPLOY_TARGET` | variable, environment **`server-deploy`** | the same step | yes (`sotyware-deploy@<VM address>`) |
 | `SOTYWARE_ALLOW_UNSIGNED_WINDOWS` | variable, repository | `release.yml` prepare and publish | `true` while no Authenticode certificate exists |
 | `GITHUB_TOKEN` | automatic, per job | read-only in every job; `contents: write` only in the publish job, given to the steps that call `gh` | — |
 
