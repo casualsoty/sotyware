@@ -3,7 +3,8 @@
 //! The service authenticates users and devices and stores, per account:
 //! an Argon2id password hash, devices with their public keys, hashed
 //! session tokens, the recovery wrap and device wraps of the account key,
-//! and the encrypted vault. All three of the last are client-side
+//! the encrypted vault and the sync items it refers to (ADR-056). The last
+//! four are client-side
 //! ciphertext: the service never holds a key that decrypts them and has no
 //! access to any storage provider. Design and API contract:
 //! docs/architecture/accounts.md; operations: docs/development/server.md.
@@ -20,6 +21,13 @@ use std::sync::{Arc, Mutex};
 pub const MAX_BODY: usize = 2 * 1024 * 1024;
 /// Largest vault envelope accepted.
 pub const MAX_VAULT: usize = 1024 * 1024;
+/// Largest item envelope accepted (ADR-056): a 1 MiB chunk of plaintext,
+/// encrypted and base64-encoded, fits.
+pub const MAX_ITEM: usize = 1_500_000;
+/// What one account may keep in items, in envelope bytes (ADR-056).
+pub const MAX_ITEM_BYTES: i64 = 64 * 1024 * 1024;
+/// How many items one account may keep (ADR-056).
+pub const MAX_ITEMS: i64 = 20_000;
 
 /// Settings of one running service.
 #[derive(Clone, Debug)]

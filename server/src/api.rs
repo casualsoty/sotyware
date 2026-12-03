@@ -167,6 +167,11 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/password-reset/confirm", post(reset_confirm))
         .route("/v1/recovery", get(get_recovery).put(put_recovery))
         .route("/v1/vault", get(get_vault).put(put_vault))
+        .route("/v1/items", get(list_items))
+        .route(
+            "/v1/items/{id}",
+            get(get_item).put(put_item).delete(delete_item),
+        )
         .route("/v1/keys/rotate", post(rotate_keys))
         .route("/v1/devices", get(list_devices))
         .route("/v1/devices/current/wrap", get(get_wrap).put(put_wrap))
@@ -187,7 +192,7 @@ async fn health(State(state): State<Arc<AppState>>) -> ApiResult<Json<serde_json
     with_db(&state, |c, _| {
         let n: i64 = c.query_row("SELECT 1", [], |r| r.get(0))?;
         Ok(Json(
-            json!({ "status": "ok", "database": if n == 1 { "ok" } else { "error" }, "api": "v1" }),
+            json!({ "status": "ok", "database": if n == 1 { "ok" } else { "error" }, "api": "v1", "items": true }),
         ))
     })
     .await
@@ -917,6 +922,164 @@ async fn put_vault(
                 Json(json!({ "error": "conflict", "message": "another device changed the vault; merge and try again", "revision": current })),
             )
                 .into_response()),
+        }
+    })
+    .await
+}
+
+// ------------------------------------------------------------------ items
+
+/// An item id: chosen by the client (random), 16 to 64 of `A-Z a-z 0-9 _ -`.
+fn check_item_id(id: &str) -> ApiResult<()> {
+    if (16..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        Ok(())
+    } else {
+        Err(ApiError::bad("invalid item id"))
+    }
+}
+
+/// Items are read and written in bursts (a new device fetches every note);
+/// generous, but bounded per account.
+fn item_limit(state: &AppState, who: &Caller) -> ApiResult<()> {
+    limit(state, format!("items:{}", who.account.id), 2000.0, 600.0)
+}
+
+fn enrolled(who: &Caller) -> ApiResult<()> {
+    if who.device.state == "enrolled" {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden(
+            "not-enrolled",
+            "this device has no key yet",
+        ))
+    }
+}
+
+/// The account's items (ids, sizes, times; never their content), what they
+/// use of the quota, and the service's clock (clients delete unreferenced
+/// items only once they are old by this clock).
+async fn list_items(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> ApiResult<Json<serde_json::Value>> {
+    let st = Arc::clone(&state);
+    authed(&state, &headers, move |c, now, who| {
+        enrolled(&who)?;
+        item_limit(&st, &who)?;
+        let items = db::items(c, &who.account.id)?;
+        let used: i64 = items.iter().map(|(_, size, _)| size).sum();
+        let list: Vec<_> = items
+            .into_iter()
+            .map(|(id, size, created)| json!({ "id": id, "size": size, "createdMs": created }))
+            .collect();
+        Ok(Json(json!({
+            "items": list,
+            "usedBytes": used,
+            "quotaBytes": crate::MAX_ITEM_BYTES,
+            "quotaItems": crate::MAX_ITEMS,
+            "nowMs": now,
+        })))
+    })
+    .await
+}
+
+async fn get_item(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> ApiResult<Json<serde_json::Value>> {
+    check_item_id(&id)?;
+    let st = Arc::clone(&state);
+    authed(&state, &headers, move |c, _, who| {
+        enrolled(&who)?;
+        item_limit(&st, &who)?;
+        match db::item(c, &who.account.id, &id)? {
+            Some(envelope) => Ok(Json(json!({ "envelope": envelope }))),
+            None => Err(ApiError::not_found("no-item", "no such item is stored")),
+        }
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ItemPut {
+    envelope: String,
+    key_proof: String,
+}
+
+/// Stores a new item. Items never change: an existing id is 409.
+async fn put_item(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(body): Json<ItemPut>,
+) -> ApiResult<Response> {
+    check_item_id(&id)?;
+    check_blob("item", &body.envelope, crate::MAX_ITEM)?;
+    let st = Arc::clone(&state);
+    authed(&state, &headers, move |c, now, who| {
+        enrolled(&who)?;
+        check_proof(&who.account, &body.key_proof)?;
+        item_limit(&st, &who)?;
+        match db::put_item(
+            c,
+            &who.account.id,
+            &id,
+            &body.envelope,
+            now,
+            crate::MAX_ITEM_BYTES,
+            crate::MAX_ITEMS,
+        )? {
+            Ok(()) => Ok(StatusCode::CREATED.into_response()),
+            Err(db::ItemRefused::Exists) => Ok((
+                StatusCode::CONFLICT,
+                Json(json!({ "error": "item-exists", "message": "an item with this id is stored already" })),
+            )
+                .into_response()),
+            Err(db::ItemRefused::Quota) => Ok((
+                StatusCode::INSUFFICIENT_STORAGE,
+                Json(json!({
+                    "error": "quota",
+                    "message": format!(
+                        "the account service keeps at most {} MiB in {} items per account for synced notes and macros",
+                        crate::MAX_ITEM_BYTES / (1024 * 1024),
+                        crate::MAX_ITEMS
+                    ),
+                })),
+            )
+                .into_response()),
+        }
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ItemDelete {
+    key_proof: String,
+}
+
+async fn delete_item(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(body): Json<ItemDelete>,
+) -> ApiResult<StatusCode> {
+    check_item_id(&id)?;
+    let st = Arc::clone(&state);
+    authed(&state, &headers, move |c, _, who| {
+        enrolled(&who)?;
+        check_proof(&who.account, &body.key_proof)?;
+        item_limit(&st, &who)?;
+        if db::delete_item(c, &who.account.id, &id)? {
+            Ok(StatusCode::NO_CONTENT)
+        } else {
+            Err(ApiError::not_found("no-item", "no such item is stored"))
         }
     })
     .await

@@ -86,6 +86,16 @@ pub const MIGRATIONS: &[&str] = &[
     // and when the next one is due. A sent mail is deleted.
     "ALTER TABLE outbox ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE outbox ADD COLUMN next_ms INTEGER NOT NULL DEFAULT 0;",
+    // 3: sync items (ADR-056): opaque, immutable client-side ciphertext the
+    // vault refers to (note texts, macros), removed with their account.
+    "CREATE TABLE items (
+        account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        envelope TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        created_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, id)
+    ) STRICT;",
 ];
 
 /// Opens (creating it if needed) the database, checks it and migrates it. A
@@ -328,6 +338,78 @@ pub fn put_vault(
     } else {
         Err(current)
     })
+}
+
+/// Why an item could not be stored.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ItemRefused {
+    /// An item with this id exists already (items never change).
+    Exists,
+    /// The account's items would exceed the quota (bytes or count).
+    Quota,
+}
+
+/// Stores a new item unless one with `id` exists or the account's items
+/// would grow past `max_bytes` or `max_items`.
+pub fn put_item(
+    c: &Connection,
+    account: &str,
+    id: &str,
+    envelope: &str,
+    now: i64,
+    max_bytes: i64,
+    max_items: i64,
+) -> rusqlite::Result<Result<(), ItemRefused>> {
+    let tx = c.unchecked_transaction()?;
+    let exists: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM items WHERE account_id = ?1 AND id = ?2)",
+        params![account, id],
+        |r| r.get(0),
+    )?;
+    if exists {
+        return Ok(Err(ItemRefused::Exists));
+    }
+    let (count, bytes): (i64, i64) = tx.query_row(
+        "SELECT count(*), coalesce(sum(size), 0) FROM items WHERE account_id = ?1",
+        [account],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let size = envelope.len() as i64;
+    if count + 1 > max_items || bytes + size > max_bytes {
+        return Ok(Err(ItemRefused::Quota));
+    }
+    tx.execute(
+        "INSERT INTO items (account_id, id, envelope, size, created_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![account, id, envelope, size, now],
+    )?;
+    tx.commit()?;
+    Ok(Ok(()))
+}
+
+pub fn item(c: &Connection, account: &str, id: &str) -> rusqlite::Result<Option<String>> {
+    c.query_row(
+        "SELECT envelope FROM items WHERE account_id = ?1 AND id = ?2",
+        params![account, id],
+        |r| r.get(0),
+    )
+    .optional()
+}
+
+/// `(id, size, created)` of every item of `account`, oldest first.
+pub fn items(c: &Connection, account: &str) -> rusqlite::Result<Vec<(String, i64, i64)>> {
+    let mut stmt = c.prepare(
+        "SELECT id, size, created_ms FROM items WHERE account_id = ?1 ORDER BY created_ms, id",
+    )?;
+    stmt.query_map([account], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect()
+}
+
+/// `false` when there was no such item.
+pub fn delete_item(c: &Connection, account: &str, id: &str) -> rusqlite::Result<bool> {
+    Ok(c.execute(
+        "DELETE FROM items WHERE account_id = ?1 AND id = ?2",
+        params![account, id],
+    )? == 1)
 }
 
 pub fn put_code(

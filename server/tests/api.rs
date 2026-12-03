@@ -1387,3 +1387,197 @@ async fn security_log_events_are_kept_a_year_and_a_deleted_accounts_for_31_days(
             .is_some()
     );
 }
+
+#[tokio::test]
+async fn sync_items_are_immutable_need_the_key_and_go_with_the_account() {
+    let s = server("items");
+    s.register_verified("i@example.org", PW).await;
+    let a = s.sign_in("i@example.org", PW, "desktop", KEY_A).await;
+    let at = tok(&a, "accessToken");
+    let id = "item-0123456789abcdef";
+    let path = format!("/v1/items/{id}");
+    // Before sync is set up there is no key proof to check against.
+    let (st, _) = s
+        .call(
+            "PUT",
+            &path,
+            Some(&at),
+            Some(json!({ "envelope": "ct", "keyProof": "proof" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "not enrolled yet");
+    s.call(
+        "PUT",
+        "/v1/recovery",
+        Some(&at),
+        Some(json!({ "wrap": "rw", "newKeyProof": "proof" })),
+    )
+    .await;
+    let (st, _) = s
+        .call(
+            "PUT",
+            "/v1/devices/current/wrap",
+            Some(&at),
+            Some(json!({ "wrap": "sealed-to-a", "keyProof": "proof" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let (st, _) = s
+        .call(
+            "PUT",
+            &path,
+            Some(&at),
+            Some(json!({ "envelope": "ct", "keyProof": "wrong" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "a write needs the key proof");
+    let (st, _) = s
+        .call(
+            "PUT",
+            "/v1/items/short",
+            Some(&at),
+            Some(json!({ "envelope": "ct", "keyProof": "proof" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "ids are checked");
+    let big = "x".repeat(sotyware_server::MAX_ITEM + 1);
+    let (st, _) = s
+        .call(
+            "PUT",
+            &path,
+            Some(&at),
+            Some(json!({ "envelope": big, "keyProof": "proof" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "oversized items are refused");
+    let (st, _) = s
+        .call(
+            "PUT",
+            &path,
+            Some(&at),
+            Some(json!({ "envelope": "ciphertext-1", "keyProof": "proof" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let (st, b) = s
+        .call(
+            "PUT",
+            &path,
+            Some(&at),
+            Some(json!({ "envelope": "ciphertext-2", "keyProof": "proof" })),
+        )
+        .await;
+    assert_eq!(
+        (st, b["error"].as_str()),
+        (StatusCode::CONFLICT, Some("item-exists")),
+        "items never change"
+    );
+    let (st, b) = s.call("GET", &path, Some(&at), None).await;
+    assert_eq!(
+        (st, b["envelope"].as_str()),
+        (StatusCode::OK, Some("ciphertext-1"))
+    );
+    let (st, b) = s.call("GET", "/v1/items", Some(&at), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(b["items"][0]["id"], id);
+    assert_eq!(b["items"][0]["size"], 12);
+    assert_eq!(b["usedBytes"], 12);
+    assert!(
+        b["items"][0].get("envelope").is_none(),
+        "a list carries no content"
+    );
+    assert_eq!(b["nowMs"], s.clock.load(Ordering::SeqCst));
+
+    // A pending device sees nothing.
+    let b2 = s.sign_in("i@example.org", PW, "laptop", KEY_B).await;
+    let bt = tok(&b2, "accessToken");
+    let (st, _) = s.call("GET", &path, Some(&bt), None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = s.call("GET", "/v1/items", Some(&bt), None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // Another account cannot reach it either.
+    s.register_verified("other@example.org", PW).await;
+    let o = s.sign_in("other@example.org", PW, "desktop", KEY_B).await;
+    let ot = tok(&o, "accessToken");
+    s.call(
+        "PUT",
+        "/v1/recovery",
+        Some(&ot),
+        Some(json!({ "wrap": "rw", "newKeyProof": "other-proof" })),
+    )
+    .await;
+    s.call(
+        "PUT",
+        "/v1/devices/current/wrap",
+        Some(&ot),
+        Some(json!({ "wrap": "sealed", "keyProof": "other-proof" })),
+    )
+    .await;
+    let (st, _) = s.call("GET", &path, Some(&ot), None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    let (st, _) = s
+        .call(
+            "DELETE",
+            &path,
+            Some(&at),
+            Some(json!({ "keyProof": "wrong" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = s
+        .call(
+            "DELETE",
+            &path,
+            Some(&at),
+            Some(json!({ "keyProof": "proof" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let (st, _) = s.call("GET", &path, Some(&at), None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // Deleting the account deletes its items.
+    s.call(
+        "PUT",
+        &path,
+        Some(&at),
+        Some(json!({ "envelope": "ciphertext-3", "keyProof": "proof" })),
+    )
+    .await;
+    let (st, _) = s
+        .call(
+            "DELETE",
+            "/v1/account",
+            Some(&at),
+            Some(json!({ "password": PW })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let c = s.state.db.lock().unwrap();
+    let n: i64 = c
+        .query_row("SELECT count(*) FROM items", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[tokio::test]
+async fn sync_items_are_held_to_the_quota() {
+    let s = server("item-quota");
+    s.register_verified("q@example.org", PW).await;
+    s.sign_in("q@example.org", PW, "desktop", KEY_A).await;
+    let c = s.state.db.lock().unwrap();
+    let account = db::account_by_email(&c, "q@example.org")
+        .unwrap()
+        .unwrap()
+        .id;
+    let put = |id: &str, env: &str| db::put_item(&c, &account, id, env, 1, 10, 2).unwrap();
+    assert_eq!(put("a", "12345"), Ok(()));
+    assert_eq!(put("b", "123456"), Err(db::ItemRefused::Quota), "bytes");
+    assert_eq!(put("b", "12345"), Ok(()));
+    assert_eq!(put("c", "1"), Err(db::ItemRefused::Quota), "count");
+    assert_eq!(put("a", "1"), Err(db::ItemRefused::Exists));
+    assert!(db::delete_item(&c, &account, "a").unwrap());
+    assert_eq!(put("c", "1"), Ok(()));
+}

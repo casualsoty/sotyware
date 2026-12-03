@@ -213,7 +213,9 @@ No. The service embeds SQLite (one file, WAL, `secure_delete`, online
 backups with `sotyware-server backup`). For one instance this is the
 simplest reliable choice: nothing to operate besides the file, and the
 data are small (per account: a password hash, a few devices and sessions,
-and one encrypted vault of at most 1 MiB, typically a few kB). PostgreSQL
+one encrypted vault of at most 1 MiB, typically a few kB, and since
+ADR-056 the encrypted sync items of notes and macros, at most 64 MiB,
+typically well under 1 MiB; they make the hourly backups larger). PostgreSQL
 would only pay off for several service instances behind a load balancer
 (high availability) or above the documented limit of one connection
 (about 20 sign-ins per second). Moving to it later means porting `db.rs`
@@ -246,7 +248,8 @@ attempts), `devices` (name, platform, X25519 public key, state, sealed
 account key), `sessions` (hashed access and refresh tokens, family for
 reuse detection, expiry), `enrollments` (approval requests with the
 sealed key), `audit` (event names with account and device ids), `outbox`
-(mails to send, with failed attempts and the next attempt's time, migration 2). No column holds a provider credential, the account key
+(mails to send, with failed attempts and the next attempt's time, migration 2), `items` (sync items: opaque ciphertext of notes and
+macros with their size and creation time, migration 3, ADR-056). No column holds a provider credential, the account key
 or the recovery key in plaintext.
 
 ### Endpoints (`/v1`, JSON, bearer tokens)
@@ -257,7 +260,9 @@ Registration and verification (`POST /v1/accounts`,
 (`GET`/`DELETE /v1/account`, `POST /v1/account/password`,
 `GET /v1/account/events`), password reset (`/v1/password-reset/request`,
 `/confirm`), the recovery wrap (`GET`/`PUT /v1/recovery`), the vault
-(`GET`/`PUT /v1/vault` with optimistic concurrency), key rotation
+(`GET`/`PUT /v1/vault` with optimistic concurrency), sync items
+(`GET /v1/items`, `GET`/`PUT`/`DELETE /v1/items/{id}`, immutable, 64 MiB
+and 20,000 per account, ADR-056), key rotation
 (`POST /v1/keys/rotate`, one transaction), devices (`GET /v1/devices`,
 `DELETE /v1/devices/{id}`, wraps), enrollment by approval
 (`/v1/enrollments…`), and `GET /healthz`. Details:
