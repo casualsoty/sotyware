@@ -164,8 +164,20 @@ container (stubs for systemd, curl and the binaries; 9 cases: install,
 same binary, rollback of binary and database, damaged binary, other
 commands, failed backup, pruning), the workflows parse as YAML, `server/`
 fmt, clippy, tests and `sotyware-server version`. Not run: the job itself
-(needs a real release and the one-time setup of server-setup.md step 15,
-not done yet), the script on the VM.
+(needs a real release), a full deploy on the VM.
+
+The one-time setup of server-setup.md step 15 was done the same day by a
+Claude Code session over the maintainer's SSH key: port 22 was already
+open (`default-allow-ssh`); on the VM (Ubuntu 24.04.5) the user
+`sotyware-deploy` (password locked), the sudo rule (`visudo -c` passed)
+and the script (SHA-256 equal to the repository's); the deploy key's
+forced command refused a plain command, an appended command, a terminal,
+port forwarding and a binary with the wrong SHA-256 (nothing changed, the
+service stayed active); the host key (`SHA256:7oOk13pc6cPQWI5RIn4ZLIQGMjRLT5wz4bQJuXwlL0w`)
+was the same seen from outside and read on the VM; on GitHub the
+`server-deploy` environment admits only the tag rule `v*` and holds the
+two secrets and the target variable (none at repository level). The
+private deploy key exists only in that environment.
 
 ### Syncing more can be turned on before 2027-01-02 (2026-12-03)
 
