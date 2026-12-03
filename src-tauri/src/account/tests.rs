@@ -71,6 +71,20 @@ impl Service {
             .unwrap()
     }
 
+    /// How often a vault was written.
+    fn vault_writes(&self) -> i64 {
+        self.state
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT count(*) FROM audit WHERE event = 'vault-written'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+    }
+
     fn code(&self, email: &str) -> String {
         let mails = sotyware_server::db::outbox(&self.state.db.lock().unwrap()).unwrap();
         let (_, _, body) = mails
@@ -142,6 +156,16 @@ fn device(service: &Service, name: &str) -> Device {
     );
     svc.with_items(Arc::new(items::NoteItems(Arc::clone(&notes))));
     svc.with_items(Arc::new(items::MacroItems(Arc::clone(&automation))));
+    // As in `run()`: the user's changes start a sync shortly after.
+    svc.set_change_delay(std::time::Duration::from_millis(300));
+    for hook in [&notes as &dyn EditHook, &automation as &dyn EditHook] {
+        let weak = Arc::downgrade(&svc);
+        hook.hook(Box::new(move || {
+            if let Some(a) = weak.upgrade() {
+                a.local_change();
+            }
+        }));
+    }
     Device {
         svc,
         accounts,
@@ -150,6 +174,22 @@ fn device(service: &Service, name: &str) -> Device {
         notes,
         automation,
         _dir: dir,
+    }
+}
+
+trait EditHook {
+    fn hook(&self, f: Box<dyn Fn() + Send + Sync>);
+}
+
+impl EditHook for Arc<NotesOverlay> {
+    fn hook(&self, f: Box<dyn Fn() + Send + Sync>) {
+        self.on_edit(f);
+    }
+}
+
+impl EditHook for Arc<Automation> {
+    fn hook(&self, f: Box<dyn Fn() + Send + Sync>) {
+        self.on_edit(f);
     }
 }
 
@@ -732,4 +772,51 @@ fn an_older_service_without_items_is_told_apart_from_a_missing_item() {
         f.message("Note \"A\""),
         "Note \"A\" stays on this computer: at most 64 MiB"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_syncs_by_itself_shortly_after_once_for_a_burst() {
+    let s = service().await;
+    let a = device(&s, "a");
+    signed_up(&s, &a).await;
+    let id = a.add_note("Raid plan", "v1");
+    let rk = a.svc.set_up_sync().await.unwrap();
+    let b = device(&s, "b");
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+    // Let the syncs the setup's own changes asked for pass.
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    let before = s.vault_writes();
+    let b_synced = b.svc.local().unwrap().unwrap().last_sync_ms;
+
+    // Typing: several autosaves in a row, then nothing.
+    for body in ["v2", "v2 and", "v2 and more"] {
+        a.edit_note(&id, "Raid plan", body);
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let mut waited = 0;
+    while s.vault_writes() == before && waited < 50 {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        waited += 1;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    assert_eq!(s.vault_writes(), before + 1, "one sync for the burst");
+    b.svc.sync().await.unwrap();
+    assert_eq!(b.notes()[0].1, "v2 and more");
+
+    // What a sync wrote is not a change of the user's: no sync follows.
+    let after = b.svc.local().unwrap().unwrap().last_sync_ms;
+    assert_ne!(after, b_synced);
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    assert_eq!(b.svc.local().unwrap().unwrap().last_sync_ms, after);
+
+    // A macro change syncs by itself too.
+    a.add_macro("Farm", 2);
+    let mut waited = 0;
+    while s.vault_writes() == before + 1 && waited < 50 {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        waited += 1;
+    }
+    b.svc.sync().await.unwrap();
+    assert_eq!(b.macro_names(), ["Farm"]);
 }

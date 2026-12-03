@@ -29,7 +29,9 @@ pub mod items;
 pub mod vault;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -52,6 +54,12 @@ use vault::{Doc, ITEM_KINDS, Record, TrustedDevice};
 /// (`docs/development/server-setup.md`). Release
 /// and development builds use it; test-profile builds never do.
 pub const PRODUCTION_SERVER: Option<&str> = Some("https://accounts.sotyware.com");
+
+/// How long after the last change to something synced a sync starts by
+/// itself (ADR-057): long enough that typing a note (autosaved every few
+/// seconds) is one sync, short enough that a computer switched off soon
+/// after has sent it.
+pub const CHANGE_DELAY: Duration = Duration::from_secs(30);
 
 /// Secret names in the OS credential store.
 const REFRESH: &str = "refresh-token";
@@ -187,6 +195,10 @@ pub struct AccountService {
     sources: Mutex<Vec<Arc<dyn ItemSource>>>,
     /// One sync (or key operation) at a time.
     busy: tokio::sync::Mutex<()>,
+    /// Counts the changes reported through [`local_change`](Self::local_change):
+    /// only the last one's delayed sync runs.
+    changes: AtomicU64,
+    change_delay: Mutex<Duration>,
 }
 
 impl AccountService {
@@ -211,12 +223,51 @@ impl AccountService {
             backups: OnceLock::new(),
             sources: Mutex::new(Vec::new()),
             busy: tokio::sync::Mutex::new(()),
+            changes: AtomicU64::new(0),
+            change_delay: Mutex::new(CHANGE_DELAY),
         })
     }
 
     /// Lets backup jobs sync too. Once.
     pub fn with_backups(&self, backups: Arc<Backups>) {
         let _ = self.backups.set(backups);
+    }
+
+    /// Something synced changed on this computer (a note, a macro, a
+    /// setting): a sync starts [`CHANGE_DELAY`] after the last such change,
+    /// if this device may sync by itself (signed in, enrolled). One delayed
+    /// sync after an event, not a periodic timer (ADR-057, amending
+    /// ADR-042). Its outcome is recorded like any sync's.
+    pub fn local_change(self: &Arc<Self>) {
+        let generation = self.changes.fetch_add(1, Ordering::SeqCst) + 1;
+        let delay = *self.change_delay.lock().unwrap_or_else(|e| e.into_inner());
+        let this = Arc::downgrade(self);
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(delay).await;
+            let Some(this) = this.upgrade() else {
+                return;
+            };
+            if this.changes.load(Ordering::SeqCst) != generation || !this.may_sync_by_itself() {
+                return;
+            }
+            if let Err(e) = this.sync().await {
+                eprintln!("sotyware: the sync after a change failed: {}", e.message);
+            }
+        });
+    }
+
+    /// Replaces [`CHANGE_DELAY`] (tests).
+    #[cfg(test)]
+    pub fn set_change_delay(&self, delay: Duration) {
+        *self.change_delay.lock().unwrap_or_else(|e| e.into_inner()) = delay;
+    }
+
+    /// Whether a sync may start without the user: a service, a session and
+    /// the account key on this computer. Reads local state only.
+    fn may_sync_by_itself(&self) -> bool {
+        self.http.is_some()
+            && matches!(self.local(), Ok(Some(_)))
+            && matches!(self.account_key(), Ok(Some(_)))
     }
 
     /// Lets one kind of sync item sync too (ADR-056).

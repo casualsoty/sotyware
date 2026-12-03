@@ -875,10 +875,11 @@ server only; no real provider was asked.
 - **Once a vault holds a note or a macro, `v0.1.2` to `v0.1.7` stop
   syncing** (they refuse the `sotyware-vault-doc-2` format, which keeps
   them from deleting what they do not know) until they are updated.
-- **Editing a note or a macro does not start a sync:** it travels with
-  the next one (startup, focus at most every 15 minutes, a storage
-  account change, "Sync now"). A computer turned off right after an edit
-  has not sent it yet.
+- **A note or macro change syncs 30 seconds after the last edit**
+  (ADR-057): a computer turned off within those seconds, or offline, has
+  not sent it yet (the next sync does). A sync started this way is shown
+  in the sidebar and the storage account list only after the shell's
+  next status read or sync (focus, the Account page).
 - **At most 64 MiB and 20,000 sync items per account** at the service;
   above that, changed notes and macros stay on the computer (named on the
   Account page) and the rest still syncs.

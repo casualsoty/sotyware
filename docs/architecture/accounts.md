@@ -194,8 +194,15 @@ signed in and enrolled (`src/accountSync.svelte.ts`):
 - when the window is focused again, at most every 15 minutes;
 - after a storage account was added, changed or removed on this computer.
 
-Notes and macros are carried by the same syncs (ADR-056); editing one does
-not start a sync by itself.
+Notes and macros are carried by the same syncs (ADR-056). Since
+2026-12-03 (ADR-057) a change the user makes to them, in either window
+or by a shortcut, also starts a sync by itself, in Rust: 30 seconds
+(`CHANGE_DELAY`) after the last such change, so a burst of autosaves is
+one sync, only if the device may sync by itself (signed in, enrolled),
+never for what a sync itself wrote. Its outcome is recorded like any
+sync's; the page and the sidebar show it the next time they read the
+status (focus, the Account page), and storage accounts it changed appear
+after the shell's next sync.
 
 These are events, not a timer: there is still no background (periodic)
 sync, and a window that stays unfocused does not sync. Offline, the sync

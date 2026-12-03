@@ -154,6 +154,18 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### A change to a note or macro syncs shortly after (2026-12-03)
+
+At the maintainer's choice, a change the user makes to a note or a macro
+starts a sync by itself 30 seconds after the last such change (ADR-057),
+from Rust, whichever window or shortcut made it; what a sync writes does
+not start another. Tests (native Ubuntu 26.04, Rust 1.100.1 in the
+`rust:1-trixie` container): `cargo fmt --check`, `cargo clippy
+--all-targets -- -D warnings`, `cargo test` (897 + 33 ignored; new: a
+burst of three autosaves is one vault write that reaches the second
+device, a sync's own writes start none, a macro change syncs too). Not
+run: the app itself, Windows, the deployed service.
+
 ### Notes and macros sync through the sotyware account (2026-12-03)
 
 At the maintainer's request ("save as many things as possible via the

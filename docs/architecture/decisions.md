@@ -3361,3 +3361,35 @@ service's API, the merge) and ADR-042 (what a sync carries). Code:
   ciphertext, so its database and its hourly backups grow (ADR-047).
   Settings (the overlay's, the autoclicker's settings and profiles,
   feature switches, theme) and favorites are still per computer.
+
+## ADR-057: A change to something synced starts one sync shortly after, from Rust
+
+Status: Accepted (2026-12-03). Amends ADR-042 (syncs ran only on startup,
+focus, a storage account change and "Sync now"). Code:
+`AccountService::local_change` and `CHANGE_DELAY` in
+`src-tauri/src/account/mod.rs`; `on_edit` in `overlay/mod.rs` and
+`automation/mod.rs`; the wiring in `run()`. Details:
+[accounts.md](accounts.md#when-sync-runs).
+
+- **Context:** notes are often edited in the overlay while a game has the
+  focus, so the dashboard's focus trigger never fires; a computer switched
+  off after a gaming session had not sent its notes, which defeats the
+  point of syncing them (ADR-056). The maintainer chose a sync shortly
+  after each change.
+- **Decision:** the notes overlay and the autoclicker tell the account
+  service of every change the *user* makes to what syncs (an `on_edit`
+  hook, set in `run()`; what a sync writes goes through other entry
+  points and is not reported, so syncs cannot chain). The service starts
+  one sync 30 seconds after the last reported change (a generation
+  counter: an earlier change's delayed task finds itself outdated and
+  ends), only if the device may sync by itself (service, session and
+  account key present; local reads only). The trigger lives in Rust
+  because changes come from two windows and from global shortcuts.
+- **Why not a timer:** this is one delayed sync per burst of changes, an
+  event's consequence, not periodic work (AGENTS.md); with no change,
+  nothing runs. 30 seconds makes typing (autosaved every few seconds)
+  one sync and keeps the window in which a switched-off computer loses
+  an edit short.
+- **Consequences:** the sidebar's sync state and the storage account
+  list catch up at the shell's next status read or sync. Settings that
+  will sync later report through the same hook.

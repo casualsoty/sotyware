@@ -665,6 +665,10 @@ pub struct NotesOverlay {
     /// Why global shortcuts cannot work here (Wayland, macOS), if so.
     shortcuts_note: Option<String>,
     claims: OnceLock<Arc<Claims>>,
+    /// Told of every change the user made to what the sotyware account
+    /// syncs (not of changes a sync wrote), so a sync follows shortly
+    /// (ADR-057). Set once in `run()`.
+    on_edit: OnceLock<Box<dyn Fn() + Send + Sync>>,
     changed: Notify,
     subscribers: Mutex<Vec<(u64, Arc<dyn StatusSink>)>>,
     notifier: Mutex<bool>,
@@ -812,6 +816,7 @@ impl NotesOverlay {
             factory,
             shortcuts_note,
             claims: OnceLock::new(),
+            on_edit: OnceLock::new(),
             changed: Notify::new(),
             subscribers: Mutex::new(Vec::new()),
             notifier: Mutex::new(false),
@@ -1868,6 +1873,7 @@ impl NotesOverlay {
             inner.active_seq += 1;
         }
         notes_changed(&mut inner, origin);
+        self.edited();
         drop(inner);
         self.touch();
         Ok(note)
@@ -1907,6 +1913,7 @@ impl NotesOverlay {
         meta.title = title;
         meta.revision = next;
         notes_changed(&mut inner, origin);
+        self.edited();
         drop(inner);
         self.touch();
         Ok(SavedNote {
@@ -1931,6 +1938,7 @@ impl NotesOverlay {
         inner.notes.retain(|n| n.id != id);
         let active = inner.active();
         notes_changed(&mut inner, origin);
+        self.edited();
         drop(inner);
         self.touch();
         Ok(Deleted {
@@ -1973,6 +1981,7 @@ impl NotesOverlay {
         }
         let order = model::orders(&inner.notes);
         notes_changed(&mut inner, origin);
+        self.edited();
         drop(inner);
         self.touch();
         Ok(Duplicated { note, order })
@@ -2004,12 +2013,26 @@ impl NotesOverlay {
         inner.notes = notes;
         let order = model::orders(&inner.notes);
         notes_changed(&mut inner, origin);
+        self.edited();
         drop(inner);
         self.touch();
         Ok(order)
     }
 
     // ----------------------------------------------- account sync (ADR-056)
+
+    /// Sets what is told of the user's changes to synced things (ADR-057).
+    /// Once.
+    pub fn on_edit(&self, f: impl Fn() + Send + Sync + 'static) {
+        let _ = self.on_edit.set(Box::new(f));
+    }
+
+    /// The user changed something the sotyware account syncs.
+    fn edited(&self) {
+        if let Some(f) = self.on_edit.get() {
+            f();
+        }
+    }
 
     /// Every note as stored, for the sotyware account's sync.
     pub fn synced_notes(&self) -> Result<Vec<Note>> {

@@ -385,6 +385,10 @@ pub struct Automation {
     self_ref: OnceLock<Weak<Automation>>,
     /// The chords other features hold (ADR-052); none in most tests.
     claims: OnceLock<Arc<claims::Claims>>,
+    /// Told of every change the user made to what the sotyware account
+    /// syncs (not of changes a sync wrote), so a sync follows shortly
+    /// (ADR-057). Set once in `run()`.
+    on_edit: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
 /// The link the `autoclicker` feature uses; set once in `run()`.
@@ -549,6 +553,7 @@ impl Automation {
             seq: AtomicU64::new(1),
             self_ref: OnceLock::new(),
             claims: OnceLock::new(),
+            on_edit: OnceLock::new(),
         });
         let _ = this.self_ref.set(Arc::downgrade(&this));
         this
@@ -1578,8 +1583,17 @@ impl Automation {
         })
     }
 
-    /// Saves `m` (new or changed) and updates the library and shortcuts.
+    /// Saves `m` (new or changed), updates the library and shortcuts, and
+    /// lets the account sync follow.
     fn store_macro(&self, m: &Macro) -> Result<MacroSummary> {
+        let summary = self.write_macro(m)?;
+        self.edited();
+        Ok(summary)
+    }
+
+    /// [`store_macro`](Self::store_macro) without telling the account
+    /// sync (for what a sync wrote).
+    fn write_macro(&self, m: &Macro) -> Result<MacroSummary> {
         let summary = m.summary();
         let data = serde_json::to_string(m).map_err(|e| invalid(e.to_string()))?;
         let summary_text = serde_json::to_string(&summary).map_err(|e| invalid(e.to_string()))?;
@@ -1784,6 +1798,14 @@ impl Automation {
     }
 
     pub fn delete_macro(&self, id: &str) -> Result<()> {
+        self.remove_macro(id)?;
+        self.edited();
+        Ok(())
+    }
+
+    /// [`delete_macro`](Self::delete_macro) without telling the account
+    /// sync.
+    fn remove_macro(&self, id: &str) -> Result<()> {
         if matches!(
             &self.lock().session,
             Some(Session { kind: SessionKind::Playback { macro_id, .. }, .. }) if macro_id == id
@@ -1817,6 +1839,19 @@ impl Automation {
 
     // ----------------------------------------------- account sync (ADR-056)
 
+    /// Sets what is told of the user's changes to synced things (ADR-057).
+    /// Once.
+    pub fn on_edit(&self, f: impl Fn() + Send + Sync + 'static) {
+        let _ = self.on_edit.set(Box::new(f));
+    }
+
+    /// The user changed something the sotyware account syncs.
+    fn edited(&self) {
+        if let Some(f) = self.on_edit.get() {
+            f();
+        }
+    }
+
     /// Every macro as stored (`(id, JSON document)`), for the sotyware
     /// account's sync.
     pub fn synced_macros(&self) -> Result<Vec<(String, String)>> {
@@ -1843,7 +1878,7 @@ impl Automation {
             return Err(invalid("a synced macro does not carry its own id"));
         }
         m.validate().map_err(invalid)?;
-        self.store_macro(&m)?;
+        self.write_macro(&m)?;
         self.lock().library_seq += 1;
         self.touch();
         serde_json::to_string(&m).map_err(|e| invalid(e.to_string()))
@@ -1855,7 +1890,7 @@ impl Automation {
         if !self.lock().macros.iter().any(|m| m.id == id) {
             return Ok(());
         }
-        self.delete_macro(id)?;
+        self.remove_macro(id)?;
         self.lock().library_seq += 1;
         self.touch();
         Ok(())

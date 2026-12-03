@@ -893,6 +893,18 @@ pub fn run() {
     account_link.with_items(Arc::new(account::items::MacroItems(Arc::clone(
         &automation,
     ))));
+    // A change the user makes to them starts a sync shortly after
+    // (ADR-057); a sync's own writes do not.
+    let changed = |account: &Arc<account::AccountService>| {
+        let account = Arc::downgrade(account);
+        move || {
+            if let Some(a) = account.upgrade() {
+                a.local_change();
+            }
+        }
+    };
+    notes.on_edit(changed(&account_link));
+    automation.on_edit(changed(&account_link));
     app.manage(notes);
     app.manage(automation);
     // Where the dashboard was last (ADR-040): read now, applied in `setup`
