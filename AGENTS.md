@@ -20,7 +20,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   **Release support** is narrower: the releases, `v0.1.0` (published
   2026-11-15), `v0.1.1` (2026-11-16), `v0.1.2` (2026-11-17), `v0.1.3`
   (2026-11-19), `v0.1.4` (2026-11-25), `v0.1.5` (2026-11-25), `v0.1.6`
-  (2026-11-26) and `v0.1.7` (2026-12-02), target
+  (2026-11-26), `v0.1.7` (2026-12-02) and `v0.1.8` (2026-12-03), target
   Windows 11 only, and their
   installers have not yet been through the installation test; Windows 10 is not validated, Linux has
   never run on a real desktop and macOS never on a Mac a person used, so

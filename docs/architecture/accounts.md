@@ -7,7 +7,7 @@ Account page) are implemented and tested locally (end to end, the service in
 process, several device profiles). The service runs at
 `https://accounts.sotyware.com` since 2026-11-17 (ADR-045), the
 `PRODUCTION_SERVER` of builds from `main`, of `v0.1.2` (2026-11-17), the
-first release that offers accounts, of `v0.1.3` (2026-11-19), of `v0.1.4` and of `v0.1.5` (2026-11-25), of `v0.1.6` (2026-11-26), of `v0.1.7` (2026-12-02); `v0.1.0` and `v0.1.1` have no
+first release that offers accounts, of `v0.1.3` (2026-11-19), of `v0.1.4` and of `v0.1.5` (2026-11-25), of `v0.1.6` (2026-11-26), of `v0.1.7` (2026-12-02), of `v0.1.8` (2026-12-03); `v0.1.0` and `v0.1.1` have no
 service configured, and test-profile builds have none unless
 `SOTYWARE_ACCOUNT_SERVER` names one. Details in [status.md](../status/status.md) and
 the [journal](../status/journal.md). Threats: [threat-model.md](threat-model.md).
@@ -115,7 +115,7 @@ setting sources out entirely, so the vault keeps the first format and
 
 ### Settings
 
-Since 2026-12-03 (ADR-058), on `main` only, settings are small records in
+Since 2026-12-03 (ADR-058), released in `v0.1.8`, settings are small records in
 the vault (`src-tauri/src/account/settings.rs`, one `SettingSource` each,
 applied in this order):
 

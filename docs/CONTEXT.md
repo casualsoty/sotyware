@@ -12,9 +12,9 @@ a dashboard window on demand. On Linux without a tray host it runs as a plain
 window (dashboard-only mode). Built with Tauri 2 (Rust) and Svelte 5 +
 TypeScript.
 
-- **Version 0.1.7**, released on 2026-12-02 as `v0.1.7`
-  ([status](status/status.md#release-017-2026-12-02)). Earlier releases:
-  `v0.1.6` 2026-11-26, `v0.1.5` and `v0.1.4` 2026-11-25, `v0.1.3`
+- **Version 0.1.8**, released on 2026-12-03 as `v0.1.8`
+  ([status](status/status.md#release-018-2026-12-03)). Earlier releases:
+  `v0.1.7` 2026-12-02, `v0.1.6` 2026-11-26, `v0.1.5` and `v0.1.4` 2026-11-25, `v0.1.3`
   2026-11-19, `v0.1.2` 2026-11-17 (the first with sotyware accounts),
   `v0.1.1` 2026-11-16, `v0.1.0` 2026-11-15
   ([first release](status/status.md#first-release-v010-2026-11-15)).
@@ -98,9 +98,8 @@ does not work is in [limitations.md](status/limitations.md).
   notes and macros as encrypted items the vault refers to (ADR-056) and
   settings, favorites, the theme, note sets, usage history and each
   computer's folder syncs and backup runs as vault records (ADR-058,
-  ADR-059), on `main` only; before 2027-01-02 only for accounts whose
-  user turned it on (ADR-060, privacy notice; service not yet deployed
-  with items),
+  ADR-059), since `v0.1.8`; before 2027-01-02 only for accounts whose
+  user turned it on (ADR-060, privacy notice),
   wrapped by a recovery key and sealed to each enrolled device; a password
   never unlocks it. An enrolled device syncs on events (startup, focus,
   local changes). The service (`server/`) runs at

@@ -97,22 +97,19 @@ Not started unless status.md says so. Scope and procedures:
    2026-11-17 without the rebuild and the review
    ([status](status.md#release-012-2026-11-17)); both stay open.
 5. Notes and macros through the account (ADR-056, implemented
-   2026-12-03, [status](status.md#notes-and-macros-sync-through-the-sotyware-account-2026-12-03)).
-   Before a release ships it:
+   2026-12-03, [status](status.md#notes-and-macros-sync-through-the-sotyware-account-2026-12-03);
+   released in `v0.1.8` on 2026-12-03,
+   [status](status.md#release-018-2026-12-03)). Still to do:
    - **the privacy notice:** the maintainer decided on 2026-12-03 to
      drop the 30-day waiting period for future changes; that change and
      the newly synced data are announced in [privacy.md](../user/privacy.md#announced-changes-in-effect-from-2027-01-02)
      with effect from 2027-01-02, and (also 2026-12-03, ADR-060) apply
-     earlier to an account whose user turns them on, so a release may
-     ship them before that date. To do: name both in the next release's
-     notes, and on 2027-01-02 fold the announced text into the notice's
-     body;
-   - **deploy the service** with migration 3 (`/v1/items`) before the
-     release that ships them is published: since ADR-060 only accounts
-     that turned it on store items before 2027-01-02; watch the backup
-     size. `release.yml` does it (ADR-061) once
-     [server-setup.md step 15](../development/server-setup.md#15-deploy-from-github-on-each-release)
-     is set up;
+     earlier to an account whose user turns them on. Both are named in
+     `v0.1.8`'s release notes. To do: on 2027-01-02 fold the announced
+     text into the notice's body;
+   - **the service** has migration 3 (`/v1/items`) since 2026-12-03,
+     installed by `v0.1.8`'s release run (ADR-061); watch the backup
+     size as accounts turn it on;
    - run it between two real computers (Windows 11), including an old
      `v0.1.7` that must refuse the new vault, not delete anything.
    A sync shortly after a change: done 2026-12-03 (ADR-057). Settings

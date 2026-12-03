@@ -102,8 +102,10 @@ anyone used, and not signed ([docs/development/macos.md](docs/development/macos.
   `v0.1.2` on 2026-11-17, `v0.1.3`, with the autoclicker, on
   2026-11-19, `v0.1.4`, with the notes overlay, on 2026-11-25 and
   `v0.1.5` the same day, `v0.1.6`, with Guild Wars 2 emojis in the
-  notes overlay, on 2026-11-26, and `v0.1.7`, with the overlay's notes
-  for each game and its notes in sotyware's window, on 2026-12-02; the
+  notes overlay, on 2026-11-26, `v0.1.7`, with the overlay's notes
+  for each game and its notes in sotyware's window, on 2026-12-02, and
+  `v0.1.8`, with notes, macros and settings synced through the sotyware
+  account once turned on, on 2026-12-03; the
   maintainer's own Windows 11
   installation updated itself from 0.1.0 to 0.1.1 this way.
 

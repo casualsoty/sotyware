@@ -864,7 +864,7 @@ server only; no real provider was asked.
 - **Revoked devices keep what they decrypted;** rotate the keys and the
   storage keys at the providers after losing a computer.
 - **What syncs:** storage accounts, backup jobs and, in builds from
-  `main` since 2026-12-03 (not yet released), the notes overlay's notes
+  `main` since 2026-12-03 and `v0.1.8`, the notes overlay's notes
   and the autoclicker's macros (ADR-056) and settings (ADR-058): the
   overlay's settings and programs, the autoclicker's settings and
   profiles, feature switches, the theme and favorites, and (ADR-059)
@@ -892,9 +892,10 @@ server only; no real provider was asked.
   Account page; it cannot be turned off again, on that account or by
   signing out. To remove that data from the service, delete the account.
 - **Notes and macros need the deployed service to have `/v1/items`**
-  (migration 3, ADR-056); the service at `accounts.sotyware.com` does not
-  have it yet. Until it does, they stay on each computer and the Account
-  page says so (`syncNotice`).
+  (migration 3, ADR-056); the service at `accounts.sotyware.com` has it
+  since 2026-12-03 (deployed by `v0.1.8`'s release run). A service without
+  it keeps them on each computer and the Account page says so
+  (`syncNotice`).
 - **Once a vault holds a note, a macro or a setting, `v0.1.2` to `v0.1.7` stop
   syncing** (they refuse the `sotyware-vault-doc-2` format, which keeps
   them from deleting what they do not know) until they are updated.

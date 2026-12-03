@@ -154,6 +154,66 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Release 0.1.8 (2026-12-03)
+
+**`v0.1.8` is published**, with notes, macros, settings and each
+computer's state synced through the sotyware account once an account
+turns it on (everyone from 2027-01-02), and the first account service
+deploy by `release.yml`. On `ea7a7e1`, the version commit, `ci.yml`
+([47131509072](https://github.com/casualsoty/sotyware/actions/runs/47131509072)),
+`macos.yml`
+([47131509071](https://github.com/casualsoty/sotyware/actions/runs/47131509071))
+and the release dry run
+([47132219773](https://github.com/casualsoty/sotyware/actions/runs/47132219773):
+every build, test and `rehearse` job; `server` and `publish` skipped, as
+in every dry run, so the deploy was not rehearsed) passed. The annotated
+tag `v0.1.8` on `ea7a7e1`, its message the release notes the maintainer
+approved (not GPG-signed, as `v0.1.7`), was pushed with the maintainer's
+approval.
+
+`release.yml` run
+[47138490885](https://github.com/casualsoty/sotyware/actions/runs/47138490885)
+**failed at the first attempt**, before anything was deployed or
+published: `ci / headless (windows-latest)` failed one test,
+`account::tests::a_change_syncs_by_itself_shortly_after_once_for_a_burst`
+(4 vault writes instead of 3: the test gives the setup's own syncs
+800 ms to pass, and on that runner one came later; the same commit had
+passed it on Windows in `ci.yml` and in the dry run), and `macOS tests
+(aarch64)` was cancelled because GitHub found no runner for it ("not
+acquired by Runner of type hosted even after multiple attempts"). Both
+were runner conditions, not the code, so the failed jobs were **re-run**
+unchanged once the run had ended (attempt 2): both passed (Windows Rust
+893 + 33 ignored, Apple Silicon 901 + 30), with Ubuntu 22.04 912 + 33
+(recorder build 941 + 33) and Intel Mac 901 + 30 from the first
+attempt. Then **`server` ran for the first time** (15:59:11 to 16:00:54
+UTC): `sotyware-deploy` installed
+`sotyware-server 0.1.0` (SHA-256 `d4c9a8c3…`), and
+`https://accounts.sotyware.com/healthz` answers
+`{"api":"v1","database":"ok","items":true,"status":"ok"}`; `/v1/items`
+answers 401 without a session. `publish` waited in the `release`
+environment until the maintainer approved it on GitHub and passed in
+60 s (16:03:15 to 16:04:15 UTC); published at 16:04:06 UTC by
+`github-actions[bot]`. The run's only annotation was GitHub's notice that
+macOS arm64 runners may queue longer.
+
+GitHub's latest release is `v0.1.8`, immutable, with 13 assets (no macOS
+package: nothing is signed and notarized yet).
+
+Checked on native Ubuntu 26.04 without a token: every asset equals
+GitHub's SHA-256 digest, `SHA256SUMS` matches all 12 files,
+`releases/latest/download/latest.json` and its `.sig` are this release's
+own, byte for byte, and `update-manifest.mjs verify` passed with the
+committed key against the assets (`--current 0.1.7`; Windows NSIS and
+MSI, Linux AppImage, deb and rpm, every package signed for 0.1.8); the
+notes in `latest.json` are the tag's message.
+
+Not done: the installation test of the installers, an update to 0.1.8
+seen on any computer, **Sync these too** between two real computers, an
+old `v0.1.7` refusing the new vault on a real computer, and a rollback by
+`sotyware-deploy` on the real VM (only in its container test). The burst
+test's timing is left as it is in this release; it failed once on a busy
+Windows runner.
+
 ### Release 0.1.8 prepared (2026-12-03)
 
 The maintainer asked to release `v0.1.8` (`/release 0.1.8`) with what
