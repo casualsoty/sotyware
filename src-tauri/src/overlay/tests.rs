@@ -150,14 +150,6 @@ impl NotesStore for MemoryStore {
         d.docs.insert(name.into(), data.into());
         Ok(())
     }
-
-    fn delete_document(&mut self, name: &str) -> Result<(), StoreError> {
-        self.check()?;
-        let mut d = self.data.lock().unwrap();
-        d.writes += 1;
-        d.docs.remove(name);
-        Ok(())
-    }
 }
 
 /// What the fake window was asked, and its state.
@@ -905,7 +897,11 @@ fn settings_are_validated_and_a_reset_keeps_the_notes() {
     o.set_collapsed(true).unwrap();
     let reset = o.reset().unwrap();
     assert_eq!(reset, OverlaySettings::default());
-    assert_eq!(rig.store.doc("settings"), None);
+    // Stored as defaults, not deleted: absent settings would mean "never
+    // set" to the account's sync, which would bring the old ones back.
+    let stored: OverlaySettings =
+        serde_json::from_str(&rig.store.doc("settings").unwrap()).unwrap();
+    assert_eq!(stored, OverlaySettings::default());
     assert_eq!(
         rig.registered(),
         suggested(),

@@ -1,11 +1,18 @@
 // The dashboard's colour theme (ADR-035): follow the system, or always light
-// or dark. The choice is a per-device display preference: it is kept in the
-// webview's own storage (no Rust command, no database), read synchronously
-// before the first paint so the page never flashes the other theme, and
+// or dark. The choice is kept twice: in the webview's own storage, read
+// synchronously before the first paint so the page never flashes the other
+// theme, and by Rust (`appearance_theme`, `set_appearance_theme`), which the
+// sotyware account syncs to the user's other computers (ADR-058); after the
+// first paint the two are brought together, Rust's copy winning. It is
 // mirrored to the native window so its title bar matches (Windows, macOS,
 // GTK). Storage that is missing or throws (a private profile, cleared data)
 // only means the system theme is used.
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+
+/** #[tauri::command]s in src-tauri/src/features/mod.rs. */
+export const APPEARANCE_THEME = "appearance_theme";
+export const SET_APPEARANCE_THEME = "set_appearance_theme";
 
 export type ThemeChoice = "system" | "light" | "dark";
 
@@ -69,6 +76,51 @@ export async function applyWindowTheme(choice: ThemeChoice): Promise<void> {
   } catch {
     // No window (tests, the browser preview) or the permission is missing.
   }
+}
+
+/** The theme Rust keeps, or null if none was ever chosen or synced on this
+ * computer. Throws if Rust cannot be asked. */
+export async function storedTheme(): Promise<ThemeChoice | null> {
+  const value: unknown = await invoke(APPEARANCE_THEME);
+  return isChoice(value) ? value : null;
+}
+
+/** Gives Rust the user's choice, so it syncs; false if Rust refused it. */
+export async function storeTheme(choice: ThemeChoice): Promise<boolean> {
+  try {
+    await invoke(SET_APPEARANCE_THEME, { theme: choice });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Brings the page's copy and Rust's together and returns the theme in
+ * effect. Rust's wins (it may have been synced from another computer); a
+ * choice made before Rust kept one is handed to Rust once. */
+export async function reconcileTheme(
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null = safeStorage(),
+  root: HTMLElement = document.documentElement,
+): Promise<ThemeChoice> {
+  const local = loadTheme(storage);
+  let stored: ThemeChoice | null;
+  try {
+    stored = await storedTheme();
+  } catch {
+    return local;
+  }
+  if (stored === null) {
+    if (local !== "system") {
+      await storeTheme(local);
+    }
+    return local;
+  }
+  if (stored !== local) {
+    applyTheme(stored, root);
+    void applyWindowTheme(stored);
+    saveTheme(stored, storage);
+  }
+  return stored;
 }
 
 function safeStorage(): Storage | null {

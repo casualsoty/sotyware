@@ -109,6 +109,8 @@ struct Expected {
 
 /// The names of the two documents in `notes.sqlite3`.
 const SETTINGS_DOC: &str = "settings";
+/// The settings that stay on each computer when settings sync (ADR-058).
+const PLACEMENT_SETTINGS: &[&str] = &["width", "height", "anchor"];
 const STATE_DOC: &str = "state";
 
 // ------------------------------------------------------------- errors
@@ -213,7 +215,6 @@ pub trait NotesStore: Send {
     fn delete_note(&mut self, id: &str) -> Result<(), StoreError>;
     fn document(&mut self, name: &str) -> Result<Option<String>, StoreError>;
     fn save_document(&mut self, name: &str, data: &str) -> Result<(), StoreError>;
-    fn delete_document(&mut self, name: &str) -> Result<(), StoreError>;
 }
 
 // --------------------------------------------------------------- host
@@ -2034,6 +2035,48 @@ impl NotesOverlay {
         }
     }
 
+    /// The settings as the sotyware account syncs them (ADR-058): without
+    /// the size and corner a new overlay opens at, which belong to this
+    /// computer's screens; `None` until they were saved here, so a new
+    /// computer takes the account's instead of offering its defaults.
+    pub fn synced_settings(&self) -> Result<Option<serde_json::Value>> {
+        if self.with_store(|s| s.document(SETTINGS_DOC))?.is_none() {
+            return Ok(None);
+        }
+        let mut v = serde_json::to_value(&self.lock().settings).expect("serializes");
+        if let Some(m) = v.as_object_mut() {
+            for local in PLACEMENT_SETTINGS {
+                m.remove(*local);
+            }
+        }
+        Ok(Some(v))
+    }
+
+    /// Takes synced settings, keeping this computer's size and corner.
+    pub fn apply_synced_settings(&self, synced: &serde_json::Value) -> Result<()> {
+        let mut v = synced.clone();
+        let mine = serde_json::to_value(&self.lock().settings).expect("serializes");
+        let Some(m) = v.as_object_mut() else {
+            return Err(invalid("synced overlay settings are malformed"));
+        };
+        for local in PLACEMENT_SETTINGS {
+            m.insert((*local).to_owned(), mine[*local].clone());
+        }
+        let settings: OverlaySettings = serde_json::from_value(v)
+            .map_err(|e| invalid(format!("synced overlay settings cannot be used: {e}")))?;
+        let settings = settings.validated().map_err(invalid)?;
+        self.store_settings(&settings)?;
+        {
+            let mut inner = self.lock();
+            inner.settings = settings;
+            self.sync_hotkeys(&mut inner);
+            inner.reconcile_sets();
+        }
+        self.persist_state();
+        self.touch();
+        Ok(())
+    }
+
     /// Every note as stored, for the sotyware account's sync.
     pub fn synced_notes(&self) -> Result<Vec<Note>> {
         self.with_store(|s| s.notes())
@@ -2215,6 +2258,7 @@ impl NotesOverlay {
             self.replace_window(&settings);
         }
         self.touch();
+        self.edited();
         Ok(settings)
     }
 
@@ -2253,11 +2297,9 @@ impl NotesOverlay {
             programs,
             ..OverlaySettings::default()
         };
-        if settings.programs.is_empty() {
-            self.with_store(|s| s.delete_document(SETTINGS_DOC))?;
-        } else {
-            self.store_settings(&settings)?;
-        }
+        // Stored, not deleted: settings that are absent here are "never
+        // set", and the account's sync would bring the old ones back.
+        self.store_settings(&settings)?;
         {
             let mut track = lock_or(&self.track);
             track.latest = None;
@@ -2288,6 +2330,7 @@ impl NotesOverlay {
         self.replace_window(&settings);
         self.persist_state();
         self.touch();
+        self.edited();
         Ok(settings)
     }
 

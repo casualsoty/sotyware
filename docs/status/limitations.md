@@ -865,17 +865,29 @@ server only; no real provider was asked.
   storage keys at the providers after losing a computer.
 - **What syncs:** storage accounts, backup jobs and, in builds from
   `main` since 2026-12-03 (not yet released), the notes overlay's notes
-  and the autoclicker's macros (ADR-056). Favorites, recent items, the
+  and the autoclicker's macros (ADR-056) and settings (ADR-058): the
   overlay's settings and programs, the autoclicker's settings and
-  profiles, feature switches and the theme stay per device.
+  profiles, feature switches, the theme and favorites. Recent items, the
+  overlay's opening size, corner and window place and the active profile
+  stay per device.
+- **Two computers changing one setting before either syncs:** the one
+  that syncs first keeps its value, the other's change is dropped, with
+  no conflict copy to choose from (ADR-058). A computer joining the
+  account takes the account's settings, also ones it had set itself.
+- **A synced feature switch starts or stops the feature here,** the
+  autoclicker (keyboard and mouse input) and the notes overlay included.
+- **Settings sync does not need the service update:** in builds from
+  `main` they reach the vault at `accounts.sotyware.com` today, and the
+  privacy notice covers them only from 2027-01-02, so no release may
+  carry them before then.
 - **Notes and macros need the deployed service to have `/v1/items`**
   (migration 3, ADR-056); the service at `accounts.sotyware.com` does not
   have it yet. Until it does, they stay on each computer and the Account
   page says so (`syncNotice`).
-- **Once a vault holds a note or a macro, `v0.1.2` to `v0.1.7` stop
+- **Once a vault holds a note, a macro or a setting, `v0.1.2` to `v0.1.7` stop
   syncing** (they refuse the `sotyware-vault-doc-2` format, which keeps
   them from deleting what they do not know) until they are updated.
-- **A note or macro change syncs 30 seconds after the last edit**
+- **A change to a note, a macro or a setting syncs 30 seconds after the last edit**
   (ADR-057): a computer turned off within those seconds, or offline, has
   not sent it yet (the next sync does). A sync started this way is shown
   in the sidebar and the storage account list only after the shell's
@@ -1422,9 +1434,12 @@ server only; no real provider was asked.
 
 ## Dashboard (ADR-035)
 
-- **The theme is per webview profile:** it lives in the webview's
-  `localStorage`; clearing the webview data, a test profile or a new
-  computer starts from the system theme. It is not synced.
+- **The theme's first paint uses the webview's copy:** it lives in the
+  webview's `localStorage` too; after clearing the webview data the first
+  paint uses the system theme until the page has read Rust's copy (a
+  moment later). With a sotyware account it syncs (ADR-058); a theme
+  synced from another computer while Settings is open shows there when
+  Settings is opened again.
 - **On Linux a theme just chosen reaches the disk a moment later, through
   WebKit, not sotyware** (WebKitGTK 2.52.6, read in its source and
   measured on WSL2, 2026-11-18): WebKit's network process commits a

@@ -95,7 +95,11 @@ play (with its own playback settings if you like). Switch profiles at the
 top of the page; the shortcuts change at once. **Start with it** makes a
 profile the one sotyware starts with. Export and import profiles and
 macros as `.sotyware.json` files to move them to another computer; imported
-macro shortcuts are switched off until you turn them on.
+macro shortcuts are switched off until you turn them on. With a sotyware
+account set up for sync, builds from `main` (not yet a release) sync your
+macros, profiles and the autoclicker's settings to your other computers
+by themselves; which profile is active stays per computer. Switching the
+autoclicker on or off in Settings is synced too.
 
 ## Shortcuts
 

@@ -402,6 +402,8 @@ pub fn run() {
             operating_mode,
             features::list_features,
             features::set_feature_enabled,
+            features::appearance_theme,
+            features::set_appearance_theme,
             cloud::dashboard::list_cloud_providers,
             cloud::dashboard::list_cloud_accounts,
             cloud::dashboard::add_cloud_account,
@@ -905,6 +907,25 @@ pub fn run() {
     };
     notes.on_edit(changed(&account_link));
     automation.on_edit(changed(&account_link));
+    // Settings sync as well (ADR-058), profiles before the settings that
+    // name the default one; their changes start a sync the same way.
+    use account::settings as synced;
+    account_link.with_settings(Arc::new(synced::OverlaySettings(Arc::clone(&notes))));
+    account_link.with_settings(Arc::new(synced::AutoclickerProfiles(Arc::clone(
+        &automation,
+    ))));
+    account_link.with_settings(Arc::new(synced::AutoclickerSettings(Arc::clone(
+        &automation,
+    ))));
+    account_link.with_settings(Arc::new(synced::FeatureSwitches(app.handle().clone())));
+    account_link.with_settings(Arc::new(synced::Theme(app.handle().clone())));
+    if let Some(places) = app.try_state::<Arc<cloud::places::CloudPlaces>>() {
+        account_link.with_settings(Arc::new(synced::Favorites(Arc::clone(&places))));
+        places.on_edit(changed(&account_link));
+    }
+    if let Some(prefs) = app.try_state::<features::FeaturePreferences>() {
+        prefs.on_edit(changed(&account_link));
+    }
     app.manage(notes);
     app.manage(automation);
     // Where the dashboard was last (ADR-040): read now, applied in `setup`
@@ -1319,7 +1340,7 @@ mod tests {
         let cap = read_json("capabilities/default.json");
         assert_eq!(cap["windows"], serde_json::json!([DASHBOARD_LABEL]));
         // Widening the frontend's permissions is a design decision (ADR-013,
-        // ADR-014, ADR-018, ADR-019, ADR-020, ADR-022, ADR-030, ADR-031, ADR-032, ADR-033, ADR-035, ADR-036, ADR-040, ADR-041, ADR-043, ADR-049, ADR-050, ADR-052); update this test together with decisions.md. Hiding is granted
+        // ADR-014, ADR-018, ADR-019, ADR-020, ADR-022, ADR-030, ADR-031, ADR-032, ADR-033, ADR-035, ADR-036, ADR-040, ADR-041, ADR-043, ADR-049, ADR-050, ADR-052, ADR-058); update this test together with decisions.md. Hiding is granted
         // at runtime, in tray mode only (TRAY_MODE_CAPABILITY), and the window controls on Windows only
         // (title_bar::CAPABILITY).
         assert_eq!(
@@ -1328,6 +1349,8 @@ mod tests {
                 "allow-operating-mode",
                 "allow-list-features",
                 "allow-set-feature-enabled",
+                "allow-appearance-theme",
+                "allow-set-appearance-theme",
                 "allow-list-cloud-providers",
                 "allow-list-cloud-accounts",
                 "allow-add-cloud-account",

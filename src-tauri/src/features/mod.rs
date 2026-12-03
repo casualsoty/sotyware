@@ -213,7 +213,52 @@ pub fn set_feature_enabled(
     id: String,
     enabled: bool,
 ) -> Result<FeatureChange, String> {
-    switch_feature(&registry, &prefs, &id, enabled)
+    let change = switch_feature(&registry, &prefs, &id, enabled)?;
+    prefs.edited();
+    Ok(change)
+}
+
+/// A feature switch synced from another computer (ADR-058): switched and
+/// saved like the user's, without reporting a change. A feature this
+/// version does not have is left to the versions that do.
+pub(crate) fn apply_synced_switch(
+    registry: &FeatureRegistry,
+    prefs: &FeaturePreferences,
+    id: &str,
+    enabled: bool,
+) -> Result<(), String> {
+    let Some(info) = registry.info(id) else {
+        return Ok(());
+    };
+    if info.enabled == enabled {
+        return prefs.save_current(registry, id).map_err(|e| e.to_string());
+    }
+    let change = switch_feature(registry, prefs, id, enabled)?;
+    match change.save_error {
+        Some(e) => Err(e),
+        None => Ok(()),
+    }
+}
+
+/// The dashboard's theme as Rust keeps it (ADR-058): one of
+/// `preferences::THEMES`, or `null` if none was ever chosen or synced
+/// here. The page keeps its own copy for the first paint. Allowed by
+/// `allow-appearance-theme`.
+#[tauri::command]
+pub fn appearance_theme(prefs: State<'_, FeaturePreferences>) -> Option<String> {
+    prefs.theme()
+}
+
+/// Saves the theme the user picked, so the sotyware account can sync it.
+/// Allowed by `allow-set-appearance-theme`.
+#[tauri::command(async)]
+pub fn set_appearance_theme(
+    prefs: State<'_, FeaturePreferences>,
+    theme: String,
+) -> Result<(), String> {
+    prefs.save_theme(&theme).map_err(|e| e.to_string())?;
+    prefs.edited();
+    Ok(())
 }
 
 #[cfg(test)]

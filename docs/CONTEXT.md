@@ -95,8 +95,10 @@ does not work is in [limitations.md](status/limitations.md).
   ADR-045, [accounts.md](architecture/accounts.md),
   [privacy notice](user/privacy.md)): optional account; storage accounts
   and backup jobs synced in a vault encrypted under a random account key,
-  notes and macros as encrypted items the vault refers to (ADR-056, on
-  `main` only, the service not yet deployed with it),
+  notes and macros as encrypted items the vault refers to (ADR-056) and
+  settings, favorites and the theme as vault records (ADR-058), on `main`
+  only, not before 2027-01-02 (privacy notice; service not yet deployed
+  with items),
   wrapped by a recovery key and sealed to each enrolled device; a password
   never unlocks it. An enrolled device syncs on events (startup, focus,
   local changes). The service (`server/`) runs at
@@ -172,7 +174,7 @@ Full map: [repository-map.md](architecture/repository-map.md).
   `tray::unavailable_reason()` (Linux, typed `ksni`/`zbus` errors) may
   select dashboard-only mode; every other error stays fatal. No retries or
   polling.
-- The frontend reaches Rust only through **150 custom commands** (listed in
+- The frontend reaches Rust only through **152 custom commands** (listed in
   [overview.md](architecture/overview.md#components-and-boundaries)), one
   `allow-<command>` permission each, no `dialog:`/`fs:`/`updater:`
   permission and no custom events (progress goes over per-call channels),

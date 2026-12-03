@@ -9,6 +9,8 @@
     "allow-operating-mode",
     "allow-list-features",
     "allow-set-feature-enabled",
+    "allow-appearance-theme",
+    "allow-set-appearance-theme",
     "allow-list-cloud-providers",
     "allow-list-cloud-accounts",
     "allow-add-cloud-account",

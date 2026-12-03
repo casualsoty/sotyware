@@ -20,6 +20,7 @@
   import Settings from "./Settings.svelte";
   import Sidebar from "./Sidebar.svelte";
   import TitleBar from "./TitleBar.svelte";
+  import { reconcileTheme } from "./theme";
   import { UpdatesModel } from "./updatesModel.svelte";
 
   // The dashboard shell (docs/architecture/frontend.md): a sidebar with the
@@ -199,6 +200,8 @@
       accountsGeneration += 1;
       await loadAccounts();
     }
+    // A sync may have brought another computer's theme (ADR-058).
+    await reconcileTheme();
   }
 
   async function loadChrome(): Promise<void> {

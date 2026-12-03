@@ -174,7 +174,11 @@ its own name. The brand mark in the sidebar and About is the application
 icon's 32 px drawing (`src-tauri/icons/source/sotyware-32.svg`).
 
 **Theme** (`src/theme.ts`): `system` (default), `light` or `dark`, saved
-under `sotyware.theme.v1` in the webview's `localStorage`, applied before
+under `sotyware.theme.v1` in the webview's `localStorage` and, since
+2026-12-03, by Rust too (`set_appearance_theme`, in `preferences.sqlite3`)
+so the sotyware account syncs it (ADR-058). After the first paint and
+after each sync the page asks Rust (`appearance_theme`) and takes its
+value; a choice made before Rust kept one is handed over once. Applied before
 the first paint as `data-theme` on `<html>`, and passed to the window's
 `setTheme` so the title bar matches. Storage that is unavailable or throws
 only means the system theme; Settings says when a choice could not be

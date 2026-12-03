@@ -64,6 +64,9 @@ fn place(row: &PlaceRow) -> Place {
 /// The places database, or why it cannot be used.
 pub struct CloudPlaces {
     store: Mutex<Result<SqlitePlacesStore, String>>,
+    /// Told when the user changes a favorite, so the sotyware account's
+    /// sync follows (ADR-057, ADR-058). Set once in `run()`.
+    on_edit: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
 fn now_ms() -> i64 {
@@ -91,7 +94,44 @@ impl CloudPlaces {
                 eprintln!("sotyware: favorites and recent items are not available: {m}");
                 m
             })),
+            on_edit: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Sets what is told of the user's favorite changes. Once.
+    pub fn on_edit(&self, f: impl Fn() + Send + Sync + 'static) {
+        let _ = self.on_edit.set(Box::new(f));
+    }
+
+    /// Every favorite, `(account, path, bucket)`, for the sotyware
+    /// account's sync (ADR-058). Recent items stay on this computer.
+    pub fn synced_favorites(&self) -> Result<Vec<(String, String, String)>, CommandError> {
+        self.with(|s| s.favorites())
+    }
+
+    /// Adds a favorite synced from another computer (kept as it is if it
+    /// exists).
+    pub fn apply_synced_favorite(
+        &self,
+        account: &str,
+        bucket: &str,
+        path: &str,
+    ) -> Result<(), CommandError> {
+        check(path, bucket)?;
+        if self
+            .list(account)?
+            .favorites
+            .iter()
+            .any(|f| f.path == path && f.bucket == bucket)
+        {
+            return Ok(());
+        }
+        self.with(|s| s.put(account, "favorite", path, bucket, now_ms(), usize::MAX))
+    }
+
+    /// Removes a favorite removed on another computer.
+    pub fn remove_synced_favorite(&self, account: &str, path: &str) -> Result<(), CommandError> {
+        self.with(|s| s.remove(account, "favorite", Some(path)))
     }
 
     fn with<T>(
@@ -148,6 +188,9 @@ impl CloudPlaces {
             self.with(|s| s.put(account, "favorite", path, bucket, now_ms(), usize::MAX))?;
         } else {
             self.with(|s| s.remove(account, "favorite", Some(path)))?;
+        }
+        if let Some(f) = self.on_edit.get() {
+            f();
         }
         self.list(account)
     }

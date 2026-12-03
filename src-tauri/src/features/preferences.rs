@@ -40,7 +40,20 @@ pub trait PreferenceStore: Send {
     /// Stores one choice atomically: afterwards the old or the new value is
     /// stored, never anything else.
     fn save(&mut self, id: &str, enabled: bool) -> Result<(), StoreError>;
+
+    /// The dashboard's theme as last chosen (ADR-058), if ever.
+    fn load_theme(&mut self) -> Result<Option<String>, StoreError> {
+        Ok(None)
+    }
+
+    /// Stores the dashboard's theme.
+    fn save_theme(&mut self, _theme: &str) -> Result<(), StoreError> {
+        Err(StoreError::new("this store keeps no theme"))
+    }
 }
+
+/// The dashboard's themes, as `src/theme.ts` names them.
+pub const THEMES: &[&str] = &["system", "light", "dark"];
 
 enum Slot {
     Open(Box<dyn PreferenceStore>),
@@ -56,6 +69,14 @@ enum Slot {
 pub struct FeaturePreferences {
     /// What was stored at startup, for the features that exist.
     stored: HashMap<String, bool>,
+    /// What is stored now: the startup's, and every choice saved since
+    /// (what the sotyware account syncs, ADR-058).
+    chosen: Mutex<HashMap<String, bool>>,
+    /// The dashboard's theme, if one was ever chosen here or synced.
+    theme: Mutex<Option<String>>,
+    /// Told when the user switches a feature or picks a theme, so the
+    /// sotyware account's sync follows (ADR-057). Set once in `run()`.
+    on_edit: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
     /// Why nothing could be loaded; then every feature uses its default.
     load_error: Option<StoreError>,
     /// One lock for every save: a save reads the feature's current state and
@@ -77,7 +98,14 @@ impl FeaturePreferences {
     pub fn load(store: Result<Box<dyn PreferenceStore>, StoreError>, known_ids: &[&str]) -> Self {
         let loaded = store.and_then(|mut store| store.load().map(|rows| (store, rows)));
         match loaded {
-            Ok((store, rows)) => {
+            Ok((mut store, rows)) => {
+                let theme = store
+                    .load_theme()
+                    .unwrap_or_else(|e| {
+                        eprintln!("sotyware: the theme cannot be read: {e}");
+                        None
+                    })
+                    .filter(|t| THEMES.contains(&t.as_str()));
                 let mut stored = HashMap::new();
                 for (id, enabled) in rows {
                     if known_ids.contains(&id.as_str()) {
@@ -89,7 +117,10 @@ impl FeaturePreferences {
                     }
                 }
                 Self {
+                    chosen: Mutex::new(stored.clone()),
                     stored,
+                    theme: Mutex::new(theme),
+                    on_edit: std::sync::OnceLock::new(),
                     load_error: None,
                     store: Mutex::new(Slot::Open(store)),
                 }
@@ -98,6 +129,9 @@ impl FeaturePreferences {
                 eprintln!("sotyware: feature preferences unavailable, using defaults: {e}");
                 Self {
                     stored: HashMap::new(),
+                    chosen: Mutex::new(HashMap::new()),
+                    theme: Mutex::new(None),
+                    on_edit: std::sync::OnceLock::new(),
                     load_error: Some(e.clone()),
                     store: Mutex::new(Slot::Unavailable(e)),
                 }
@@ -136,7 +170,48 @@ impl FeaturePreferences {
         let Some(info) = registry.info(id) else {
             return Err(StoreError::new(format!("unknown feature '{id}'")));
         };
-        store.save(id, info.enabled)
+        store.save(id, info.enabled)?;
+        lock(&self.chosen).insert(id.to_owned(), info.enabled);
+        Ok(())
+    }
+
+    /// Every stored choice, by feature id.
+    pub fn chosen(&self) -> HashMap<String, bool> {
+        lock(&self.chosen).clone()
+    }
+
+    /// The theme last chosen (or synced), if any.
+    pub fn theme(&self) -> Option<String> {
+        lock(&self.theme).clone()
+    }
+
+    /// Saves the theme (one of [`THEMES`]).
+    pub fn save_theme(&self, theme: &str) -> Result<(), StoreError> {
+        if !THEMES.contains(&theme) {
+            return Err(StoreError::new(format!("unknown theme '{theme}'")));
+        }
+        let mut slot = lock(&self.store);
+        match &mut *slot {
+            Slot::Open(store) => store.save_theme(theme)?,
+            Slot::Unavailable(e) => {
+                return Err(StoreError::new(format!("preferences are unavailable: {e}")));
+            }
+            Slot::Closed => return Err(StoreError::new("sotyware is quitting")),
+        }
+        *lock(&self.theme) = Some(theme.to_owned());
+        Ok(())
+    }
+
+    /// Sets what is told of the user's changes. Once.
+    pub fn on_edit(&self, f: impl Fn() + Send + Sync + 'static) {
+        let _ = self.on_edit.set(Box::new(f));
+    }
+
+    /// The user switched a feature or picked a theme.
+    pub fn edited(&self) {
+        if let Some(f) = self.on_edit.get() {
+            f();
+        }
     }
 
     /// Exit: waits for a save in progress, then refuses further saves. Every
@@ -337,6 +412,41 @@ mod tests {
         assert_eq!(store.get("a"), Some(false));
         switch_feature(&registry, &prefs, "a", true).unwrap();
         assert_eq!(store.get("a"), Some(true));
+    }
+
+    #[test]
+    fn synced_switches_are_applied_and_saved_and_only_choices_are_offered() {
+        let store = MemoryStore::with(&[("a", true)]);
+        let (registry, prefs) = start(
+            vec![Flag::boxed("a", false), Flag::boxed("b", false)],
+            store.boxed(),
+        );
+        // Only what the user chose is offered to the account.
+        assert_eq!(prefs.chosen(), HashMap::from([("a".to_owned(), true)]));
+        super::super::apply_synced_switch(&registry, &prefs, "b", true).unwrap();
+        assert_eq!(state(&registry, "b"), FeatureState::Running);
+        assert_eq!(store.get("b"), Some(true));
+        // Already as synced: saved, so it counts as chosen here too.
+        super::super::apply_synced_switch(&registry, &prefs, "a", true).unwrap();
+        assert_eq!(prefs.chosen().len(), 2);
+        // A feature this version lacks is left alone.
+        super::super::apply_synced_switch(&registry, &prefs, "newer", true).unwrap();
+        assert_eq!(store.get("newer"), None);
+    }
+
+    #[test]
+    fn the_theme_is_kept_only_where_the_store_can_keep_it() {
+        let (_, prefs) = start(
+            vec![Flag::boxed("a", false)],
+            MemoryStore::default().boxed(),
+        );
+        assert_eq!(prefs.theme(), None);
+        assert!(
+            prefs.save_theme("dark").is_err(),
+            "this store keeps no theme"
+        );
+        assert_eq!(prefs.theme(), None);
+        assert!(prefs.save_theme("purple").is_err());
     }
 
     #[test]

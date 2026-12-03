@@ -79,11 +79,12 @@ chosen once at startup ([lifecycle.md](lifecycle.md#operating-modes)).
 
 Boundaries that hold today:
 
-- **Frontend ↔ Rust.** The frontend reaches Rust through 150 custom commands
+- **Frontend ↔ Rust.** The frontend reaches Rust through 152 custom commands
   and Tauri's window API. The commands are `operating_mode` (read-only, returns
   `"tray"` or `"dashboard-only"`), `list_features` (read-only),
   `set_feature_enabled` (switches one feature through the registry's lifecycle
-  rules) and the cloud account commands `list_cloud_providers`,
+  rules), `appearance_theme` and `set_appearance_theme` (the theme Rust
+  keeps for the account's sync, ADR-058) and the cloud account commands `list_cloud_providers`,
   `list_cloud_accounts`, `add_cloud_account`, `update_cloud_account`,
   `remove_cloud_account`, `check_cloud_account`
   ([cloud-storage.md](cloud-storage.md#dashboard)), and `list_cloud_folder`

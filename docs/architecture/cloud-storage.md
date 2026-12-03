@@ -1157,7 +1157,9 @@ extensions, size and date ranges) apply to the loaded entries only.
 `CloudProperties.svelte` shows properties, the preview and share links;
 `CloudBulkDownload.svelte` the several-item downloads; `CloudDeleted.svelte`
 the deleted items. Favorites and recent items (folders opened, files
-previewed or downloaded; 30 kept) live in `cloud-places.sqlite3`.
+previewed or downloaded; 30 kept) live in `cloud-places.sqlite3`. With
+a sotyware account the favorites sync, by account and path (ADR-058,
+[accounts.md](accounts.md#settings)); recent items stay on each computer.
 
 ## Operation journal and recovery
 

@@ -416,8 +416,9 @@ notes open), `shortcuts` (one `{ chord, enabled }` per action),
 absent in older settings, read as none; a program saved without an id
 gets `program-…`). The overlay's opacity control saves `opacity` too.
 Settings a newer sotyware stored are not read and left alone until the
-user saves. A reset deletes the document (the defaults again; with
-programs, the defaults with them), forgets the place, expands an open
+user saves. A reset stores the defaults (with the programs; since
+2026-12-03 stored, not deleted, so the account's sync cannot bring the
+old settings back), forgets the place, expands an open
 overlay, puts it at its default place and mode; the notes and the
 programs stay.
 
@@ -445,7 +446,12 @@ backed up by sotyware. With a sotyware account they sync to the user's
 other computers as encrypted sync items (ADR-056,
 [accounts.md](accounts.md#sync-items)): `NotesOverlay::synced_notes`,
 `apply_synced_note` and `remove_synced_note`, whether or not the feature
-runs; a synced change makes both windows read the notes again.
+runs; a synced change makes both windows read the notes again. Its
+settings and programs sync too, once saved here (ADR-058,
+[accounts.md](accounts.md#settings), `synced_settings`,
+`apply_synced_settings`), except `width`, `height` and `anchor`, which
+belong to each computer's screens; a synced change re-registers the
+shortcuts and the program note sets.
 
 ## Commands
 

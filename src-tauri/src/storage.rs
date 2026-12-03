@@ -15,7 +15,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 use crate::backup::{BackupStore, RunRow};
 
@@ -41,6 +41,12 @@ pub const MIGRATIONS: &[&str] = &[
     "CREATE TABLE feature_preferences (
         feature_id TEXT PRIMARY KEY NOT NULL,
         enabled INTEGER NOT NULL CHECK (enabled IN (0, 1))
+    ) STRICT;",
+    // 2: the dashboard's theme, kept by Rust so the sotyware account can
+    // sync it (ADR-058); one row per setting.
+    "CREATE TABLE appearance (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL
     ) STRICT;",
 ];
 
@@ -170,6 +176,28 @@ impl PreferenceStore for SqliteStore {
             )
             .map(drop)
             .map_err(sql_error("cannot save"))
+    }
+
+    fn load_theme(&mut self) -> Result<Option<String>, StoreError> {
+        self.conn
+            .query_row(
+                "SELECT value FROM appearance WHERE key = 'theme'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_error("cannot read the theme"))
+    }
+
+    fn save_theme(&mut self, theme: &str) -> Result<(), StoreError> {
+        self.conn
+            .execute(
+                "INSERT INTO appearance (key, value) VALUES ('theme', ?1)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                [theme],
+            )
+            .map(drop)
+            .map_err(sql_error("cannot save the theme"))
     }
 }
 
@@ -443,6 +471,20 @@ impl SqlitePlacesStore {
         r.map(drop).map_err(sql_error("cannot remove the place"))
     }
 
+    /// Every favorite of every account: `(account, path, bucket)`, by
+    /// account and path.
+    pub fn favorites(&self) -> Result<Vec<(String, String, String)>, StoreError> {
+        let read = || -> rusqlite::Result<Vec<(String, String, String)>> {
+            let mut stmt = self.conn.prepare(
+                "SELECT account_id, path, bucket FROM places WHERE kind = 'favorite'
+                 ORDER BY account_id, path",
+            )?;
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect()
+        };
+        read().map_err(sql_error("cannot read the favorites"))
+    }
+
     /// Forgets everything of `account` (it was removed).
     pub fn forget(&mut self, account: &str) -> Result<(), StoreError> {
         self.conn
@@ -639,7 +681,6 @@ pub fn open_account_state(
 
 impl crate::account::StateStore for SqliteAccountState {
     fn load(&mut self) -> Result<Option<String>, StoreError> {
-        use rusqlite::OptionalExtension;
         self.conn
             .query_row("SELECT state FROM account_state WHERE id = 1", [], |r| {
                 r.get(0)
@@ -701,7 +742,6 @@ pub fn open_update_state(
 
 impl crate::account::StateStore for SqliteUpdateState {
     fn load(&mut self) -> Result<Option<String>, StoreError> {
-        use rusqlite::OptionalExtension;
         self.conn
             .query_row("SELECT state FROM update_state WHERE id = 1", [], |r| {
                 r.get(0)
@@ -765,7 +805,6 @@ pub fn open_window_state(
 
 impl crate::account::StateStore for SqliteWindowState {
     fn load(&mut self) -> Result<Option<String>, StoreError> {
-        use rusqlite::OptionalExtension;
         self.conn
             .query_row("SELECT state FROM window_state WHERE id = 1", [], |r| {
                 r.get(0)
@@ -1209,8 +1248,11 @@ mod tests {
         let mut store = SqliteStore::open_in(&nested).unwrap();
         assert_eq!(store.load().unwrap(), []);
         assert!(nested.join(FILE_NAME).is_file());
-        assert_eq!(version(&nested.join(FILE_NAME)), 1);
-        assert_eq!(tables(&nested.join(FILE_NAME)), ["feature_preferences"]);
+        assert_eq!(version(&nested.join(FILE_NAME)), 2);
+        assert_eq!(
+            tables(&nested.join(FILE_NAME)),
+            ["appearance", "feature_preferences"]
+        );
     }
 
     #[test]
@@ -1274,7 +1316,15 @@ mod tests {
 
     // --- migrations ---------------------------------------------------------
 
-    const V2: &str = "ALTER TABLE feature_preferences ADD COLUMN note TEXT";
+    /// A migration a later sotyware might add after the real ones.
+    const NEXT: &str = "ALTER TABLE feature_preferences ADD COLUMN note TEXT";
+    const CURRENT: i64 = MIGRATIONS.len() as i64;
+
+    fn with_next() -> Vec<&'static str> {
+        let mut m = MIGRATIONS.to_vec();
+        m.push(NEXT);
+        m
+    }
 
     #[test]
     fn reopening_a_current_database_runs_no_migration() {
@@ -1286,7 +1336,7 @@ mod tests {
         // Migration 1 would fail on an existing table if it ran again.
         let mut store = SqliteStore::open(&dir.db()).unwrap();
         assert_eq!(store.load().unwrap(), [("a".to_owned(), false)]);
-        assert_eq!(version(&dir.db()), 1);
+        assert_eq!(version(&dir.db()), CURRENT);
     }
 
     #[test]
@@ -1296,8 +1346,8 @@ mod tests {
             .unwrap()
             .save("a", false)
             .unwrap();
-        let mut store = SqliteStore::open_with(&dir.db(), &[MIGRATIONS[0], V2]).unwrap();
-        assert_eq!(version(&dir.db()), 2);
+        let mut store = SqliteStore::open_with(&dir.db(), &with_next()).unwrap();
+        assert_eq!(version(&dir.db()), CURRENT + 1);
         assert_eq!(store.load().unwrap(), [("a".to_owned(), false)]);
         let conn = Connection::open(dir.db()).unwrap();
         let note: Option<String> = conn
@@ -1309,16 +1359,23 @@ mod tests {
     #[test]
     fn a_failing_migration_changes_nothing() {
         let dir = TestDir::new("rollback");
-        let e = SqliteStore::open_with(&dir.db(), &[MIGRATIONS[0], "NOT SQL"])
+        let mut broken = MIGRATIONS.to_vec();
+        broken.push("NOT SQL");
+        let e = SqliteStore::open_with(&dir.db(), &broken)
             .err()
             .expect("fails");
-        assert!(e.to_string().contains("schema update to version 2"), "{e}");
-        // Step 1 ran inside the same transaction and was rolled back with it.
+        assert!(
+            e.to_string()
+                .contains(&format!("schema update to version {}", CURRENT + 1)),
+            "{e}"
+        );
+        // The steps before ran inside the same transaction and were rolled
+        // back with it.
         assert_eq!(version(&dir.db()), 0);
         assert!(tables(&dir.db()).is_empty());
         // The real migrations still work on the untouched file.
         SqliteStore::open(&dir.db()).unwrap();
-        assert_eq!(version(&dir.db()), 1);
+        assert_eq!(version(&dir.db()), CURRENT);
     }
 
     #[test]
@@ -1336,7 +1393,7 @@ mod tests {
         let e = SqliteStore::open(&dir.db()).err().expect("refused");
         assert!(
             e.to_string()
-                .contains("schema version 7 is not supported by this sotyware (newest: 1)"),
+                .contains("schema version 7 is not supported by this sotyware (newest: 2)"),
             "{e}"
         );
         assert_eq!(fs::read(dir.db()).unwrap(), before);
@@ -1763,10 +1820,27 @@ mod tests {
 
     #[test]
     fn the_preferences_database_is_not_changed_by_the_accounts_store() {
-        // The proof of concept keeps its own file; the released preferences
-        // schema stays at its version.
-        assert_eq!(MIGRATIONS.len(), 1);
+        // The proof of concept keeps its own file; the preferences schema
+        // changed only for the theme (ADR-058).
+        assert_eq!(MIGRATIONS.len(), 2);
         assert_ne!(ACCOUNTS_FILE_NAME, FILE_NAME);
+    }
+
+    #[test]
+    fn a_version_1_preferences_database_keeps_its_choices_and_gains_the_theme() {
+        let dir = TestDir::new("prefs-v2");
+        let path = dir.0.join(FILE_NAME);
+        let mut v1 = SqliteStore::open_with(&path, &MIGRATIONS[..1]).unwrap();
+        v1.save("autoclicker", true).unwrap();
+        drop(v1);
+        let mut v2 = SqliteStore::open(&path).unwrap();
+        assert_eq!(v2.load().unwrap(), [("autoclicker".to_owned(), true)]);
+        assert_eq!(v2.load_theme().unwrap(), None);
+        v2.save_theme("dark").unwrap();
+        v2.save_theme("light").unwrap();
+        drop(v2);
+        let mut again = SqliteStore::open(&path).unwrap();
+        assert_eq!(again.load_theme().unwrap().as_deref(), Some("light"));
     }
 
     #[cfg(unix)]

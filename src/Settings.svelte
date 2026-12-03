@@ -5,7 +5,16 @@
   import type { SettingsTab } from "./navigation";
   import NotesOverlaySettings from "./NotesOverlaySettings.svelte";
   import type { OverlayModel } from "./overlayModel.svelte";
-  import { applyTheme, applyWindowTheme, loadTheme, saveTheme, THEME_CHOICES, type ThemeChoice } from "./theme";
+  import {
+    applyTheme,
+    applyWindowTheme,
+    loadTheme,
+    reconcileTheme,
+    saveTheme,
+    storeTheme,
+    THEME_CHOICES,
+    type ThemeChoice,
+  } from "./theme";
   import Updates from "./Updates.svelte";
   import type { UpdatesModel } from "./updatesModel.svelte";
 
@@ -39,12 +48,21 @@
 
   let theme = $state<ThemeChoice>(loadTheme());
   let themeSaveFailed = $state(false);
+  let themeSyncFailed = $state(false);
 
-  function chooseTheme(choice: ThemeChoice): void {
+  $effect(() => {
+    // The theme may have come from another computer (ADR-058).
+    void reconcileTheme().then((t) => {
+      theme = t;
+    });
+  });
+
+  async function chooseTheme(choice: ThemeChoice): Promise<void> {
     theme = choice;
     applyTheme(choice);
     void applyWindowTheme(choice);
     themeSaveFailed = !saveTheme(choice);
+    themeSyncFailed = !(await storeTheme(choice));
   }
 
   function onTabKey(event: KeyboardEvent): void {
@@ -95,7 +113,7 @@
           <div class="themes" role="radiogroup" aria-label="Theme">
             {#each THEME_CHOICES as c (c.id)}
               <label class="theme" class:chosen={theme === c.id}>
-                <input type="radio" name="theme" value={c.id} checked={theme === c.id} onchange={() => chooseTheme(c.id)} />
+                <input type="radio" name="theme" value={c.id} checked={theme === c.id} onchange={() => void chooseTheme(c.id)} />
                 <span class="swatch {c.id}" aria-hidden="true"><span></span></span>
                 <span class="theme-name"><Icon name={THEME_ICONS[c.id]} size={14} />{c.label}</span>
               </label>
@@ -104,6 +122,10 @@
           {#if themeSaveFailed}
             <p class="callout warning" role="status">
               The theme could not be saved on this computer; it applies until sotyware quits.
+            </p>
+          {:else if themeSyncFailed}
+            <p class="callout warning" role="status">
+              The theme could not be saved for your sotyware account; your other computers keep theirs.
             </p>
           {/if}
         </section>

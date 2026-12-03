@@ -429,7 +429,14 @@ computers as an encrypted sync item (`Automation::synced_macros`,
 runs. A synced macro keeps its id, its shortcut as set (one that clashes
 here shows as not registered) and its absolute screen positions, which
 may not suit another computer's screens; a macro that is playing is
-removed only after it stopped. Settings and profiles stay per computer.
+removed only after it stopped. The shared settings and the profiles
+sync as settings (ADR-058, [accounts.md](accounts.md#settings),
+`synced_settings`, `synced_profiles` and their `apply_`/`remove_`
+counterparts): the untouched "Default" a first start makes is not
+offered and gives way to a synced profile of the same name; settings
+still as at the first start are not offered either; the active profile
+stays per computer. Shortcut clashes a synced profile or setting brings
+are settled at registration, as at startup.
 
 ## Commands
 

@@ -3393,3 +3393,60 @@ focus, a storage account change and "Sync now"). Code:
 - **Consequences:** the sidebar's sync state and the storage account
   list catch up at the shell's next status read or sync. Settings that
   will sync later report through the same hook.
+
+## ADR-058: Settings sync as vault records; the vault's value wins and a setting never set is no opinion
+
+Status: Accepted (2026-12-03). Extends ADR-032 and ADR-056; changes
+ADR-035 (the theme was a per-webview preference with no Rust command) and
+ADR-015 (`preferences.sqlite3` schema version 2). Code:
+`src-tauri/src/account/settings.rs`, `local_settings` and
+`apply_settings` in `account/mod.rs`, `vault::SETTING_KINDS`, the
+`synced_*`/`apply_synced_*` methods of `NotesOverlay`, `Automation`,
+`CloudPlaces` and `FeaturePreferences`, commands `appearance_theme` and
+`set_appearance_theme`. Details: [accounts.md](accounts.md#settings).
+
+- **Context:** the maintainer wants as much as possible to survive a
+  change of computer through the sotyware account, and chose on
+  2026-12-03 to sync the notes overlay's settings (without its window
+  placement and size), the autoclicker's settings and profiles, every
+  feature switch, the theme and the favorites. All are small, so they are
+  vault records, not sync items.
+- **Decision:**
+  - One record per setting (`overlay-settings:default`,
+    `autoclicker-settings:default`, `autoclicker-profile:<id>`,
+    `feature:<id>`, `appearance:theme`, `favorite:<hash>`), each kind
+    behind a `SettingSource`. Records of these kinds need
+    `sotyware-vault-doc-2`, like sync items, because `v0.1.2` to `v0.1.7`
+    would delete them.
+  - A setting never set on a computer is not exported, and its record
+    stands as in the vault: a computer joining the account takes the
+    account's settings instead of overwriting them with its defaults.
+    "Never set" is what each store can tell: overlay settings never
+    saved, autoclicker settings and profile as at the first start, a
+    feature with no stored choice, no theme in Rust. Only profiles and
+    favorites can be deleted. The overlay's reset now stores the defaults
+    instead of deleting the document, so a reset is a change, not "never
+    set".
+  - When two computers changed a setting differently, the vault's value
+    (the computer that synced first) wins, with no conflict copy:
+    settings are small and a copy of a feature switch or a theme is
+    nothing a user should have to choose between.
+  - A synced value a computer cannot take is held: not offered back
+    while that computer's value is unchanged, so versions cannot undo
+    each other.
+  - The theme moves into Rust (`preferences.sqlite3`, migration 2) behind
+    two commands (152 in all); the page keeps its own copy for the first
+    paint and takes Rust's after it.
+  - Every feature switch syncs, the autoclicker and the notes overlay
+    included, at the maintainer's choice (2026-12-03), knowing that
+    turning one on at one computer turns it on at the others.
+- **Rejected:** syncing settings as one record (every change would
+  conflict with every other); conflict copies for settings (no UI value);
+  per-setting modification times in each store (more storage changes for
+  little gain over "first to sync wins", now that changes sync within 30
+  seconds, ADR-057).
+- **Consequences:** a concurrent change on two offline computers loses
+  one; a downgrade below this version ignores `preferences.sqlite3`
+  (newer schema) until upgraded again; the privacy notice covers settings
+  only from 2027-01-02, and since they need no service change, no release
+  may carry this before then.

@@ -179,13 +179,6 @@ impl NotesStore for SqliteNotesStore {
             .map(drop)
             .map_err(sql_error("cannot save the overlay's settings"))
     }
-
-    fn delete_document(&mut self, name: &str) -> Result<(), StoreError> {
-        self.conn
-            .execute("DELETE FROM overlay_documents WHERE name = ?1", [name])
-            .map(drop)
-            .map_err(sql_error("cannot reset the overlay's settings"))
-    }
 }
 
 #[cfg(test)]
@@ -289,8 +282,6 @@ mod tests {
         );
         s.delete_note("a").unwrap();
         assert_eq!(s.notes().unwrap().len(), 2);
-        s.delete_document("state").unwrap();
-        assert_eq!(s.document("state").unwrap(), None);
     }
 
     #[test]

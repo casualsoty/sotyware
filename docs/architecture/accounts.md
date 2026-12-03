@@ -73,8 +73,9 @@ AAD = `sotyware-vault|v1|<account id>|<kid>`. Clients refuse any other
   "records": {
     "storage-account:<id>": { "rev": 3, "updatedAt": "…", "device": "…", "deleted": false,
        "data": { "config": { …AccountConfig… }, "credentials": { "accessKeyId": "…", "secretAccessKey": "…" } } },
-    "favorite:<account>:<path>": { … },
-    "backup-job:<id>": { … }
+    "backup-job:<id>": { … },
+    "favorite:<hash of account and path>": { … "data": { "account": "…", "bucket": "…", "path": "…" } },
+    "feature:<feature id>": { … "data": { "enabled": true } }
   } }
 ```
 
@@ -82,17 +83,62 @@ Synced: provider type, display name, region, endpoint, addressing, buckets,
 transfer limit, credentials (only inside the ciphertext), backup job
 definitions (source/destination by account id, schedule, retention), and
 as [sync items](#sync-items) the notes overlay's notes and the
-autoclicker's macros (ADR-056). Not synced: local paths, temporary files,
-journal entries, running operations, SQLite internals, recent items and
-favorites, settings (the overlay's, the autoclicker's settings and
-profiles, feature switches, theme).
+autoclicker's macros (ADR-056), and [settings](#settings) (ADR-058).
+Not synced: local paths, temporary files, journal entries, running
+operations, SQLite internals, recent items, the overlay's opening size
+and corner and its window placement, the active autoclicker profile.
 
-A vault that holds a note or a macro is written as
+A vault that holds anything but storage accounts and backup jobs (a
+note, a macro, a setting) is written as
 `"format": "sotyware-vault-doc-2"` (else `sotyware-vault-doc`): `v0.1.2`
 to `v0.1.7` refuse it, because they would take records they do not know
 for deletions on their computer and remove them everywhere. A sync
 tombstones, applies and replaces only the kinds it knows
 (`vault::KNOWN_KINDS`); records of other kinds stay as they are.
+
+### Settings
+
+Since 2026-12-03 (ADR-058), on `main` only, settings are small records in
+the vault (`src-tauri/src/account/settings.rs`, one `SettingSource` each,
+applied in this order):
+
+| Record | What |
+| --- | --- |
+| `overlay-settings:default` | the notes overlay's settings and programs, without `width`, `height`, `anchor` (each computer keeps its own) |
+| `autoclicker-profile:<id>` | one profile; the untouched "Default" sotyware makes at the first start is not synced |
+| `autoclicker-settings:default` | the shared settings (emergency stop, failsafe corners, countdown, recording options, default profile) |
+| `feature:<id>` | `{ "enabled" }`, for each feature the user switched |
+| `appearance:theme` | `{ "theme" }`: `system`, `light` or `dark` |
+| `favorite:<hash>` | `{ "account", "bucket", "path" }`, the id a SHA-256 of account and path |
+
+- **Never set means no opinion.** A setting this computer never set is
+  not exported (overlay settings never saved, autoclicker settings and
+  profile as at the first start, a feature never switched, no theme
+  chosen), and its record stays as the vault has it. So a computer
+  joining the account takes the account's settings instead of offering
+  its defaults. Only profiles and favorites can be deleted; a missing
+  record of another kind is never a deletion.
+- **The vault's value wins on a concurrent change.** When two computers
+  changed one setting differently since they last synced, the one that
+  synced first keeps it; no conflict copy is made (`vault::SETTING_KINDS`).
+  A computer that never synced a setting before counts as having changed
+  it, so it takes the account's.
+- **Held settings.** A synced value this computer cannot take (from a
+  newer sotyware, an invalid profile) is named in `syncNotice` and held
+  (`LocalState.held_settings`): while this computer's value is unchanged
+  it is not offered back, so two versions cannot undo each other's
+  settings. Once the user changes it here, the new value syncs.
+- **Applying:** off the async runtime. A feature switch starts or stops
+  the feature as the Settings switch would; a profile that has the name
+  of a different profile here replaces it if that one is the untouched
+  "Default", else it is renamed (and the new name syncs back); synced
+  autoclicker settings naming a profile this computer lacks keep its own
+  default profile; a favorite is added for its account whether or not
+  the account exists here yet.
+- **Changes the user makes** to any of them start a sync like a note's
+  ([When sync runs](#when-sync-runs), ADR-057); the theme reaches Rust
+  through `set_appearance_theme`, the page reads Rust's copy after each
+  sync and when Settings opens.
 
 ### Sync items
 
@@ -194,9 +240,10 @@ signed in and enrolled (`src/accountSync.svelte.ts`):
 - when the window is focused again, at most every 15 minutes;
 - after a storage account was added, changed or removed on this computer.
 
-Notes and macros are carried by the same syncs (ADR-056). Since
-2026-12-03 (ADR-057) a change the user makes to them, in either window
-or by a shortcut, also starts a sync by itself, in Rust: 30 seconds
+Notes, macros and settings are carried by the same syncs (ADR-056,
+ADR-058). Since 2026-12-03 (ADR-057) a change the user makes to them, in
+either window, by a shortcut, or to a setting (a feature switch, the
+theme, a favorite, a profile), also starts a sync by itself, in Rust: 30 seconds
 (`CHANGE_DELAY`) after the last such change, so a burst of autosaves is
 one sync, only if the device may sync by itself (signed in, enrolled),
 never for what a sync itself wrote. Its outcome is recorded like any

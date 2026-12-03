@@ -8,6 +8,8 @@ fn main() {
             "operating_mode",
             "list_features",
             "set_feature_enabled",
+            "appearance_theme",
+            "set_appearance_theme",
             "list_cloud_providers",
             "list_cloud_accounts",
             "add_cloud_account",

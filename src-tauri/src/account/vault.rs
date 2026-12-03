@@ -23,17 +23,41 @@ use serde_json::Value;
 /// The document format older clients (`v0.1.2` to `v0.1.7`) read and
 /// write: storage accounts and backup jobs only.
 pub const DOC_FORMAT: &str = "sotyware-vault-doc";
-/// The format of a document that also holds sync items (notes, macros;
-/// ADR-056). Older clients refuse it instead of reading it: they would
+/// The format of a document that also holds anything else: sync items
+/// (notes, macros; ADR-056) or settings (ADR-058). Older clients refuse it instead of reading it: they would
 /// take its records for things deleted on their computer (they tombstone
 /// every record they do not hold) and remove them everywhere.
 pub const DOC_FORMAT_V2: &str = "sotyware-vault-doc-2";
 
 /// The record kinds this version syncs. A record of another kind (from a
 /// newer version) is kept as it is: never applied, never tombstoned.
-pub const KNOWN_KINDS: &[&str] = &["storage-account:", "backup-job:", "note:", "macro:"];
-/// The kinds whose records refer to sync items and need [`DOC_FORMAT_V2`].
+pub const KNOWN_KINDS: &[&str] = &[
+    "storage-account:",
+    "backup-job:",
+    "note:",
+    "macro:",
+    "overlay-settings:",
+    "autoclicker-settings:",
+    "autoclicker-profile:",
+    "feature:",
+    "appearance:",
+    "favorite:",
+];
+/// The kinds whose records refer to sync items (ADR-056).
 pub const ITEM_KINDS: &[&str] = &["note:", "macro:"];
+/// The kinds of settings (ADR-058): when two devices changed one
+/// differently, the vault's value wins and no conflict copy is kept.
+pub const SETTING_KINDS: &[&str] = &[
+    "overlay-settings:",
+    "autoclicker-settings:",
+    "autoclicker-profile:",
+    "feature:",
+    "appearance:",
+    "favorite:",
+];
+/// The kinds older clients (`DOC_FORMAT`) know; any other needs
+/// [`DOC_FORMAT_V2`].
+const V1_KINDS: &[&str] = &["storage-account:", "backup-job:"];
 
 /// Whether `key` is a record of one of `kinds`.
 pub fn is_kind(key: &str, kinds: &[&str]) -> bool {
@@ -43,8 +67,8 @@ pub fn is_kind(key: &str, kinds: &[&str]) -> bool {
 /// The format a document with `records` must be written in: the old one
 /// while it holds nothing an older client would destroy.
 pub fn format_for(records: &BTreeMap<String, Record>) -> &'static str {
-    let item = |k: &str| is_kind(k.strip_prefix("conflict:").unwrap_or(k), ITEM_KINDS);
-    if records.iter().any(|(k, r)| !r.deleted && item(k)) {
+    let newer = |k: &str| !is_kind(k.strip_prefix("conflict:").unwrap_or(k), V1_KINDS);
+    if records.iter().any(|(k, r)| !r.deleted && newer(k)) {
         DOC_FORMAT_V2
     } else {
         DOC_FORMAT
@@ -178,6 +202,8 @@ pub fn merge(
                 (Some(lr), Some(rr)) if rr.deleted && !lr.deleted => Some(stamp(lr)),
                 (Some(lr), None) if !lr.deleted => Some(stamp(lr)),
                 (None, Some(rr)) => Some(rr.clone()),
+                // A setting: the vault's value stands (ADR-058).
+                (Some(_), Some(rr)) if is_kind(key, SETTING_KINDS) => Some(rr.clone()),
                 (Some(lr), Some(rr)) => {
                     let copy = format!("conflict:{key}:{device}");
                     out.records.insert(copy.clone(), stamp(lr));
@@ -367,6 +393,44 @@ mod tests {
         let mut d = Doc::empty();
         d.format = DOC_FORMAT_V2.into();
         assert_eq!(d.check(), Ok(()));
+        // A setting alone needs it too: an older client would delete it.
+        let settings = map(&[
+            ("backup-job:a", rec(1, json!(1))),
+            ("appearance:theme", rec(1, json!({ "theme": "dark" }))),
+        ]);
+        assert_eq!(format_for(&settings), DOC_FORMAT_V2);
+    }
+
+    #[test]
+    fn a_setting_changed_on_both_sides_keeps_the_vaults_value_without_a_copy() {
+        let base = map(&[("feature:x", rec(1, json!({ "enabled": false })))]);
+        let local = map(&[("feature:x", rec(1, json!({ "enabled": true })))]);
+        let mut remote = base.clone();
+        remote.insert("autoclicker-profile:p".into(), rec(1, json!(1)));
+        remote.insert(
+            "feature:x".into(),
+            rec(2, json!({ "enabled": false, "x": 1 })),
+        );
+        let m = merge(&base, &local, &remote, "dev", 5);
+        assert_eq!(m.records["feature:x"], remote["feature:x"]);
+        assert!(m.conflicts.is_empty());
+        assert_eq!(m.records.len(), 2);
+        // A device that never synced it before adopts the vault's value.
+        let local = map(&[("appearance:theme", rec(0, json!({ "theme": "light" })))]);
+        let remote = map(&[("appearance:theme", rec(3, json!({ "theme": "dark" })))]);
+        let m = merge(&BTreeMap::new(), &local, &remote, "dev", 5);
+        assert_eq!(
+            m.records["appearance:theme"].data,
+            json!({ "theme": "dark" })
+        );
+        assert!(!m.changed);
+        // A one-sided change still goes through.
+        let base = remote.clone();
+        let m = merge(&base, &local, &remote, "dev", 5);
+        assert_eq!(
+            m.records["appearance:theme"].data,
+            json!({ "theme": "light" })
+        );
     }
 
     #[test]

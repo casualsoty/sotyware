@@ -154,6 +154,28 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Settings sync through the sotyware account (2026-12-03)
+
+At the maintainer's choice (ADR-058), with a sotyware account, builds
+from `main` sync as vault records: the notes overlay's settings and
+programs (not the size and corner it opens at), the autoclicker's
+settings and profiles, every feature switch, the theme (now also kept by
+Rust, two new commands, 152 in all) and the favorites. A setting a
+computer never set does not overwrite the account's; on a concurrent
+change the vault's value wins; a value a computer cannot take is held.
+Not released: the privacy notice covers it from 2027-01-02. Tests
+(native Ubuntu 26.04, Rust 1.100.1 in the `rust:1-trixie` container;
+Node 24 on the host): `cargo fmt --check`, `cargo clippy --all-targets
+-- -D warnings`, `cargo test` (905 + 33 ignored; new: settings reach a
+second device without its defaults overwriting them, changes and
+deletions of profiles and favorites follow, a concurrent theme change
+keeps the vault's without a copy, a value that cannot be taken is held
+and not sent back, the merge and format rules, a version-1 preferences
+database migrating with its rows, synced feature switches); `npm run
+check`, `npm run build`, Vitest (486). Not run: the app itself, Windows,
+the feature and theme sources against a running Tauri app (only their
+pure parts), the deployed service.
+
 ### A change to a note or macro syncs shortly after (2026-12-03)
 
 At the maintainer's choice, a change the user makes to a note or a macro

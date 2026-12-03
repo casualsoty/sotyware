@@ -212,6 +212,9 @@ encrypted and not part of sotyware's backups (copy the file to keep a
 copy). With a sotyware account set up for sync, builds from `main` (not
 yet a release) also sync them to your other computers, encrypted on this
 computer before they are sent; see [the Account page](../architecture/accounts.md#sync-items).
+The overlay's settings and programs sync the same way once you saved
+them, except the size and corner a new overlay opens at, which each
+computer keeps ([settings](../architecture/accounts.md#settings)).
 
 ## What it cannot do
 

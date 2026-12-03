@@ -26,6 +26,7 @@ const SYNCS_CMD = "list_folder_syncs"; // folder sync's status for the sidebar (
 const SYNCS_WATCH_CMD = "watch_folder_syncs"; // its live updates on a channel
 const AUTOMATION_CMD = "automation_status"; // the autoclicker's state for the sidebar (ADR-050); tested in Autoclicker.test.ts
 const AUTOMATION_WATCH_CMD = "watch_automation"; // its live updates on a channel
+const THEME_CMD = "appearance_theme"; // the theme Rust keeps and the account syncs (ADR-058); tested in theme.test.ts
 const OVERLAY_WATCH_CMD = "watch_overlay"; // the notes overlay's state for Settings and the Overview (ADR-052); tested in NotesOverlaySettings.test.ts
 
 let calls: IpcCall[];
@@ -215,10 +216,11 @@ function hideCalls(): IpcCall[] {
 }
 
 describe("dashboard in tray mode", () => {
-  it("asks Rust for the mode, the accounts, the backups, the update and account status once each, and nothing else", async () => {
+  it("asks Rust for the mode, the accounts, the backups, the theme, the update and account status once each, and nothing else", async () => {
     await render();
     expect(sentCommands()).toEqual([
       ACCOUNT_CMD,
+      THEME_CMD,
       AUTOMATION_CMD,
       BACKUPS_CMD,
       ACCOUNTS_CMD,
@@ -332,6 +334,7 @@ describe("dashboard in dashboard-only mode", () => {
     expect(root.textContent).not.toContain("from the system tray");
     expect(sentCommands()).toEqual([
       ACCOUNT_CMD,
+      THEME_CMD,
       AUTOMATION_CMD,
       BACKUPS_CMD,
       ACCOUNTS_CMD,

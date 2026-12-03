@@ -114,7 +114,53 @@ struct Device {
     secrets: Arc<MemorySecretStore>,
     notes: Arc<NotesOverlay>,
     automation: Arc<Automation>,
+    places: Arc<crate::cloud::places::CloudPlaces>,
+    /// Stands for the theme, whose real source needs the Tauri app.
+    theme: Arc<MemoryTheme>,
     _dir: TempDir,
+}
+
+/// A theme kept in memory, which can refuse what a sync brings (as a
+/// setting from a newer sotyware would be refused).
+#[derive(Default)]
+struct MemoryTheme {
+    value: std::sync::Mutex<Option<String>>,
+    refuse: std::sync::atomic::AtomicBool,
+}
+
+impl MemoryTheme {
+    fn get(&self) -> Option<String> {
+        self.value.lock().unwrap().clone()
+    }
+
+    fn set(&self, theme: &str) {
+        *self.value.lock().unwrap() = Some(theme.to_owned());
+    }
+}
+
+struct ThemeSource(Arc<MemoryTheme>);
+
+impl settings::SettingSource for ThemeSource {
+    fn kind(&self) -> &'static str {
+        "appearance:"
+    }
+
+    fn export(&self) -> Result<BTreeMap<String, Value>, String> {
+        Ok(self
+            .0
+            .get()
+            .into_iter()
+            .map(|t| ("theme".to_owned(), json!({ "theme": t })))
+            .collect())
+    }
+
+    fn apply(&self, _id: &str, data: &Value) -> Result<(), String> {
+        if self.0.refuse.load(Ordering::SeqCst) {
+            return Err("it comes from a newer sotyware".into());
+        }
+        self.0.set(data["theme"].as_str().ok_or("malformed")?);
+        Ok(())
+    }
 }
 
 fn device(service: &Service, name: &str) -> Device {
@@ -156,6 +202,20 @@ fn device(service: &Service, name: &str) -> Device {
     );
     svc.with_items(Arc::new(items::NoteItems(Arc::clone(&notes))));
     svc.with_items(Arc::new(items::MacroItems(Arc::clone(&automation))));
+    let places = Arc::new(crate::cloud::places::CloudPlaces::load(
+        crate::storage::SqlitePlacesStore::open(&dir.path("places.sqlite3")),
+    ));
+    let theme = Arc::new(MemoryTheme::default());
+    // As in `run()`.
+    svc.with_settings(Arc::new(settings::OverlaySettings(Arc::clone(&notes))));
+    svc.with_settings(Arc::new(settings::AutoclickerProfiles(Arc::clone(
+        &automation,
+    ))));
+    svc.with_settings(Arc::new(settings::AutoclickerSettings(Arc::clone(
+        &automation,
+    ))));
+    svc.with_settings(Arc::new(ThemeSource(Arc::clone(&theme))));
+    svc.with_settings(Arc::new(settings::Favorites(Arc::clone(&places))));
     // As in `run()`: the user's changes start a sync shortly after.
     svc.set_change_delay(std::time::Duration::from_millis(300));
     for hook in [&notes as &dyn EditHook, &automation as &dyn EditHook] {
@@ -173,6 +233,8 @@ fn device(service: &Service, name: &str) -> Device {
         secrets,
         notes,
         automation,
+        places,
+        theme,
         _dir: dir,
     }
 }
@@ -819,4 +881,175 @@ async fn a_change_syncs_by_itself_shortly_after_once_for_a_burst() {
     }
     b.svc.sync().await.unwrap();
     assert_eq!(b.macro_names(), ["Farm"]);
+}
+
+// ------------------------------------------------------- settings (ADR-058)
+
+fn profile_names(d: &Device) -> Vec<String> {
+    let mut n: Vec<String> = d
+        .automation
+        .config()
+        .profiles
+        .into_iter()
+        .map(|p| p.name)
+        .collect();
+    n.sort();
+    n
+}
+
+fn favorites(d: &Device) -> Vec<String> {
+    d.places
+        .list("photos-acct")
+        .unwrap()
+        .favorites
+        .into_iter()
+        .map(|f| f.path)
+        .collect()
+}
+
+/// A, signed up and enrolled, and B joined with the recovery key.
+async fn two_devices(s: &Service) -> (Device, Device) {
+    let a = device(s, "a");
+    signed_up(s, &a).await;
+    let rk = a.svc.set_up_sync().await.unwrap();
+    let b = device(s, "b");
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+    (a, b)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn settings_reach_another_device_which_takes_them_instead_of_its_defaults() {
+    let s = service().await;
+    let a = device(&s, "a");
+    signed_up(&s, &a).await;
+    // A's settings, chosen before sync was set up.
+    let mut o = a.notes.config().settings;
+    o.opacity = 60;
+    o.width = 500;
+    o.programs.push(crate::overlay::model::Program {
+        id: String::new(),
+        name: "Guild Wars 2".into(),
+        process: "Gw2-64.exe".into(),
+        title: None,
+        show_overlay: true,
+    });
+    a.notes.save_settings(o).unwrap();
+    let mut st = a.automation.config().settings;
+    st.failsafe_corners = false;
+    st.dashboard_countdown_ms = 1_000;
+    a.automation.save_settings(st).unwrap();
+    let farm = a.automation.create_profile("Farm", None).unwrap();
+    a.places
+        .set_favorite("photos-acct", "photos", "2026/", true)
+        .unwrap();
+    a.theme.set("dark");
+    let rk = a.svc.set_up_sync().await.unwrap();
+
+    // B starts with its own defaults: they do not overwrite A's.
+    let b = device(&s, "b");
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+    b.svc.sync().await.unwrap();
+    let ob = b.notes.config().settings;
+    assert_eq!(ob.opacity, 60);
+    assert_eq!(ob.programs.len(), 1);
+    assert_eq!(ob.programs[0].name, "Guild Wars 2");
+    assert_eq!(ob.width, 360, "the size a new overlay opens at stays B's");
+    let sb = b.automation.config().settings;
+    assert!(!sb.failsafe_corners);
+    assert_eq!(sb.dashboard_countdown_ms, 1_000);
+    assert_eq!(profile_names(&b), ["Default", "Farm"]);
+    assert!(
+        b.automation
+            .config()
+            .profiles
+            .iter()
+            .any(|p| p.id == farm.id)
+    );
+    assert_eq!(favorites(&b), ["2026/"]);
+    assert_eq!(b.theme.get().as_deref(), Some("dark"));
+
+    // And A keeps them; B's untouched "Default" never reaches A.
+    a.svc.sync().await.unwrap();
+    assert_eq!(a.notes.config().settings.opacity, 60);
+    assert!(!a.automation.config().settings.failsafe_corners);
+    assert_eq!(profile_names(&a), ["Default", "Farm"]);
+    assert_eq!(a.theme.get().as_deref(), Some("dark"));
+    assert_eq!(b.svc.status().await.sync_notice, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn setting_changes_and_deletions_follow_and_a_concurrent_change_keeps_the_vaults() {
+    let s = service().await;
+    let (a, b) = two_devices(&s).await;
+    let farm = a.automation.create_profile("Farm", None).unwrap();
+    a.places
+        .set_favorite("photos-acct", "photos", "2026/", true)
+        .unwrap();
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(profile_names(&b), ["Default", "Farm"]);
+
+    // A profile changed on B, then deleted on A, and a favorite removed.
+    let mut p = b
+        .automation
+        .config()
+        .profiles
+        .into_iter()
+        .find(|p| p.id == farm.id)
+        .unwrap();
+    p.name = "Farming".into();
+    b.automation.save_profile(p).unwrap();
+    b.places
+        .set_favorite("photos-acct", "photos", "2026/", false)
+        .unwrap();
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    assert_eq!(profile_names(&a), ["Default", "Farming"]);
+    assert!(favorites(&a).is_empty());
+    a.automation.delete_profile(&farm.id).unwrap();
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(profile_names(&b), ["Default"]);
+
+    // Both change the theme before syncing: the first to sync wins, and
+    // no conflict copy is left for the user.
+    a.theme.set("light");
+    b.theme.set("system");
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(b.theme.get().as_deref(), Some("light"));
+    a.svc.sync().await.unwrap();
+    assert_eq!(a.theme.get().as_deref(), Some("light"));
+    assert!(b.svc.status().await.conflicts.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_setting_this_device_cannot_take_is_held_and_not_offered_back() {
+    let s = service().await;
+    let (a, b) = two_devices(&s).await;
+    b.theme.set("light");
+    b.svc.sync().await.unwrap();
+    // A newer value B cannot take.
+    a.svc.sync().await.unwrap();
+    a.theme.set("dark");
+    a.svc.sync().await.unwrap();
+    b.theme.refuse.store(true, Ordering::SeqCst);
+    b.svc.sync().await.unwrap();
+    assert_eq!(b.theme.get().as_deref(), Some("light"));
+    let notice = b.svc.status().await.sync_notice.unwrap();
+    assert!(
+        notice.contains("The theme could not be taken here"),
+        "{notice}"
+    );
+    // B's own value is not sent back while it stands.
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    assert_eq!(a.theme.get().as_deref(), Some("dark"));
+    // Once the user changes it on B, B's choice syncs.
+    b.theme.set("system");
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    assert_eq!(a.theme.get().as_deref(), Some("system"));
 }

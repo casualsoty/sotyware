@@ -206,7 +206,7 @@ way:
 | --- | --- | --- |
 | `FeatureRegistry` (`registry.rs`) | features and their states | that anything is stored |
 | `FeaturePreferences` (`preferences.rs`) | the policy below; reads the registry's state to save it | SQL, files, paths |
-| `PreferenceStore` trait | `load() -> [(id, enabled)]`, `save(id, enabled)` | |
+| `PreferenceStore` trait | `load() -> [(id, enabled)]`, `save(id, enabled)`, `load_theme()`, `save_theme(theme)` | |
 | `SqliteStore` (`storage.rs`) | the database file, schema, migrations | what a value means |
 
 `run()` (`lib.rs`) wires them: it resolves the folder, opens the store, loads
@@ -223,14 +223,23 @@ the preferences and manages `FeaturePreferences` as Tauri state.
   existing wider one narrowed; Windows inherits `%LOCALAPPDATA%`'s per-user
   ACL; `storage::prepare_data_dir`, 2026-11-15). Default rollback journal (no WAL), so the
   only other file is a short-lived `preferences.sqlite3-journal` during a write.
-- **Schema (version 1):**
+- **Schema (version 2):**
 
   ```sql
   CREATE TABLE feature_preferences (
       feature_id TEXT PRIMARY KEY NOT NULL,
       enabled INTEGER NOT NULL CHECK (enabled IN (0, 1))
   ) STRICT;
+  -- 2 (2026-12-03, ADR-058): the dashboard's theme, so the account syncs it
+  CREATE TABLE appearance (
+      key TEXT PRIMARY KEY NOT NULL,
+      value TEXT NOT NULL
+  ) STRICT;
   ```
+
+  Version 2 means a sotyware from before it (up to `v0.1.7`) refuses the
+  file after a downgrade and uses the defaults, as for any newer database;
+  the file is left as it is and an upgrade reads it again.
 
   `feature_id` is the feature's stable `FeatureMetadata::id`, which is why an ID
   must never change once released. A row exists only for a feature the user has
@@ -261,6 +270,19 @@ the preferences and manages `FeaturePreferences` as Tauri state.
 - **What is written** is the feature's `enabled` in the registry at save time,
   read under the same lock as the write. So whichever of two concurrent saves
   runs last stores the state after the last change.
+
+### Account sync
+
+With a sotyware account (ADR-058, [accounts.md](accounts.md#settings)),
+every stored choice (`FeaturePreferences::chosen`: the startup's and every
+one saved since) syncs as `feature:<id>`, and the theme
+(`appearance_theme`, `set_appearance_theme`) as `appearance:theme`. A
+feature never switched here is not offered, so it takes the account's
+choice. A synced switch goes through the registry and is saved like the
+user's (`apply_synced_switch`), so another computer's choice can start or
+stop a feature here, the autoclicker and the notes overlay included; a
+feature this version lacks is left to the versions that have it. The
+user's switches and theme choices start a sync shortly after (ADR-057).
 
 ### Behaviour
 

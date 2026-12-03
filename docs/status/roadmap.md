@@ -112,11 +112,11 @@ Not started unless status.md says so. Scope and procedures:
      backup (ADR-047); watch the backup size;
    - run it between two real computers (Windows 11), including an old
      `v0.1.7` that must refuse the new vault, not delete anything.
-   A sync shortly after a change: done 2026-12-03 (ADR-057). Next, decided
-   2026-12-03: sync settings too (the overlay's settings and programs
-   without its window placement, the autoclicker's settings and profiles,
-   every feature switch, the theme, favorites), small enough for the
-   vault.
+   A sync shortly after a change: done 2026-12-03 (ADR-057). Settings
+   (the overlay's settings and programs without its window placement, the
+   autoclicker's settings and profiles, every feature switch, the theme,
+   favorites): done 2026-12-03 (ADR-058); they need no service change, so
+   **no release may carry them before 2027-01-02** either.
 
 ## macOS (after ADR-037)
 

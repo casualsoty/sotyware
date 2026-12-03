@@ -31,7 +31,8 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   (accounts, browsing, downloads, uploads that never overwrite, file
   management as reviewed plans, ADR-026), the operation journal and
   recovery view (ADR-030), backups (ADR-031), optional sotyware accounts
-  with end-to-end encrypted sync (ADR-032, notes and macros too: ADR-056; service at
+  with end-to-end encrypted sync (ADR-032, notes and macros too: ADR-056,
+  settings: ADR-058; service at
   `https://accounts.sotyware.com` since 2026-11-17, ADR-045, used by builds
   from `main` and `v0.1.2` onwards), signed updates from this public
   repository's GitHub Releases (ADR-033, ADR-036, ADR-039), the desktop
@@ -272,6 +273,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   chunks; `vault.rs`: the vault document (format 2 once it holds items),
   known record kinds and three-way merge with conflict copies; `items.rs`:
   notes and macros as sync items, blobs beside the vault (ADR-056);
+  `settings.rs`: settings as vault records, `SettingSource` (ADR-058);
   `client.rs`:
   HTTPS to the service (loopback HTTP only for development); `mod.rs`:
   `AccountService`, 20 commands); secrets in the OS store through
@@ -403,7 +405,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/Account.svelte`, `src/Updates.svelte`, `src/Autoclicker.svelte` and
   its tabs;
   pure list logic in `src/fileList.ts`). Its only access to Rust is the
-  150 custom commands listed in
+  152 custom commands listed in
   [overview.md](docs/architecture/overview.md#components-and-boundaries)
   (one `allow-<command>` permission each in
   `src-tauri/capabilities/default.json`; the overlay's window gets its
@@ -472,7 +474,7 @@ for games, several overlay windows, images or timers in notes, see-through
 windows or shortcuts for the overlay on macOS, following the program in
 front on Wayland or macOS, programs recognised by anything but the
 window in front (processes running, launch commands), or custom command
-besides the 150 listed above. Never describe these as existing.
+besides the 152 listed above. Never describe these as existing.
 
 ## Coding conventions
 

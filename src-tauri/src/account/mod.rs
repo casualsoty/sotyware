@@ -26,6 +26,7 @@
 pub mod client;
 pub mod crypto;
 pub mod items;
+pub mod settings;
 pub mod vault;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,6 +49,7 @@ use crate::journal::now_ms;
 use client::{Http, HttpError};
 use crypto::{CryptoError, DeviceKey, SecretKey};
 use items::{Blob, ItemSource, LocalItem, SyncedItem};
+use settings::SettingSource;
 use vault::{Doc, ITEM_KINDS, Record, TrustedDevice};
 
 /// The production account service, deployed 2026-11-17
@@ -114,6 +116,11 @@ pub struct LocalState {
     /// synced.
     #[serde(default)]
     pub sync_notice: Option<String>,
+    /// Settings a sync could not take here (ADR-058), with this device's
+    /// value then (`null`: it had none): while it is unchanged, it is not
+    /// offered back to the vault.
+    #[serde(default)]
+    pub held_settings: BTreeMap<String, Value>,
 }
 
 /// What the page shows.
@@ -193,6 +200,9 @@ pub struct AccountService {
     backups: OnceLock<Arc<Backups>>,
     /// The kinds of sync items and where they live (notes, macros).
     sources: Mutex<Vec<Arc<dyn ItemSource>>>,
+    /// The kinds of settings that sync (ADR-058), in the order they are
+    /// applied.
+    setting_sources: Mutex<Vec<Arc<dyn SettingSource>>>,
     /// One sync (or key operation) at a time.
     busy: tokio::sync::Mutex<()>,
     /// Counts the changes reported through [`local_change`](Self::local_change):
@@ -222,6 +232,7 @@ impl AccountService {
             accounts,
             backups: OnceLock::new(),
             sources: Mutex::new(Vec::new()),
+            setting_sources: Mutex::new(Vec::new()),
             busy: tokio::sync::Mutex::new(()),
             changes: AtomicU64::new(0),
             change_delay: Mutex::new(CHANGE_DELAY),
@@ -273,6 +284,15 @@ impl AccountService {
     /// Lets one kind of sync item sync too (ADR-056).
     pub fn with_items(&self, source: Arc<dyn ItemSource>) {
         self.sources
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(source);
+    }
+
+    /// Lets one kind of setting sync too (ADR-058); applied in the order
+    /// added.
+    pub fn with_settings(&self, source: Arc<dyn SettingSource>) {
+        self.setting_sources
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .push(source);
@@ -1103,6 +1123,11 @@ impl AccountService {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
+        let setting_sources: Vec<Arc<dyn SettingSource>> = self
+            .setting_sources
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         let mut notices = Notices::default();
         let result = async {
             // Blobs uploaded during this sync, by content hash: a retry
@@ -1139,6 +1164,14 @@ impl AccountService {
                 base.extend(plan.base.clone());
                 let mut local = self.local_records(&state, &doc.records)?;
                 local.extend(plan.local.clone());
+                let read = local_settings(
+                    &state,
+                    &setting_sources,
+                    &base,
+                    &doc.records,
+                    &mut local,
+                    &mut notices,
+                );
                 let local = vault::with_tombstones(local, &base, &state.device_id, now);
                 let merged = vault::merge(&base, &local, &doc.records, &state.device_id, now);
                 self.apply(&merged.records, &local)?;
@@ -1152,6 +1185,14 @@ impl AccountService {
                         &mut notices,
                     )
                     .await;
+                let held = apply_settings(
+                    &setting_sources,
+                    &read,
+                    &merged.records,
+                    &local,
+                    &mut notices,
+                )
+                .await;
                 let mut must_write = merged.changed || rev == 0;
                 doc.records = merged.records;
                 if add_self && !doc.trusted_devices.contains_key(&state.device_id) {
@@ -1185,6 +1226,7 @@ impl AccountService {
                         state.base_envelope = v["envelope"].as_str().map(str::to_owned);
                     }
                     state.items = synced;
+                    state.held_settings = held;
                     self.collect_garbage(&state, &ak, &doc).await;
                     return Ok(());
                 }
@@ -1194,6 +1236,7 @@ impl AccountService {
                         state.highest_revision = rev + 1;
                         state.base_envelope = Some(env);
                         state.items = synced;
+                        state.held_settings = held;
                         self.collect_garbage(&state, &ak, &written).await;
                         return Ok(());
                     }
@@ -1646,6 +1689,155 @@ impl AccountService {
     }
 }
 
+/// What reading this device's settings found, for applying them.
+#[derive(Default)]
+struct SettingsRead {
+    /// Kinds whose source could not be read: their records stay as the
+    /// vault has them and are not applied.
+    skipped: BTreeSet<&'static str>,
+    /// Held settings (ADR-058) still unchanged here, with their value.
+    held: BTreeMap<String, Value>,
+}
+
+/// Adds this device's settings to `local` (ADR-058). A setting it never
+/// set, or one it is holding, stands as in `base` (no opinion); a source
+/// that cannot be read leaves all its records so.
+fn local_settings(
+    state: &LocalState,
+    sources: &[Arc<dyn SettingSource>],
+    base: &BTreeMap<String, Record>,
+    remote: &BTreeMap<String, Record>,
+    local: &mut BTreeMap<String, Record>,
+    notices: &mut Notices,
+) -> SettingsRead {
+    let mut read = SettingsRead::default();
+    for src in sources {
+        let kind = src.kind();
+        let base_of_kind = || base.iter().filter(move |(k, _)| k.starts_with(kind));
+        let exported = match src.export() {
+            Ok(m) => m,
+            Err(e) => {
+                notices.push(format!("Some settings could not be read: {e}"));
+                for (k, b) in base_of_kind() {
+                    local.insert(k.clone(), b.clone());
+                }
+                read.skipped.insert(kind);
+                continue;
+            }
+        };
+        let mut mine: BTreeMap<String, Record> = exported
+            .into_iter()
+            .map(|(id, data)| {
+                let key = format!("{kind}{id}");
+                let rec = item_record(state, remote, &key, data);
+                (key, rec)
+            })
+            .collect();
+        for (key, value) in state.held_settings.range(kind.to_owned()..) {
+            if !key.starts_with(kind) {
+                break;
+            }
+            let unchanged = match mine.get(key) {
+                Some(r) => r.data == *value,
+                None => value.is_null(),
+            };
+            if unchanged {
+                read.held.insert(key.clone(), value.clone());
+                match base.get(key) {
+                    Some(b) => mine.insert(key.clone(), b.clone()),
+                    None => mine.remove(key),
+                };
+            }
+        }
+        if !src.deletes() {
+            for (k, b) in base_of_kind() {
+                mine.entry(k.clone()).or_insert_with(|| b.clone());
+            }
+        }
+        local.extend(mine);
+    }
+    read
+}
+
+/// Applies the merged settings that differ from this device's, source by
+/// source, off the async runtime (a feature switch starts or stops a
+/// feature). Returns the settings held from now on.
+async fn apply_settings(
+    sources: &[Arc<dyn SettingSource>],
+    read: &SettingsRead,
+    merged: &BTreeMap<String, Record>,
+    local: &BTreeMap<String, Record>,
+    notices: &mut Notices,
+) -> BTreeMap<String, Value> {
+    struct Op {
+        src: Arc<dyn SettingSource>,
+        key: String,
+        id: String,
+        rec: Record,
+        mine: Option<Record>,
+    }
+    let mut ops = Vec::new();
+    for src in sources {
+        let kind = src.kind();
+        if read.skipped.contains(kind) {
+            continue;
+        }
+        for (key, rec) in merged.range(kind.to_owned()..) {
+            if !key.starts_with(kind) {
+                break;
+            }
+            let mine = local.get(key);
+            if mine.is_some_and(|l| l.same(rec)) || (rec.deleted && mine.is_none_or(|l| l.deleted))
+            {
+                continue;
+            }
+            ops.push(Op {
+                src: Arc::clone(src),
+                key: key.clone(),
+                id: key[kind.len()..].to_owned(),
+                rec: rec.clone(),
+                mine: mine.cloned(),
+            });
+        }
+    }
+    let mut held = read.held.clone();
+    if ops.is_empty() {
+        return held;
+    }
+    let outcomes = tauri::async_runtime::spawn_blocking(move || {
+        ops.into_iter()
+            .map(|op| {
+                let result = if op.rec.deleted {
+                    let data = op.mine.as_ref().map_or(Value::Null, |m| m.data.clone());
+                    op.src.remove(&op.id, &data)
+                } else {
+                    op.src.apply(&op.id, &op.rec.data)
+                };
+                (op.key, op.rec, op.mine, result)
+            })
+            .collect::<Vec<_>>()
+    })
+    .await
+    .unwrap_or_default();
+    for (key, rec, mine, result) in outcomes {
+        match result {
+            Ok(()) => {
+                held.remove(&key);
+            }
+            Err(e) => {
+                let data = if rec.deleted { &Value::Null } else { &rec.data };
+                let what = settings::label(&key, data).unwrap_or_else(|| key.clone());
+                notices.push(format!("{what} could not be taken here: {e}"));
+                held.entry(key).or_insert_with(|| match mine {
+                    Some(m) if !m.deleted => m.data,
+                    _ => Value::Null,
+                });
+            }
+        }
+    }
+    held
+}
+
 fn decrypt_doc(ak: &SecretKey, account: &str, env: &str) -> Result<Doc, CommandError> {
     let plain = crypto::decrypt_vault(ak, account, env).map_err(|e| crypto_error(&e))?;
     let doc: Doc = serde_json::from_slice(&plain).map_err(|e| {
@@ -1697,6 +1889,8 @@ fn describe(key: &str, data: &Value) -> String {
         format!("Backup job \"{}\"", data["name"].as_str().unwrap_or("?"))
     } else if let Some(kind) = ITEM_KINDS.iter().find(|k| key.starts_with(**k)) {
         item_label(kind, data)
+    } else if let Some(label) = settings::label(key, data) {
+        label
     } else {
         key.to_owned()
     }

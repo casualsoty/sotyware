@@ -1852,6 +1852,134 @@ impl Automation {
         }
     }
 
+    /// The shared settings as the sotyware account syncs them (ADR-058);
+    /// `None` while they are the first start's, so a new computer takes
+    /// the account's instead of offering its defaults.
+    pub fn synced_settings(&self) -> Result<Option<Settings>> {
+        if self.lock().storage_error.is_some() {
+            return Err(AutomationError::new(
+                ErrorKind::Storage,
+                "the autoclicker database cannot be used",
+            ));
+        }
+        let inner = self.lock();
+        let s = &inner.settings;
+        let first_start = *s == Settings::new(s.default_profile.clone())
+            && inner
+                .profiles
+                .iter()
+                .any(|p| p.id == s.default_profile && untouched(p));
+        Ok((!first_start).then(|| s.clone()))
+    }
+
+    /// Takes synced shared settings. A default profile this computer does
+    /// not have (yet) leaves its own; shortcut conflicts are settled as at
+    /// startup, by registration.
+    pub fn apply_synced_settings(&self, mut settings: Settings) -> Result<()> {
+        settings.validate().map_err(invalid)?;
+        let settings = {
+            let mut inner = self.lock();
+            if !inner
+                .profiles
+                .iter()
+                .any(|p| p.id == settings.default_profile)
+            {
+                settings.default_profile = inner.settings.default_profile.clone();
+            }
+            inner.settings = settings.clone();
+            self.sync_hotkeys(&mut inner);
+            settings
+        };
+        self.persist_settings(&settings)?;
+        self.touch();
+        Ok(())
+    }
+
+    /// The profiles as the sotyware account syncs them, without the one
+    /// sotyware made at the first start while it is untouched (every
+    /// computer has its own).
+    pub fn synced_profiles(&self) -> Vec<Profile> {
+        self.lock()
+            .profiles
+            .iter()
+            .filter(|p| !untouched(p))
+            .cloned()
+            .collect()
+    }
+
+    /// Takes a synced profile, new or changed. One with the name of
+    /// another profile here replaces it if that one is untouched, else it
+    /// is renamed (and the new name syncs back).
+    pub fn apply_synced_profile(&self, mut p: Profile) -> Result<()> {
+        p.validate().map_err(invalid)?;
+        let replaced = {
+            let mut inner = self.lock();
+            let same_name = inner
+                .profiles
+                .iter()
+                .find(|x| x.id != p.id && x.name.eq_ignore_ascii_case(&p.name))
+                .cloned();
+            let mut replaced = None;
+            match same_name {
+                Some(x) if untouched(&x) => replaced = Some(x.id),
+                Some(_) => {
+                    p.name = unique_name(
+                        &p.name,
+                        inner
+                            .profiles
+                            .iter()
+                            .filter(|x| x.id != p.id)
+                            .map(|x| x.name.as_str()),
+                    );
+                }
+                None => {}
+            }
+            if let Some(i) = inner.profiles.iter().position(|x| x.id == p.id) {
+                inner.profiles[i] = p.clone();
+            } else {
+                if inner.profiles.len() >= model::MAX_PROFILES && replaced.is_none() {
+                    return Err(invalid(format!("At most {} profiles", model::MAX_PROFILES)));
+                }
+                inner.profiles.push(p.clone());
+            }
+            if inner.active == p.id {
+                self.sync_hotkeys(&mut inner);
+            }
+            replaced
+        };
+        self.persist_profile(&p)?;
+        if let Some(id) = replaced {
+            // It was a fresh computer's own "Default": the synced one takes
+            // its place (as default and active profile too, until the
+            // synced settings say otherwise).
+            let was_default = self.lock().settings.default_profile == id;
+            self.remove_profile(&id)?;
+            if was_default {
+                let settings = {
+                    let mut inner = self.lock();
+                    inner.settings.default_profile = p.id.clone();
+                    inner.active = p.id.clone();
+                    self.sync_hotkeys(&mut inner);
+                    inner.settings.clone()
+                };
+                self.persist_settings(&settings)?;
+            }
+        }
+        self.touch();
+        Ok(())
+    }
+
+    /// Removes a profile deleted elsewhere (not the last one here).
+    pub fn remove_synced_profile(&self, id: &str) -> Result<()> {
+        {
+            let inner = self.lock();
+            if !inner.profiles.iter().any(|p| p.id == id) || inner.profiles.len() == 1 {
+                return Ok(());
+            }
+        }
+        self.remove_profile(id)
+    }
+
     /// Every macro as stored (`(id, JSON document)`), for the sotyware
     /// account's sync.
     pub fn synced_macros(&self) -> Result<Vec<(String, String)>> {
@@ -1941,6 +2069,7 @@ impl Automation {
             return Err(e);
         }
         self.touch();
+        self.edited();
         Ok(p)
     }
 
@@ -2007,10 +2136,19 @@ impl Automation {
             return Err(e);
         }
         self.touch();
+        self.edited();
         Ok(p)
     }
 
     pub fn delete_profile(&self, id: &str) -> Result<()> {
+        self.remove_profile(id)?;
+        self.edited();
+        Ok(())
+    }
+
+    /// [`delete_profile`](Self::delete_profile) without telling the
+    /// account sync.
+    fn remove_profile(&self, id: &str) -> Result<()> {
         let mut inner = self.lock();
         if !inner.profiles.iter().any(|p| p.id == id) {
             return Err(not_found("profile"));
@@ -2065,6 +2203,7 @@ impl Automation {
         };
         self.persist_settings(&settings)?;
         self.touch();
+        self.edited();
         Ok(())
     }
 
@@ -2102,6 +2241,7 @@ impl Automation {
             return Err(e);
         }
         self.touch();
+        self.edited();
         Ok(settings)
     }
 
@@ -2489,6 +2629,11 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// The live status. Allowed by `allow-automation-status`.
+/// The profile sotyware made at the first start, never changed since.
+fn untouched(p: &Profile) -> bool {
+    p.name == "Default" && *p == Profile::new(p.id.clone(), p.name.clone(), p.created_ms)
+}
+
 #[tauri::command(async)]
 pub fn automation_status(state: State<'_, Arc<Automation>>) -> AutomationStatus {
     automation(&state).status()
