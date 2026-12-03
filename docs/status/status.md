@@ -154,6 +154,62 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Release 0.1.8 prepared (2026-12-03)
+
+The maintainer asked to release `v0.1.8` (`/release 0.1.8`) with what
+`main` holds since `v0.1.7`: notes and macros synced as encrypted items
+through the sotyware account
+([the change](#notes-and-macros-sync-through-the-sotyware-account-2026-12-03),
+ADR-056) and shortly after each change
+([the change](#a-change-to-a-note-or-macro-syncs-shortly-after-2026-12-03),
+ADR-057), settings, favorites and the theme
+([the change](#settings-sync-through-the-sotyware-account-2026-12-03),
+ADR-058), note sets, usage history, folder syncs and backup runs
+([the change](#note-sets-usage-history-folder-syncs-and-backup-runs-sync-too-2026-12-03),
+ADR-059), all of it only for accounts whose user turns it on before
+2027-01-02
+([the change](#syncing-more-can-be-turned-on-before-2027-01-02-2026-12-03),
+ADR-060), the privacy notice announcing it and the new change rule
+(`dfc815e`), and the account service deployed by `release.yml` before
+publishing
+([the change](#releases-deploy-the-account-service-2026-12-03), ADR-061).
+No branch but `main` existed, locally or on GitHub, so none was merged;
+`main` was even with `origin/main` at `2c76538`. The version is 0.1.8 in
+the five files `release.yml` compares (they agree, checked with its own
+commands for the tag `v0.1.8`); the account service keeps 0.1.0. No
+dependency changed since `v0.1.7`; `release.yml` and `ci.yml` did.
+
+**Going back to 0.1.7 or older** (from ADR-056 and ADR-060, not run):
+once an account turns on **Sync these too**, its vault is written as
+`sotyware-vault-doc-2`, which `v0.1.2` to `v0.1.7` refuse: their sync
+fails with an error until they update, and they never tombstone the
+notes and macros. An account that did not turn it on keeps the old
+format.
+
+Run on native Ubuntu 26.04 (Node 24.12.0 on the host; Rust 1.100.1 in
+the `sotyware-rust-env` container) at `2c76538`, its version files still
+at 0.1.7: `npm ci`, `npm run check` (926 files, 0 errors, 0 warnings),
+`npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D
+warnings` and the same for the test-profile build in
+`target/test-profile` (only rfd's nine upstream dead-code warnings),
+every `test:headless` guard, Vitest 488/488, `cargo test` (912 passed, 0
+failed, 33 ignored), `server/` fmt, clippy and tests (44 passed),
+`sotyware-deploy.test.sh` in `debian:bookworm-slim` (9/9), actionlint
+1.7.12 (passed; with ShellCheck 0.12 one SC2337 warning each in older
+blocks of `release.yml` and `macos.yml`), `npm run test:update-manifest`
+(21/21), `npm run test:release-assemble` (5/5), `update-manifest.mjs
+check-key` (`3A6E8F2D58D68E0D`) and `release-repository --expect
+casualsoty/sotyware`. `npm run build:release -- --bundles deb` was
+refused at first by the bundling guard: the container's `CARGO_HOME` was
+`/cargo`, the same path under which Rust's own precompiled standard
+library names its dependencies (`/cargo/registry/25cdd57fae9f0462/…`,
+read in `libstd-*.rlib`); with `CARGO_HOME=/opt/cargohome` it passed (no
+test build, no local path, `.deb` bundled). Not done when this was
+written: the push, which waits for the maintainer's approval, the hosted
+runs of this commit, the release's `server` job (skipped in dry runs, so
+first run with the real release), the tag and its release notes, the
+installation test.
+
 ### Releases deploy the account service (2026-12-03)
 
 At the maintainer's request (ADR-061): `release.yml`'s new `server` job
