@@ -97,7 +97,7 @@ For each branch chosen, oldest first:
    the other.
 4. After each merge, `git diff --stat` it against the previous `main` and make
    sure the docs it carries still agree with what `main` now says (AGENTS.md,
-   CONTEXT.md, the 148-command count, status.md).
+   CONTEXT.md, the 150-command count, status.md).
 
 ## 5. Check everything on the merged main
 
