@@ -27,68 +27,20 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   none of them may be described as supported
   ([release.md](docs/development/release.md#support-scope)).
 - **Current scope:** the desktop runtime (window, tray, lifecycle, single
-  instance) and the foundation for built-in features (registry, lifecycle,
-  enable/disable from the dashboard), and cloud storage
-  in the dashboard: account management (add, edit, check, remove), bucket
-  browsing, downloading one file at a time, uploading batches of up to 100
-  files into the folder shown, and file management (ADR-026): folders,
-  rename, copy, move, delete and restore as reviewed plans, search,
-  sorting and filters, properties, previews, share links, several-item
-  downloads, folder and drag-and-drop uploads, favorites and recent items
-  (never overwriting), an operation journal with a recovery view for
-  work interrupted by a crash (ADR-030), backups to an independent
-  destination with verification, retention, restore and a standalone
-  recovery tool (ADR-031), and an optional sotyware account with
-  end-to-end encrypted sync of storage accounts and backup jobs (ADR-032;
-  the service runs at `https://accounts.sotyware.com` since 2026-11-17,
-  ADR-045, and builds from `main`, `v0.1.2`, `v0.1.3`, `v0.1.4`, `v0.1.5`, `v0.1.6` and `v0.1.7` use it; earlier releases
-  have none),
-  and signed application updates from GitHub
-  Releases of this public repository, `casualsoty/sotyware` (ADR-033,
-  ADR-036, ADR-039; published by `release.yml` with `GITHUB_TOKEN`, the
-  signing key only in the protected `release` environment; the release key
-  exists since 2026-11-15, its public half in `src-tauri/update-key.pub`,
-  and `v0.1.0` was published with it that day, `v0.1.1` on 2026-11-16,
-  `v0.1.2` on 2026-11-17, `v0.1.3` on 2026-11-19, `v0.1.4` and `v0.1.5`
-  on 2026-11-25, `v0.1.6` on 2026-11-26, `v0.1.7` on 2026-12-02; the
-  maintainer's Windows 11 updated itself from 0.1.0 to 0.1.1 through
-  Update now, the one update installed so far), in a
-  desktop shell with a sidebar, Settings and one design system (ADR-035),
-  on Windows with the page's own title bar and everywhere a remembered window
-  placement that starts at half the primary work area (ADR-040); storage usage
-  measured by listing, with cost estimates from versioned price lists, and a
-  bucket's snapshots and backups in Cloud Storage, including deleting one
-  sotyware backup snapshot (ADR-041); automatic sync of an enrolled device on
-  events (ADR-042); folder sync: an account's bucket kept in step with a
-  folder the user chose, in both directions, in the background (ADR-043;
-  tested against local test servers only); and the autoclicker and macros
-  (ADR-050: automatic clicking, recording mouse and keyboard input into
-  macros, an editor, playback with repetitions and speed, a macro library,
-  profiles and global shortcuts, sent and recorded by Rust through native
-  APIs on Windows and Linux X11 only, while the built-in feature
-  `autoclicker` runs, which is off by default; X11 tested with real input
-  on a private Xvfb only, Windows unit-tested natively and its backend run
-  with real input by the opt-in desktop test on the maintainer's
-  Windows 11 on 2026-11-18; the page driven on Windows by
-  `windows-autoclicker.ps1` on 2026-11-19: 101 of 102 checks, the one
-  failure, a shortcut field's refusal without a name for UI Automation,
-  fixed the same day); and the gaming notes overlay (ADR-052: a second
-  window, frameless, transparent, always on top, interactive or passive
-  (click-through), with several Markdown notes and checklists in
-  `notes.sqlite3`, Guild Wars 2 profession emojis (ADR-053) and its own global shortcuts, while the built-in feature
-  `notes-overlay` runs, which is off by default; on `main` since 2026-11-24
-  (merge `fe816d1`); tested
-  with real input on a private Xvfb and on the maintainer's Windows 11
-  desktop (80/80 three times on 2026-11-24), and on a Windows private
-  desktop without input), with notes for each program (ADR-055,
-  2026-12-02: tabs are the notes open, and each program the user keeps
-  notes for, by file name and optionally a window title part, has its own,
-  brought back when one of its windows comes to the front and given up
-  for the general ones when that window closes, from the system's window
-  events through the same backend; Windows and X11 only; tested headless,
-  with real input on the private Xvfb of `cloud-ui.sh overlay`, and on
-  native Windows 11 by `windows-overlay.ps1` with real input on the
-  maintainer's desktop and unattended on a private desktop). No other product features exist yet. Current milestone and status:
+  instance), built-in features enabled from the dashboard, cloud storage
+  (accounts, browsing, downloads, uploads that never overwrite, file
+  management as reviewed plans, ADR-026), the operation journal and
+  recovery view (ADR-030), backups (ADR-031), optional sotyware accounts
+  with end-to-end encrypted sync (ADR-032; service at
+  `https://accounts.sotyware.com` since 2026-11-17, ADR-045, used by builds
+  from `main` and `v0.1.2` onwards), signed updates from this public
+  repository's GitHub Releases (ADR-033, ADR-036, ADR-039), the desktop
+  shell (ADR-035, ADR-040), storage usage and costs (ADR-041), automatic
+  account sync (ADR-042), folder sync (ADR-043), the autoclicker and macros
+  (ADR-050) and the gaming notes overlay with notes for each program
+  (ADR-052, ADR-053, ADR-055). One line per feature, with links:
+  [docs/CONTEXT.md](docs/CONTEXT.md#what-works-today). No other product
+  features exist yet. What was tested where:
   [docs/status/status.md](docs/status/status.md).
 
 ### Terminology
@@ -446,79 +398,25 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/CloudRecovery.svelte`, `src/Modal.svelte`, `src/Backup.svelte`,
   `src/Account.svelte`, `src/Updates.svelte`, `src/Autoclicker.svelte` and
   its tabs;
-  pure list logic in `src/fileList.ts`). Its only
-  access to Rust is the commands
-  `operating_mode`, `list_features`, `set_feature_enabled`,
-  `list_cloud_providers`, `list_cloud_accounts`, `add_cloud_account`,
-  `update_cloud_account`, `remove_cloud_account`, `check_cloud_account`,
-  `list_cloud_folder`, `download_cloud_file`, `cancel_cloud_download`,
-  `retry_cloud_download`, `upload_cloud_files`, `cancel_cloud_upload`,
-  `retry_cloud_upload` and the 22 file-management commands of ADR-026
-  (`plan_cloud_operation`, `discard_cloud_operation_plan`,
-  `start_cloud_operation`, `cancel_cloud_operation`, `retry_cloud_operation`,
-  `create_cloud_folder`, `cloud_object_properties`, `preview_cloud_file`,
-  `search_cloud_folder`, `list_cloud_deleted`, `share_cloud_file`,
-  `upload_cloud_folder`, `download_cloud_items`,
-  `cancel_cloud_items_download`, `retry_cloud_items_download`,
-  `list_cloud_places`, `set_cloud_favorite`, `record_cloud_recent`,
-  `clear_cloud_recent`, `watch_cloud_drops`, `unwatch_cloud_drops`,
-  `upload_cloud_drop`) and the five recovery commands of ADR-030
-  (`list_cloud_recovery`, `inspect_cloud_recovery`,
-  `dismiss_cloud_recovery`, `list_cloud_incomplete_uploads`,
-  `abort_cloud_incomplete_upload`) and the three usage commands of ADR-041
-  (`storage_usage_overview`, `measure_storage_usage`,
-  `cancel_storage_usage`) and the eleven backup commands of ADR-031 and
-  ADR-041 (`list_backups`, `save_backup_job`, `remove_backup_job`,
-  `start_backup_task`, `cancel_backup_task`, `list_backup_snapshots`,
-  `restore_backup`, `export_backup_manifest`, `check_backup_protection`,
-  `backup_snapshot_details`, `delete_backup_snapshot`) and
-  the 20 account commands of ADR-032 (`account_status`, `account_register`, `account_verify`, `account_sign_in`, `account_sign_out`, `account_set_up_sync`, `account_check_recovery_key`, `account_unlock`, `account_request_approval`, `account_approval_status`, `account_enrollments`, `account_answer_enrollment`, `account_devices`, `account_revoke_device`, `account_rotate_keys`, `account_sync`, `account_resolve_conflict`, `account_change_password`, `account_reset_password`, `account_delete`)
-  and the six update commands of ADR-033/ADR-036 (`update_status`,
-  `check_for_update`, `install_update`, `cancel_update`, `postpone_update`,
-  `restart_after_update`) and the 16 folder sync commands of ADR-043
-  (`list_folder_syncs`, `watch_folder_syncs`, `unwatch_folder_syncs`,
-  `choose_sync_folder`, `discard_sync_folder_choice`, `enable_folder_sync`,
-  `set_folder_sync_paused`, `sync_folder_now`, `retry_folder_sync`,
-  `set_folder_sync_interval`, `disable_folder_sync`, `change_sync_folder`,
-  `open_sync_folder`, `folder_sync_details`,
-  `resolve_folder_sync_conflict`, `answer_folder_sync_deletions`; the only
-  commands that return a local path: the sync folder the user chose, to
-  show it) and `open_github_page` (ADR-049: opens a GitHub issue form
-  for feedback or a bug, or the privacy notice, in the browser; the page
-  sends only which one) and the 29 automation commands of ADR-050
-  (`automation_status`, `watch_automation`, `unwatch_automation`,
-  `automation_config`, `start_clicker`, `play_macro`, `start_recording`,
-  `set_automation_paused`, `stop_automation`, `save_recording`,
-  `discard_recording`, `list_macros`, `get_macro`, `create_macro`,
-  `save_macro`, `update_macro_info`, `duplicate_macro`, `delete_macro`,
-  `create_profile`, `save_profile`, `delete_profile`, `activate_profile`,
-  `set_default_profile`, `save_automation_settings`, `export_automation`,
-  `import_automation` (dialogs opened by Rust), `capture_cursor_position`,
-  `capture_active_window`, `screen_layout`)
-  and the 21 overlay commands of ADR-052 and ADR-055 (`watch_overlay`,
-  `unwatch_overlay`, `overlay_config`, `save_overlay_settings`,
-  `reset_overlay`, `set_overlay_visible`, `set_overlay_mode` for the
-  dashboard; `open_note_link`, `list_notes`, `create_note`, `save_note`,
-  `delete_note`, `duplicate_note`, `set_note_pinned`, `move_note` for both
-  windows (the dashboard's Notes page edits the same notes);
-  `set_overlay_collapsed`, `set_overlay_opacity`,
-  `open_overlay_settings`, `select_note`, `close_note`,
-  `keep_notes_for_program` and four of the dashboard's for
-  the overlay's window, through the capability `notes-overlay` in
-  `src-tauri/capabilities/overlay.json`, with `core:window:allow-start-dragging`
-  and `core:window:allow-start-resize-dragging`)
+  pure list logic in `src/fileList.ts`). Its only access to Rust is the
+  150 custom commands listed in
+  [overview.md](docs/architecture/overview.md#components-and-boundaries)
   (one `allow-<command>` permission each in
-  `src-tauri/capabilities/default.json`; typed wrappers in `src/features.ts`,
-  `src/cloud.ts`, `src/cloudFiles.ts`, `src/cloudRecovery.ts`, `src/cloudUsage.ts`, `src/backup.ts`, `src/account.ts`, `src/updates.ts`, `src/folderSync.ts`, `src/githubPage.ts`, `src/automation.ts` and `src/notesOverlay.ts`) and, in tray mode only, `getCurrentWindow().hide()`
-  (`core:window:allow-hide`, granted at runtime by the `tray-mode` capability in
-  `setup`), `getCurrentWindow().setTheme()` (`core:window:allow-set-theme`,
-  ADR-035) and `isDecorated()` (`core:window:allow-is-decorated`), and on
-  Windows only the title bar's drag region, `minimize()`, `toggleMaximize()`,
-  `isMaximized()` and `close()` (granted at runtime by the `window-controls`
-  capability, `title_bar.rs`, ADR-040). No other custom command, no custom events (download progress,
-  upload, operation, several-item download and drop notices use per-call
-  Tauri channels, not events), no `dialog:`, `fs:` or `updater:` permission. CSP:
-  `img-src 'self' data:` added for previews (ADR-026).
+  `src-tauri/capabilities/default.json`; the overlay's window gets its
+  commands, `core:window:allow-start-dragging` and
+  `core:window:allow-start-resize-dragging` through the capability
+  `notes-overlay` in `src-tauri/capabilities/overlay.json`; typed wrappers
+  in `src/features.ts`, `src/cloud.ts`, `src/cloudFiles.ts`,
+  `src/cloudRecovery.ts`, `src/cloudUsage.ts`, `src/backup.ts`,
+  `src/account.ts`, `src/updates.ts`, `src/folderSync.ts`,
+  `src/githubPage.ts`, `src/automation.ts` and `src/notesOverlay.ts`) and
+  the window calls granted at runtime (tray mode: `hide()`, `setTheme()`,
+  `isDecorated()`; Windows: the title bar's controls, capability
+  `window-controls`, ADR-040). No other custom command, no custom events
+  (progress and notices use per-call Tauri channels), no `dialog:`, `fs:`
+  or `updater:` permission. Only the folder sync commands return a local
+  path (the folder the user chose). CSP: `img-src 'self' data:` for
+  previews (ADR-026).
 
 - **Account service (`server/`, ADR-032):** a separate Rust crate (not
   part of the desktop build; own lock file; CI job `server`): axum + SQLite
@@ -750,6 +648,10 @@ Every coding agent must:
   | Dependency versions | the stack table above |
   | Agent rules | this file only |
 
+- **`docs/CONTEXT.md` stays a short summary** (one line and a link per
+  subject, under about 20k characters): it is loaded into every agent
+  session. Test results, run ids and dated history go in
+  `docs/status/status.md`, never there.
 - **Planned is not implemented.** Roadmap items stay in `roadmap.md` until they
   are done. Validation is recorded only for environments where it actually ran,
   with the date.
