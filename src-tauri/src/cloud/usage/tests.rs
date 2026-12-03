@@ -246,6 +246,18 @@ impl UsageStore for Memory {
             .cloned()
             .collect())
     }
+    fn accounts(&mut self) -> Result<Vec<String>, StoreError> {
+        let mut a: Vec<String> = self
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|m| m.account.clone())
+            .collect();
+        a.sort();
+        a.dedup();
+        Ok(a)
+    }
 }
 
 #[derive(Default)]

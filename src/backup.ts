@@ -100,6 +100,8 @@ export interface RunInfo {
   passed: boolean | null;
   error: string | null;
   summary: string | null;
+  /** The computer it ran on, when another of the user's (ADR-058). */
+  deviceName: string | null;
 }
 
 export interface JobStatus {
@@ -322,6 +324,7 @@ function runInfo(value: unknown): RunInfo | null {
     passed,
     error: optS(w, v, "error"),
     summary: optS(w, v, "summary"),
+    deviceName: optS(w, v, "deviceName"),
   };
 }
 

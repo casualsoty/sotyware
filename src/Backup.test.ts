@@ -55,8 +55,8 @@ function job(overrides: Partial<JobStatus> = {}): JobStatus {
     },
     health: "healthy",
     sameAccount: false,
-    lastBackup: { kind: "backup", state: "completed", startedMs: Date.UTC(2026, 10, 15, 3), finishedMs: Date.UTC(2026, 10, 15, 3, 5), snapshot: "s1", suspicious: false, passed: null, error: null, summary: null },
-    lastVerification: { kind: "verify", state: "completed", startedMs: Date.UTC(2026, 10, 15, 3, 5), finishedMs: Date.UTC(2026, 10, 15, 3, 6), snapshot: "s1", suspicious: false, passed: true, error: null, summary: null },
+    lastBackup: { kind: "backup", state: "completed", startedMs: Date.UTC(2026, 10, 15, 3), finishedMs: Date.UTC(2026, 10, 15, 3, 5), snapshot: "s1", suspicious: false, passed: null, error: null, summary: null, deviceName: null },
+    lastVerification: { kind: "verify", state: "completed", startedMs: Date.UTC(2026, 10, 15, 3, 5), finishedMs: Date.UTC(2026, 10, 15, 3, 6), snapshot: "s1", suspicious: false, passed: true, error: null, summary: null, deviceName: "Desktop" },
     lastPrune: null,
     lastSnapshot: "s1",
     nextDueMs: Date.UTC(2026, 10, 16, 3),
@@ -204,6 +204,8 @@ describe("the Backup page", () => {
     expect(text(items[0]!.querySelector(".route"))).toContain("Backblaze / photos/ → Hetzner / vault/sotyware/");
     expect(text(items[0]!.querySelector(".health"))).toBe("Healthy: the newest backup was verified.");
     expect(text(items[0])).toContain("passed");
+    // A verification another computer ran (ADR-058) says where.
+    expect(text(items[0])).toContain("(passed) on Desktop");
     expect(text(items[1]!.querySelector(".health"))).toContain("Older snapshots are kept until you review it");
     expect(text(items[1])).toContain("Same account as the source: not an independent copy.");
     expect(items[0]!.querySelector(".warning")).toBeNull();

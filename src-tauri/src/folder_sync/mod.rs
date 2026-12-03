@@ -302,6 +302,8 @@ pub struct SyncOverview {
     pub running: bool,
     pub storage_error: Option<String>,
     pub syncs: Vec<SyncStatus>,
+    /// Syncs on the user's other computers (ADR-058).
+    pub elsewhere: Vec<SyncElsewhere>,
 }
 
 /// A folder the user chose in the dialog, waiting for confirmation.
@@ -742,6 +744,28 @@ pub struct FolderSyncs {
     /// sotyware's data folder: never a sync folder.
     data_dir: Option<PathBuf>,
     self_ref: OnceLock<Weak<FolderSyncs>>,
+    /// The syncs the user's other computers have, from the sotyware
+    /// account (ADR-058): offered on a bucket this one does not sync.
+    elsewhere: Mutex<Vec<SyncElsewhere>>,
+    /// Told when the user sets up, changes or turns off a sync, so the
+    /// account's sync follows (ADR-057). Set once in `run()`.
+    on_edit: OnceLock<Box<dyn Fn() + Send + Sync>>,
+}
+
+/// A sync one of the user's other computers has, as the account syncs it
+/// (no path: only the folder's name).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncElsewhere {
+    pub account: String,
+    pub bucket: String,
+    #[serde(default)]
+    pub prefix: String,
+    /// The last part of that computer's sync folder.
+    pub folder_name: String,
+    pub interval_minutes: u32,
+    /// The name the user gave that computer.
+    pub device_name: String,
 }
 
 /// The link the `folder-sync` feature and the other cloud commands use;
@@ -802,6 +826,8 @@ impl FolderSyncs {
             next: AtomicU64::new(1),
             data_dir,
             self_ref: OnceLock::new(),
+            elsewhere: Mutex::new(Vec::new()),
+            on_edit: OnceLock::new(),
         });
         let _ = this.self_ref.set(Arc::downgrade(&this));
         for c in this.configs().unwrap_or_default() {
@@ -871,6 +897,63 @@ impl FolderSyncs {
                 .values()
                 .cloned()
                 .collect(),
+            elsewhere: self
+                .elsewhere
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone(),
+        }
+    }
+
+    // ------------------------------------------- account sync (ADR-058)
+
+    /// Sets what is told of the user's changes to syncs. Once.
+    pub fn on_edit(&self, f: impl Fn() + Send + Sync + 'static) {
+        let _ = self.on_edit.set(Box::new(f));
+    }
+
+    fn edited(&self) {
+        if let Some(f) = self.on_edit.get() {
+            f();
+        }
+    }
+
+    /// This computer's syncs as the account syncs them, by sync id: the
+    /// bucket, the interval and the folder's name, never its path.
+    pub fn synced_setups(&self) -> Result<Vec<(String, SyncElsewhere)>, String> {
+        Ok(self
+            .configs()
+            .map_err(|e| e.message)?
+            .into_iter()
+            .map(|c| {
+                let folder_name = Path::new(&c.path)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                (
+                    c.id,
+                    SyncElsewhere {
+                        account: c.account,
+                        bucket: c.bucket,
+                        prefix: c.prefix,
+                        folder_name,
+                        interval_minutes: c.interval_minutes,
+                        device_name: String::new(),
+                    },
+                )
+            })
+            .collect())
+    }
+
+    /// The other computers' syncs, after an account sync.
+    pub fn set_elsewhere(&self, mut list: Vec<SyncElsewhere>) {
+        list.sort_by(|a, b| (&a.account, &a.device_name).cmp(&(&b.account, &b.device_name)));
+        let mut current = self.elsewhere.lock().unwrap_or_else(|e| e.into_inner());
+        if *current != list {
+            *current = list;
+            drop(current);
+            self.shared.seq.fetch_add(1, Ordering::Relaxed);
+            self.shared.changed.notify_one();
         }
     }
 
@@ -1373,6 +1456,7 @@ impl FolderSyncs {
             .insert(config.id.clone(), status.clone());
         self.start_engine(&config.id);
         self.shared.changed.notify_one();
+        self.edited();
         Ok(status)
     }
 
@@ -1464,6 +1548,7 @@ impl FolderSyncs {
             control.force_remote.store(true, Ordering::SeqCst);
             control.wake.notify_one();
         }
+        self.edited();
         Ok(())
     }
 
@@ -1492,6 +1577,7 @@ impl FolderSyncs {
             .unwrap_or_else(|e| e.into_inner())
             .remove(id);
         self.shared.changed.notify_one();
+        self.edited();
         Ok(DisableReport {
             path: c.path,
             trash_kept,
@@ -1537,6 +1623,7 @@ impl FolderSyncs {
         if was_running || !config.paused {
             self.start_engine(&id);
         }
+        self.edited();
         result
     }
 

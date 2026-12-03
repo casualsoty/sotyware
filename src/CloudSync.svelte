@@ -56,6 +56,10 @@
 
   const status = $derived<SyncStatus | null>(live.of(account.id));
   const running = $derived(live.overview?.running ?? true);
+  /** This bucket's syncs on the user's other computers (ADR-058). */
+  const elsewhere = $derived(
+    (live.overview?.elsewhere ?? []).filter((e) => e.account === account.id && (account.bucket === null || e.bucket === account.bucket)),
+  );
 
   let choice = $state<FolderChoice | null>(null);
   let choosing = $state(false);
@@ -147,6 +151,11 @@
       choice = c;
       if (c !== null) {
         moveMode = c.canMove ? "move" : "fresh";
+        // Set up like the other computer's, unless changed.
+        const theirs = elsewhere[0];
+        if (c.sync === null && theirs !== undefined) {
+          interval = theirs.intervalMinutes;
+        }
       }
     } catch (e) {
       error = describeError(e);
@@ -355,6 +364,12 @@
       <div class="empty intro">
         <span class="intro-icon" aria-hidden="true"><Icon name="sync" size={22} /></span>
         <p><strong>Sync {account.bucket ?? "this bucket"} with a folder on this computer</strong></p>
+        {#each elsewhere as e (e.deviceName + e.folderName)}
+          <p class="callout" data-sync-elsewhere>
+            On {e.deviceName}, this bucket syncs with a folder named “{e.folderName}”. Choose a folder here to do the same on this
+            computer.
+          </p>
+        {/each}
         <p>
           Choose any folder, on any drive. Its files appear in the bucket and the bucket's files appear in it, as ordinary files
           you open, copy, rename and delete in your file manager. Changes go both ways while sotyware runs; a file changed on

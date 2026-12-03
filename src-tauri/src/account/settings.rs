@@ -9,6 +9,10 @@
 //! | `feature:` | feature id | `{ "enabled": bool }`, only for features the user switched |
 //! | `appearance:` | `theme` | `{ "theme": "system" \| "light" \| "dark" }` |
 //! | `favorite:` | hash of account and path | `{ "account", "bucket", "path" }` |
+//! | `overlay-note-set:` | `general` or a program id | `{ "open": [note ids] }`, the notes a set has open |
+//! | `usage:` | storage account id | `{ "measurements": [...] }`, the newest 30 |
+//! | `folder-sync:` | device id `/` sync id | the bucket, interval and folder name of one computer's sync |
+//! | `backup-runs:` | device id `/` job id | `{ "job", "runs": [...] }`, one computer's newest 10 finished runs |
 //!
 //! A setting a computer never set is not exported, so a computer joining
 //! the account takes the account's settings instead of offering its
@@ -44,6 +48,19 @@ pub trait SettingSource: Send + Sync {
     fn remove(&self, _id: &str, _data: &Value) -> Result<(), String> {
         Ok(())
     }
+    /// Whether each computer's records are its own (ADR-058): stored as
+    /// `<kind><device id>/<id>` with `device` and `deviceName` added to the
+    /// data, exported, changed and deleted only by that computer, never
+    /// applied elsewhere; the other computers get them through
+    /// [`observe`](Self::observe).
+    fn per_device(&self) -> bool {
+        false
+    }
+    /// After every sync, for a per-device kind: the other computers'
+    /// records, by key.
+    fn observe(&self, _others: &BTreeMap<String, Value>) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// A setting record in words.
@@ -56,6 +73,10 @@ pub fn label(key: &str, data: &Value) -> Option<String> {
         "feature" => format!("The switch of feature \"{}\"", key.split_once(':')?.1),
         "appearance" => "The theme".to_owned(),
         "favorite" => format!("Favorite \"{}\"", s(&data["path"])),
+        "overlay-note-set" => "The notes open in the overlay".to_owned(),
+        "usage" => "The storage usage history".to_owned(),
+        "folder-sync" => "A folder sync of another computer".to_owned(),
+        "backup-runs" => "The backup history of another computer".to_owned(),
         _ => return None,
     })
 }
@@ -261,6 +282,146 @@ impl SettingSource for Theme {
             .ok_or("preferences are not loaded")?
             .save_theme(theme)
             .map_err(|e| e.to_string())
+    }
+}
+
+/// Which notes each of the overlay's note sets has open (ADR-055).
+pub struct NoteSets(pub Arc<crate::overlay::NotesOverlay>);
+
+impl SettingSource for NoteSets {
+    fn kind(&self) -> &'static str {
+        "overlay-note-set:"
+    }
+
+    fn export(&self) -> Result<BTreeMap<String, Value>, String> {
+        Ok(self
+            .0
+            .synced_note_sets()
+            .into_iter()
+            .map(|(set, open)| (set, json!({ "open": open })))
+            .collect())
+    }
+
+    fn apply(&self, id: &str, data: &Value) -> Result<(), String> {
+        let open: Vec<String> = serde_json::from_value(data["open"].clone())
+            .map_err(|_| "it is malformed".to_owned())?;
+        self.0
+            .apply_synced_note_set(id, &open)
+            .map_err(|e| e.message)
+    }
+}
+
+/// The storage usage history (ADR-041), merged: each computer adds what
+/// it lacks, so every one ends with the newest measurements of all.
+pub struct UsageHistory(pub Arc<crate::cloud::usage::StorageUsage>);
+
+impl SettingSource for UsageHistory {
+    fn kind(&self) -> &'static str {
+        "usage:"
+    }
+
+    fn export(&self) -> Result<BTreeMap<String, Value>, String> {
+        Ok(self
+            .0
+            .synced_history()?
+            .into_iter()
+            .map(|(account, list)| (account, json!({ "measurements": list })))
+            .collect())
+    }
+
+    fn apply(&self, id: &str, data: &Value) -> Result<(), String> {
+        let list: Vec<crate::cloud::usage::Measurement> =
+            serde_json::from_value(data["measurements"].clone())
+                .map_err(|e| format!("it cannot be used by this sotyware: {e}"))?;
+        self.0.apply_synced_history(id, &list)
+    }
+}
+
+/// Folder syncs (ADR-043): each computer's own, offered on the others.
+pub struct FolderSyncSetups(pub Arc<crate::folder_sync::FolderSyncs>);
+
+impl SettingSource for FolderSyncSetups {
+    fn kind(&self) -> &'static str {
+        "folder-sync:"
+    }
+
+    fn per_device(&self) -> bool {
+        true
+    }
+
+    fn export(&self) -> Result<BTreeMap<String, Value>, String> {
+        Ok(self
+            .0
+            .synced_setups()?
+            .into_iter()
+            .map(|(id, setup)| {
+                let mut v = serde_json::to_value(setup).expect("serializes");
+                if let Some(m) = v.as_object_mut() {
+                    m.remove("deviceName");
+                }
+                (id, v)
+            })
+            .collect())
+    }
+
+    fn apply(&self, _id: &str, _data: &Value) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn observe(&self, others: &BTreeMap<String, Value>) -> Result<(), String> {
+        self.0.set_elsewhere(
+            others
+                .values()
+                .filter_map(|v| serde_json::from_value(v.clone()).ok())
+                .collect(),
+        );
+        Ok(())
+    }
+}
+
+/// Backup runs (ADR-031): each computer's own; the others' newer ones are
+/// recorded here, so health and the schedule know a backup ran elsewhere.
+pub struct BackupRuns(pub Arc<crate::backup::Backups>);
+
+impl SettingSource for BackupRuns {
+    fn kind(&self) -> &'static str {
+        "backup-runs:"
+    }
+
+    fn per_device(&self) -> bool {
+        true
+    }
+
+    fn export(&self) -> Result<BTreeMap<String, Value>, String> {
+        Ok(self
+            .0
+            .synced_runs()
+            .map_err(|e| e.message)?
+            .into_iter()
+            .map(|(job, runs)| (job.clone(), json!({ "job": job, "runs": runs })))
+            .collect())
+    }
+
+    fn apply(&self, _id: &str, _data: &Value) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn observe(&self, others: &BTreeMap<String, Value>) -> Result<(), String> {
+        let list: Vec<_> = others
+            .values()
+            .filter_map(|v| {
+                Some((
+                    v["device"].as_str()?.to_owned(),
+                    v["deviceName"]
+                        .as_str()
+                        .unwrap_or("another computer")
+                        .to_owned(),
+                    v["job"].as_str()?.to_owned(),
+                    serde_json::from_value(v["runs"].clone()).ok()?,
+                ))
+            })
+            .collect();
+        self.0.observe_runs(&list).map_err(|e| e.message)
     }
 }
 

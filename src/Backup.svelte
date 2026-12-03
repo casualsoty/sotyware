@@ -439,9 +439,15 @@
         {/if}
         <dl>
           <dt>Last backup</dt>
-          <dd>{j.lastBackup ? `${when(j.lastBackup.startedMs)} (${j.lastBackup.state})` : "never"}</dd>
+          <dd>
+            {j.lastBackup ? `${when(j.lastBackup.startedMs)} (${j.lastBackup.state})` : "never"}{#if j.lastBackup?.deviceName}<span class="muted">{` on ${j.lastBackup.deviceName}`}</span>{/if}
+          </dd>
           <dt>Last verified</dt>
-          <dd>{j.lastVerification ? `${when(j.lastVerification.finishedMs)} (${j.lastVerification.passed ? "passed" : "failed"})` : "never"}</dd>
+          <dd>
+            {j.lastVerification
+              ? `${when(j.lastVerification.finishedMs)} (${j.lastVerification.passed ? "passed" : "failed"})`
+              : "never"}{#if j.lastVerification?.deviceName}<span class="muted">{` on ${j.lastVerification.deviceName}`}</span>{/if}
+          </dd>
           <dt>Next run</dt>
           <dd>{j.config.intervalHours === 0 ? "manual" : when(j.nextDueMs)}</dd>
         </dl>

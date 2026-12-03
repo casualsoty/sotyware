@@ -303,7 +303,11 @@ when that program comes to the front.
   then the ones shown), or in Settings › Notes overlay › Notes for each
   program, from the programs seen in front since the overlay started or
   by file name (a new program starts with the notes open at that
-  moment). A reset keeps them, like the notes.
+  moment). A reset keeps them, like the notes. With a sotyware account
+  which notes each set has open syncs (ADR-059,
+  [accounts.md](accounts.md#settings), `synced_note_sets`,
+  `apply_synced_note_set`); the note each set shows stays per computer,
+  and a set naming a note not fetched yet waits for it.
 - **The window in front** (`Backend::watch_front`, `FrontEvent`), from
   the system's own events, no polling: on Windows an out-of-context
   WinEvent hook (`EVENT_SYSTEM_FOREGROUND`) on the backend's input

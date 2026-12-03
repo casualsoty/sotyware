@@ -109,6 +109,8 @@ struct Expected {
 
 /// The names of the two documents in `notes.sqlite3`.
 const SETTINGS_DOC: &str = "settings";
+/// The general notes' set, as the account's sync names it.
+pub const GENERAL_SET: &str = "general";
 /// The settings that stay on each computer when settings sync (ADR-058).
 const PLACEMENT_SETTINGS: &[&str] = &["width", "height", "anchor"];
 const STATE_DOC: &str = "state";
@@ -518,6 +520,9 @@ struct Inner {
     notice: Option<String>,
     /// The state document as last written, to write only changes.
     state_written: Option<String>,
+    /// The note sets as the account's sync last saw them (ADR-058), to
+    /// tell it of the user's changes.
+    sets_reported: Option<BTreeMap<String, Vec<String>>>,
     /// Why the backend cannot tell which window is in front, if so.
     front_error: Option<String>,
     /// The window whose closing ends the current program's notes.
@@ -532,6 +537,20 @@ struct Inner {
 }
 
 impl Inner {
+    /// Which notes each set has open, as the account syncs it (ADR-058):
+    /// `general` and every program by id, the ids sorted; the note shown
+    /// stays on this computer.
+    fn synced_sets(&self) -> BTreeMap<String, Vec<String>> {
+        let sorted = |set: &NoteSet| {
+            let mut open = set.open.clone();
+            open.sort();
+            open
+        };
+        std::iter::once((GENERAL_SET.to_owned(), sorted(&self.general)))
+            .chain(self.sets.iter().map(|(id, set)| (id.clone(), sorted(set))))
+            .collect()
+    }
+
     fn set(&self) -> &NoteSet {
         match &self.current {
             SetKey::Program(id) => self.sets.get(id).unwrap_or(&self.general),
@@ -798,6 +817,7 @@ impl NotesOverlay {
                 settings_seq: 0,
                 notice: None,
                 state_written,
+                sets_reported: None,
                 front_error: None,
                 tracked: None,
                 shown_for_program: false,
@@ -1789,8 +1809,11 @@ impl NotesOverlay {
     /// the place. On hide, focus loss, stop and exit; never per pixel.
     pub fn persist_state(&self) {
         let latest = lock_or(&self.track).latest;
-        let (text, written) = {
-            let inner = self.lock();
+        let (text, written, sets_changed) = {
+            let mut inner = self.lock();
+            let sets = inner.synced_sets();
+            let sets_changed = inner.sets_reported.as_ref().is_some_and(|r| *r != sets);
+            inner.sets_reported = Some(sets);
             let state = OverlayState {
                 collapsed: inner.collapsed,
                 active_note: inner.general.active.clone(),
@@ -1802,8 +1825,12 @@ impl NotesOverlay {
             (
                 serde_json::to_string(&state).expect("serializes"),
                 inner.state_written.clone(),
+                sets_changed,
             )
         };
+        if sets_changed {
+            self.edited();
+        }
         if written.as_deref() == Some(text.as_str()) {
             return;
         }
@@ -2050,6 +2077,55 @@ impl NotesOverlay {
             }
         }
         Ok(Some(v))
+    }
+
+    /// Which notes each set has open, for the account's sync (ADR-058).
+    pub fn synced_note_sets(&self) -> BTreeMap<String, Vec<String>> {
+        self.lock().synced_sets()
+    }
+
+    /// Takes a set's open notes from another computer, keeping the note
+    /// it shows here if still open. Refused, changing nothing, while a note
+    /// it names or its program is not here (yet): the sync tries again.
+    pub fn apply_synced_note_set(&self, set: &str, open: &[String]) -> Result<()> {
+        {
+            let mut inner = self.lock();
+            if let Some(missing) = open
+                .iter()
+                .find(|id| !inner.notes.iter().any(|n| &n.id == *id))
+            {
+                return Err(invalid(format!(
+                    "note {missing} is not on this computer yet"
+                )));
+            }
+            let notes = std::mem::take(&mut inner.notes);
+            let open_note = inner.settings.open_note;
+            let target = if set == GENERAL_SET {
+                Some(&mut inner.general)
+            } else {
+                inner.sets.get_mut(set)
+            };
+            let Some(target) = target else {
+                inner.notes = notes;
+                return Err(invalid("its program is not on this computer yet"));
+            };
+            let active = target.active.clone();
+            *target = NoteSet {
+                open: open.to_vec(),
+                active,
+            }
+            .normalized(&notes);
+            if target.active.is_none() {
+                target.active = target.opening(&notes, open_note);
+            }
+            inner.notes = notes;
+            inner.sets_reported = Some(inner.synced_sets());
+            inner.notes_seq += 1;
+            inner.active_seq += 1;
+        }
+        self.persist_state();
+        self.touch();
+        Ok(())
     }
 
     /// Takes synced settings, keeping this computer's size and corner.

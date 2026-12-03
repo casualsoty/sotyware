@@ -115,8 +115,10 @@ Not started unless status.md says so. Scope and procedures:
    A sync shortly after a change: done 2026-12-03 (ADR-057). Settings
    (the overlay's settings and programs without its window placement, the
    autoclicker's settings and profiles, every feature switch, the theme,
-   favorites): done 2026-12-03 (ADR-058); they need no service change, so
-   **no release may carry them before 2027-01-02** either.
+   favorites): done 2026-12-03 (ADR-058); note sets, usage history,
+   folder syncs (as suggestions) and backup runs: done 2026-12-03
+   (ADR-059). They need no service change, so **no release may carry them
+   before 2027-01-02** either.
 
 ## macOS (after ADR-037)
 

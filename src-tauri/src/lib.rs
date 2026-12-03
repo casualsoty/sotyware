@@ -911,6 +911,8 @@ pub fn run() {
     // name the default one; their changes start a sync the same way.
     use account::settings as synced;
     account_link.with_settings(Arc::new(synced::OverlaySettings(Arc::clone(&notes))));
+    // After the settings that bring the programs.
+    account_link.with_settings(Arc::new(synced::NoteSets(Arc::clone(&notes))));
     account_link.with_settings(Arc::new(synced::AutoclickerProfiles(Arc::clone(
         &automation,
     ))));
@@ -925,6 +927,20 @@ pub fn run() {
     }
     if let Some(prefs) = app.try_state::<features::FeaturePreferences>() {
         prefs.on_edit(changed(&account_link));
+    }
+    if let Some(usage) = app.try_state::<Arc<cloud::usage::StorageUsage>>() {
+        account_link.with_settings(Arc::new(synced::UsageHistory(Arc::clone(&usage))));
+        usage.on_edit(changed(&account_link));
+    }
+    // What each computer does on its own, offered or recorded on the
+    // others (per-device records).
+    if let Some(syncs) = app.try_state::<Arc<folder_sync::FolderSyncs>>() {
+        account_link.with_settings(Arc::new(synced::FolderSyncSetups(Arc::clone(&syncs))));
+        syncs.on_edit(changed(&account_link));
+    }
+    if let Some(backups) = app.try_state::<Arc<backup::Backups>>() {
+        account_link.with_settings(Arc::new(synced::BackupRuns(Arc::clone(&backups))));
+        backups.on_edit(changed(&account_link));
     }
     app.manage(notes);
     app.manage(automation);

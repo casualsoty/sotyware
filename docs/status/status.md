@@ -154,6 +154,26 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Note sets, usage history, folder syncs and backup runs sync too (2026-12-03)
+
+At the maintainer's request (ADR-059): which notes each overlay set has
+open, the usage history (merged), and, as each computer's own records,
+folder syncs (offered on the other computers' Sync tab, never set up by
+themselves) and backup runs (another computer's newer runs count for
+health, "Last backup … on Desktop" and the schedule). Fixed on the way: a
+computer joining the account applied a backup job before its storage
+accounts, skipped it, and its next sync deleted the job everywhere (never
+covered by a test before). Tests (native Ubuntu 26.04, Rust 1.100.1 in
+the `rust:1-trixie` container; Node 24 on the host): `cargo fmt --check`,
+`cargo clippy --all-targets -- -D warnings`, `cargo test` (910 + 33
+ignored; new: note sets reach a second device and a closed tab follows
+back, usage histories merge and then stop changing the vault, a folder
+sync is offered elsewhere without its path and goes when removed, backup
+runs count on the other device while an older one never becomes the
+latest, a backup job whose account is missing is kept and taken once it
+exists); `npm run check`, `npm run build`, Vitest (487). Not run: the app
+itself, Windows, the deployed service.
+
 ### Settings sync through the sotyware account (2026-12-03)
 
 At the maintainer's choice (ADR-058), with a sotyware account, builds

@@ -302,6 +302,16 @@ once).
 - TEMP `local_scan`, `remote_scan`, `scan_state`: the session's trees
   (each path with its lower-case fold, for [case](#names-that-differ-only-in-case)).
 
+## Other computers' syncs
+
+With a sotyware account (ADR-059, [accounts.md](accounts.md#settings)),
+each sync's bucket, interval and folder name (never its path) is synced
+as this computer's record; the other computers' records are kept in
+memory (`FolderSyncs::set_elsewhere`, filled by each account sync) and
+sent with the overview (`elsewhere`). A bucket this computer does not
+sync shows them on its Sync tab, and **Choose folder…** then preselects
+that interval. Nothing is set up without the user choosing a folder.
+
 ## Status and the Sync tab
 
 States: *starting*, *scanning*, *syncing*, *synced*, *attention*

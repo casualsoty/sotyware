@@ -3450,3 +3450,47 @@ ADR-015 (`preferences.sqlite3` schema version 2). Code:
   (newer schema) until upgraded again; the privacy notice covers settings
   only from 2027-01-02, and since they need no service change, no release
   may carry this before then.
+
+## ADR-059: What each computer does is synced as its own records; note sets and usage history sync too
+
+Status: Accepted (2026-12-03). Extends ADR-058. Changes ADR-031's
+`backup.sqlite3` (migration 2: `backup_run_origins`). Code:
+`SettingSource::per_device` and `observe`, `NoteSets`, `UsageHistory`,
+`FolderSyncSetups`, `BackupRuns` in `src-tauri/src/account/settings.rs`;
+`Backups::synced_runs`/`observe_runs`, `FolderSyncs::synced_setups`/
+`set_elsewhere`, `StorageUsage::synced_history`/`apply_synced_history`,
+`NotesOverlay::synced_note_sets`/`apply_synced_note_set`. Details:
+[accounts.md](accounts.md#settings).
+
+- **Context:** the maintainer asked (2026-12-03) to sync what was still
+  lost on a new computer: which notes the overlay keeps open for each
+  program, folder sync setups, the storage usage history and the backup
+  run history.
+- **Decision:**
+  - Note sets: one record per set, the open notes only (the note shown
+    changes with every tab click and stays per computer). A set naming a
+    note not here yet is held and retried at every sync.
+  - Usage history: merged. Each computer adds what it lacks and offers its
+    newest 30 per account; the union converges.
+  - Folder syncs and backup runs are what *a computer* did, so each
+    computer owns its records (`<kind><device id>/<id>`), exports and
+    deletes only its own, and is told of the others' after each sync
+    instead of applying them. A folder sync elsewhere is a suggestion on
+    the Sync tab, never set up by itself (a path means nothing on another
+    computer; only the folder's last name is synced). Another computer's
+    backup runs are recorded only if they finished after every run
+    recorded here, so the history's order (ADR-051) stays the order things
+    happened in; health and the schedule then count them, which also keeps
+    a scheduled job from running on every computer.
+- **Found on the way:** a computer joining the account applied a backup
+  job before the storage accounts it names (keys sort `backup-job:` first),
+  skipped it, and its next sync took the missing job for a deletion and
+  removed it everywhere. Storage accounts are now applied first, and a job
+  that cannot be held here yet is no opinion and retried.
+- **Rejected:** syncing every backup run as one shared list (computers
+  would undo each other's lists and older runs would become "the latest");
+  setting up a folder sync automatically.
+- **Consequences:** suggestions appear only after the first account sync
+  since sotyware started; a run from elsewhere older than this computer's
+  newest is not shown here; a downgrade below this version ignores
+  `backup.sqlite3` (newer schema) until upgraded again.

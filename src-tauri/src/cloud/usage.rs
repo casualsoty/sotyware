@@ -108,6 +108,8 @@ pub trait UsageStore: Send {
     fn add(&mut self, m: &Measurement) -> Result<(), StoreError>;
     /// The newest `limit` measurements of `account`, newest first.
     fn history(&mut self, account: &str, limit: usize) -> Result<Vec<Measurement>, StoreError>;
+    /// Every account with a measurement.
+    fn accounts(&mut self) -> Result<Vec<String>, StoreError>;
 }
 
 /// What a measurement reports while it runs.
@@ -637,6 +639,9 @@ struct Running {
 /// Managed state: the measurements kept, and the one measurement running.
 pub struct StorageUsage {
     store: Mutex<Result<Box<dyn UsageStore>, String>>,
+    /// Told of every measurement saved, so the sotyware account's sync
+    /// follows (ADR-057, ADR-058). Set once in `run()`.
+    on_edit: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
     running: Mutex<Option<Running>>,
     next: AtomicU64,
 }
@@ -649,6 +654,7 @@ impl StorageUsage {
         });
         Arc::new(Self {
             store: Mutex::new(store),
+            on_edit: std::sync::OnceLock::new(),
             running: Mutex::new(None),
             next: AtomicU64::new(1),
         })
@@ -710,11 +716,61 @@ impl StorageUsage {
     }
 
     fn save(&self, m: &Measurement) -> Result<(), String> {
-        let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
-        match store.as_mut() {
-            Ok(s) => s.add(m).map_err(|e| e.to_string()),
-            Err(e) => Err(e.clone()),
+        {
+            let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+            match store.as_mut() {
+                Ok(s) => s.add(m).map_err(|e| e.to_string())?,
+                Err(e) => return Err(e.clone()),
+            }
         }
+        if let Some(f) = self.on_edit.get() {
+            f();
+        }
+        Ok(())
+    }
+
+    /// Sets what is told of new measurements. Once.
+    pub fn on_edit(&self, f: impl Fn() + Send + Sync + 'static) {
+        let _ = self.on_edit.set(Box::new(f));
+    }
+
+    /// Each account's newest [`HISTORY`] measurements, for the sotyware
+    /// account's sync (ADR-058): the history the page draws, so a new
+    /// computer shows it too.
+    pub fn synced_history(&self) -> Result<BTreeMap<String, Vec<Measurement>>, String> {
+        let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        let s = store.as_mut().map_err(|e| e.clone())?;
+        let mut out = BTreeMap::new();
+        for account in s.accounts().map_err(|e| e.to_string())? {
+            let list = s.history(&account, HISTORY).map_err(|e| e.to_string())?;
+            if !list.is_empty() {
+                out.insert(account, list);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Adds the measurements of `account` another computer made that this
+    /// one lacks (the same bucket and time); the newest [`KEPT`] stay.
+    pub fn apply_synced_history(
+        &self,
+        account: &str,
+        synced: &[Measurement],
+    ) -> Result<(), String> {
+        let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        let s = store.as_mut().map_err(|e| e.clone())?;
+        let mine = s.history(account, KEPT).map_err(|e| e.to_string())?;
+        for m in synced {
+            if m.account != account
+                || mine
+                    .iter()
+                    .any(|x| x.measured_ms == m.measured_ms && x.bucket == m.bucket)
+            {
+                continue;
+            }
+            s.add(m).map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 
     /// Takes the slot for `account`, or says which measurement holds it.

@@ -241,6 +241,27 @@ describe("the Sync tab without a sync", () => {
     expect(button(root, "Choose folder…").disabled).toBe(false);
   });
 
+  it("names a sync another of the user's computers has for this bucket, never its path (ADR-058)", async () => {
+    const elsewhere = (account: string, deviceName: string): Record<string, unknown> => ({
+      account,
+      bucket: "soty-photos",
+      prefix: "",
+      folderName: "Photos",
+      intervalMinutes: 30,
+      deviceName,
+    });
+    overview = withSync(null, { elsewhere: [elsewhere("b2-photos", "Desktop"), elsewhere("other", "Laptop")] });
+    const root = await render();
+    const offered = [...root.querySelectorAll("[data-sync-elsewhere]")].map((p) => text(p));
+    expect(offered).toEqual([
+      "On Desktop, this bucket syncs with a folder named “Photos”. Choose a folder here to do the same on this computer.",
+    ]);
+    // Set up like it: the interval it uses is preselected.
+    button(root, "Choose folder…").click();
+    await settle();
+    expect(root.querySelector<HTMLSelectElement>("select")?.value).toBe("30");
+  });
+
   it("changes nothing when the dialog is cancelled", async () => {
     choice = null;
     const root = await render();

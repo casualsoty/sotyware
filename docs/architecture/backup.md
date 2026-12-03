@@ -140,6 +140,15 @@ verification recorded after the snapshot's run (ADR-051):
 
 An unverified backup is never shown as healthy.
 
+**Runs on the user's other computers** (ADR-059,
+[accounts.md](accounts.md#settings)): with a sotyware account, each
+computer's newest 10 finished runs per job sync; a computer records
+another's runs that finished after every run it has recorded, oldest
+first, in `backup_runs` with their origin in `backup_run_origins`
+(migration 2). Health, the last runs ("on Desktop") and the schedule then
+count them; an older run from elsewhere is not recorded, so the order of
+the history stays the order things happened in.
+
 ## Retention
 
 Policy per job: keep the last `N` snapshots, plus the newest snapshot of each

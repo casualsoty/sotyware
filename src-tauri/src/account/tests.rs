@@ -117,6 +117,9 @@ struct Device {
     places: Arc<crate::cloud::places::CloudPlaces>,
     /// Stands for the theme, whose real source needs the Tauri app.
     theme: Arc<MemoryTheme>,
+    usage: Arc<crate::cloud::usage::StorageUsage>,
+    syncs: Arc<crate::folder_sync::FolderSyncs>,
+    backups: Arc<crate::backup::Backups>,
     _dir: TempDir,
 }
 
@@ -208,6 +211,7 @@ fn device(service: &Service, name: &str) -> Device {
     let theme = Arc::new(MemoryTheme::default());
     // As in `run()`.
     svc.with_settings(Arc::new(settings::OverlaySettings(Arc::clone(&notes))));
+    svc.with_settings(Arc::new(settings::NoteSets(Arc::clone(&notes))));
     svc.with_settings(Arc::new(settings::AutoclickerProfiles(Arc::clone(
         &automation,
     ))));
@@ -216,6 +220,24 @@ fn device(service: &Service, name: &str) -> Device {
     ))));
     svc.with_settings(Arc::new(ThemeSource(Arc::clone(&theme))));
     svc.with_settings(Arc::new(settings::Favorites(Arc::clone(&places))));
+    let usage = crate::cloud::usage::StorageUsage::load(
+        crate::storage::SqliteUsageStore::open(&dir.path("usage.sqlite3"))
+            .map(|s| Box::new(s) as Box<dyn crate::cloud::usage::UsageStore>),
+    );
+    svc.with_settings(Arc::new(settings::UsageHistory(Arc::clone(&usage))));
+    let syncs = crate::folder_sync::FolderSyncs::load(
+        crate::storage::SqliteSyncStore::open(&dir.path("folder-sync.sqlite3")),
+        Arc::clone(&accounts),
+        None,
+    );
+    svc.with_settings(Arc::new(settings::FolderSyncSetups(Arc::clone(&syncs))));
+    let backups = crate::backup::Backups::load(
+        crate::storage::SqliteBackupStore::open(&dir.path("backup.sqlite3"))
+            .map(|s| Box::new(s) as Box<dyn crate::backup::BackupStore>),
+        dir.path("spool"),
+    );
+    svc.with_backups(Arc::clone(&backups));
+    svc.with_settings(Arc::new(settings::BackupRuns(Arc::clone(&backups))));
     // As in `run()`: the user's changes start a sync shortly after.
     svc.set_change_delay(std::time::Duration::from_millis(300));
     for hook in [&notes as &dyn EditHook, &automation as &dyn EditHook] {
@@ -235,6 +257,9 @@ fn device(service: &Service, name: &str) -> Device {
         automation,
         places,
         theme,
+        usage,
+        syncs,
+        backups,
         _dir: dir,
     }
 }
@@ -1052,4 +1077,289 @@ async fn a_setting_this_device_cannot_take_is_held_and_not_offered_back() {
     b.svc.sync().await.unwrap();
     a.svc.sync().await.unwrap();
     assert_eq!(a.theme.get().as_deref(), Some("system"));
+}
+
+// ------------------------------------------ per-computer state (ADR-058)
+
+fn note_sets(d: &Device) -> BTreeMap<String, Vec<String>> {
+    d.notes.synced_note_sets()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_notes_each_program_keeps_open_reach_another_device() {
+    let s = service().await;
+    let a = device(&s, "a");
+    signed_up(&s, &a).await;
+    let n1 = a.add_note("Builds", "x");
+    let n2 = a.add_note("Raid plan", "y");
+    let mut o = a.notes.config().settings;
+    o.programs.push(crate::overlay::model::Program {
+        id: String::new(),
+        name: "Guild Wars 2".into(),
+        process: "Gw2-64.exe".into(),
+        title: None,
+        show_overlay: true,
+    });
+    a.notes.save_settings(o).unwrap();
+    // The general notes keep only the first open; the program both.
+    a.notes.close_note(&n2).unwrap();
+    let sets = note_sets(&a);
+    assert_eq!(sets["general"], std::slice::from_ref(&n1));
+    let program = sets.keys().find(|k| *k != "general").unwrap().clone();
+    let mut both = vec![n1.clone(), n2.clone()];
+    both.sort();
+    assert_eq!(sets[&program], both);
+
+    let rk = a.svc.set_up_sync().await.unwrap();
+    let b = device(&s, "b");
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(note_sets(&b), sets);
+    assert_eq!(b.svc.status().await.sync_notice, None);
+
+    // A tab closed on B follows to A.
+    b.notes.close_note(&n1).unwrap();
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    assert!(note_sets(&a)["general"].is_empty());
+}
+
+fn measurement(account: &str, at: i64, bytes: u64) -> crate::cloud::usage::Measurement {
+    crate::cloud::usage::Measurement {
+        account: account.into(),
+        bucket: "my-photos".into(),
+        measured_ms: at,
+        bytes,
+        complete: true,
+        ..Default::default()
+    }
+}
+
+fn history(d: &Device, account: &str) -> Vec<i64> {
+    let mut v: Vec<i64> = d
+        .usage
+        .synced_history()
+        .unwrap()
+        .remove(account)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|m| m.measured_ms)
+        .collect();
+    v.sort();
+    v
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn usage_histories_merge_across_devices() {
+    let s = service().await;
+    let (a, b) = two_devices(&s).await;
+    let add = |d: &Device, m| {
+        use crate::cloud::usage::UsageStore;
+        crate::storage::SqliteUsageStore::open(&d._dir.path("usage.sqlite3"))
+            .unwrap()
+            .add(&m)
+            .unwrap();
+    };
+    add(&a, measurement("photos", 1_000, 10));
+    add(&a, measurement("photos", 2_000, 20));
+    a.svc.sync().await.unwrap();
+    // B measured once meanwhile, before it synced.
+    add(&b, measurement("photos", 3_000, 30));
+    b.svc.sync().await.unwrap();
+    assert_eq!(history(&b, "photos"), [1_000, 2_000, 3_000]);
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    assert_eq!(history(&a, "photos"), [1_000, 2_000, 3_000]);
+    // Nothing more to write once both agree.
+    let writes = s.vault_writes();
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(s.vault_writes(), writes);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_sync_on_one_device_is_offered_on_the_other_and_goes_when_turned_off() {
+    let s = service().await;
+    let (a, b) = two_devices(&s).await;
+    let config = crate::folder_sync::SyncConfig {
+        id: "sync-1".into(),
+        account: "photos".into(),
+        bucket: "my-photos".into(),
+        endpoint: "https://s3.example".into(),
+        prefix: String::new(),
+        path: "/home/someone/Pictures/Photos".into(),
+        marker: "m".into(),
+        paused: false,
+        interval_minutes: 30,
+        created_ms: 1,
+        versioning: None,
+        last_synced_ms: None,
+    };
+    crate::storage::SqliteSyncStore::open(&a._dir.path("folder-sync.sqlite3"))
+        .unwrap()
+        .save_config(&config.id, &serde_json::to_string(&config).unwrap())
+        .unwrap();
+    let a_syncs = crate::folder_sync::FolderSyncs::load(
+        crate::storage::SqliteSyncStore::open(&a._dir.path("folder-sync.sqlite3")),
+        Arc::clone(&a.accounts),
+        None,
+    );
+    // A's service reads the syncs it now has (as after a restart).
+    a.svc
+        .with_settings(Arc::new(settings::FolderSyncSetups(Arc::clone(&a_syncs))));
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    let offered = b.syncs.overview().elsewhere;
+    assert_eq!(offered.len(), 1);
+    assert_eq!(offered[0].folder_name, "Photos");
+    assert_eq!(offered[0].device_name, "Desktop");
+    assert_eq!(offered[0].interval_minutes, 30);
+    assert_eq!(offered[0].account, "photos");
+    // Never the path; and A is not offered its own sync.
+    assert!(a.syncs.overview().elsewhere.is_empty());
+    // B's own (empty) list does not delete A's record.
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(b.syncs.overview().elsewhere.len(), 1);
+    // Turned off on A: no longer offered.
+    crate::storage::SqliteSyncStore::open(&a._dir.path("folder-sync.sqlite3"))
+        .unwrap()
+        .remove_sync("sync-1")
+        .unwrap();
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert!(b.syncs.overview().elsewhere.is_empty());
+}
+
+fn backup_job(source: &str, destination: &str) -> crate::backup::model::JobConfig {
+    use crate::backup::model::{JobConfig, Location, Retention};
+    JobConfig {
+        id: "photos".into(),
+        name: "Photos".into(),
+        source: Location {
+            account: source.into(),
+            bucket: "my-photos".into(),
+            prefix: String::new(),
+        },
+        destination: Location {
+            account: destination.into(),
+            bucket: "my-photos".into(),
+            prefix: "sotyware/".into(),
+        },
+        interval_hours: 24,
+        retention: Retention {
+            keep_last: 7,
+            keep_daily: 14,
+            keep_weekly: 8,
+        },
+        suspicious_percent: crate::backup::model::DEFAULT_SUSPICIOUS_PERCENT,
+    }
+}
+
+fn run(kind: &str, started: i64, snapshot: &str, passed: Option<bool>) -> crate::backup::RunRow {
+    crate::backup::RunRow {
+        id: 0,
+        job_id: "photos".into(),
+        kind: kind.into(),
+        state: "completed".into(),
+        started_ms: started,
+        finished_ms: Some(started + 100),
+        snapshot: Some(snapshot.into()),
+        suspicious: false,
+        passed,
+        summary: None,
+        error: None,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn backups_that_ran_on_one_device_count_on_the_other_and_older_ones_never_become_the_latest()
+{
+    use crate::backup::BackupStore;
+    let s = service().await;
+    let (a, b) = two_devices(&s).await;
+    let src = a.add_storage_account("Source");
+    let dst = a.add_storage_account("Destination");
+    a.backups.save(&backup_job(&src, &dst)).unwrap();
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(b.backups.jobs().unwrap().len(), 1);
+    let now = crate::journal::now_ms();
+    let health = |d: &Device| {
+        let job = d.backups.job("photos").unwrap();
+        d.backups.status(job, now).unwrap()
+    };
+    assert_eq!(health(&b).health, crate::backup::model::Health::NeverRun);
+
+    // A backs up and verifies.
+    let mut store =
+        crate::storage::SqliteBackupStore::open(&a._dir.path("backup.sqlite3")).unwrap();
+    store
+        .add_run(&run("backup", now - 10_000, "s1", None))
+        .unwrap();
+    store
+        .add_run(&run("verify", now - 9_000, "s1", Some(true)))
+        .unwrap();
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    let st = health(&b);
+    assert_eq!(st.health, crate::backup::model::Health::Healthy);
+    assert_eq!(
+        st.last_backup.unwrap().device_name.as_deref(),
+        Some("Desktop")
+    );
+    assert_eq!(st.last_snapshot.as_deref(), Some("s1"));
+    // Not sent back as B's, nor recorded twice.
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(health(&a).last_backup.unwrap().device_name, None);
+    let b_store =
+        || crate::storage::SqliteBackupStore::open(&b._dir.path("backup.sqlite3")).unwrap();
+    assert_eq!(b_store().runs("photos", 50).unwrap().len(), 2);
+
+    // B then backs up itself; a run A made earlier but synced later is
+    // not taken for the latest.
+    b_store()
+        .add_run(&run("backup", now - 1_000, "s2", None))
+        .unwrap();
+    store
+        .add_run(&run("backup", now - 5_000, "s0", None))
+        .unwrap();
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    let st = health(&b);
+    assert_eq!(st.last_snapshot.as_deref(), Some("s2"));
+    assert_eq!(st.last_backup.unwrap().device_name, None);
+    // A takes B's newer run as its latest.
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    assert_eq!(health(&a).last_snapshot.as_deref(), Some("s2"));
+    assert_eq!(
+        health(&a).last_backup.unwrap().device_name.as_deref(),
+        Some("Laptop")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backup_job_is_kept_until_its_accounts_are_here_never_deleted() {
+    let s = service().await;
+    let (a, b) = two_devices(&s).await;
+    let src = a.add_storage_account("Source");
+    // The destination account is not there yet (on any computer).
+    a.backups.save(&backup_job(&src, "later")).unwrap();
+    a.svc.sync().await.unwrap();
+    for _ in 0..2 {
+        b.svc.sync().await.unwrap();
+        a.svc.sync().await.unwrap();
+    }
+    assert!(b.backups.jobs().unwrap().is_empty(), "not usable on B yet");
+    assert_eq!(a.backups.jobs().unwrap().len(), 1, "and not deleted by B");
+    // Once the account exists, B takes the job.
+    assert_eq!(a.add_storage_account("Later"), "later");
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(b.backups.jobs().unwrap().len(), 1);
 }

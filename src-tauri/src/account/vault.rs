@@ -42,11 +42,16 @@ pub const KNOWN_KINDS: &[&str] = &[
     "feature:",
     "appearance:",
     "favorite:",
+    "overlay-note-set:",
+    "usage:",
+    "folder-sync:",
+    "backup-runs:",
 ];
 /// The kinds whose records refer to sync items (ADR-056).
 pub const ITEM_KINDS: &[&str] = &["note:", "macro:"];
-/// The kinds of settings (ADR-058): when two devices changed one
-/// differently, the vault's value wins and no conflict copy is kept.
+/// The kinds of settings and other small per-computer state (ADR-058):
+/// when two devices changed one differently, the vault's value wins and no
+/// conflict copy is kept.
 pub const SETTING_KINDS: &[&str] = &[
     "overlay-settings:",
     "autoclicker-settings:",
@@ -54,6 +59,10 @@ pub const SETTING_KINDS: &[&str] = &[
     "feature:",
     "appearance:",
     "favorite:",
+    "overlay-note-set:",
+    "usage:",
+    "folder-sync:",
+    "backup-runs:",
 ];
 /// The kinds older clients (`DOC_FORMAT`) know; any other needs
 /// [`DOC_FORMAT_V2`].

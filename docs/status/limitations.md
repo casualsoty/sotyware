@@ -867,9 +867,20 @@ server only; no real provider was asked.
   `main` since 2026-12-03 (not yet released), the notes overlay's notes
   and the autoclicker's macros (ADR-056) and settings (ADR-058): the
   overlay's settings and programs, the autoclicker's settings and
-  profiles, feature switches, the theme and favorites. Recent items, the
-  overlay's opening size, corner and window place and the active profile
-  stay per device.
+  profiles, feature switches, the theme and favorites, and (ADR-059)
+  which notes the overlay keeps open for each program, the usage
+  history, the other computers' folder syncs (offered, not set up) and
+  their backup runs. Recent items, the overlay's opening size, corner and
+  window place, the note each set shows, the active profile, the
+  operation journal and folder sync's synced state stay per device.
+- **Folder syncs of other computers are offered only after the first
+  account sync since sotyware started,** and a backup run another
+  computer made before this computer's newest run is not shown here
+  (ADR-059).
+- **A downgrade below `main` of 2026-12-03 ignores `preferences.sqlite3`
+  and `backup.sqlite3`** (their schema is newer): feature switches use
+  their defaults and backup jobs are not shown until sotyware is updated
+  again; the files are left as they are.
 - **Two computers changing one setting before either syncs:** the one
   that syncs first keeps its value, the other's change is dropped, with
   no conflict copy to choose from (ADR-058). A computer joining the

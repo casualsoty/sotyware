@@ -96,7 +96,9 @@ does not work is in [limitations.md](status/limitations.md).
   [privacy notice](user/privacy.md)): optional account; storage accounts
   and backup jobs synced in a vault encrypted under a random account key,
   notes and macros as encrypted items the vault refers to (ADR-056) and
-  settings, favorites and the theme as vault records (ADR-058), on `main`
+  settings, favorites, the theme, note sets, usage history and each
+  computer's folder syncs and backup runs as vault records (ADR-058,
+  ADR-059), on `main`
   only, not before 2027-01-02 (privacy notice; service not yet deployed
   with items),
   wrapped by a recovery key and sealed to each enrolled device; a password

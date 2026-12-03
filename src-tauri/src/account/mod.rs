@@ -1162,7 +1162,7 @@ impl AccountService {
                     .filter(|(k, _)| !vault::is_kind(k, ITEM_KINDS))
                     .collect();
                 base.extend(plan.base.clone());
-                let mut local = self.local_records(&state, &doc.records)?;
+                let mut local = self.local_records(&state, &base, &doc.records)?;
                 local.extend(plan.local.clone());
                 let read = local_settings(
                     &state,
@@ -1186,6 +1186,7 @@ impl AccountService {
                     )
                     .await;
                 let held = apply_settings(
+                    &state.device_id,
                     &setting_sources,
                     &read,
                     &merged.records,
@@ -1578,6 +1579,7 @@ impl AccountService {
     fn local_records(
         &self,
         state: &LocalState,
+        base: &BTreeMap<String, Record>,
         remote: &BTreeMap<String, Record>,
     ) -> Result<BTreeMap<String, Record>, CommandError> {
         let mut out = BTreeMap::new();
@@ -1619,6 +1621,28 @@ impl AccountService {
                 );
                 out.insert(k, r);
             }
+            // A job this computer cannot hold yet (an account it needs is
+            // not here) is no opinion, not a deletion: it stays as last
+            // synced, and the vault's version is taken once it can be.
+            let here: Vec<String> = self
+                .accounts
+                .list()
+                .accounts
+                .into_iter()
+                .map(|a| a.id)
+                .collect();
+            for (key, r) in base.range("backup-job:".to_owned()..) {
+                if !key.starts_with("backup-job:") {
+                    break;
+                }
+                let needs = |side: &str| r.data[side]["account"].as_str().map(str::to_owned);
+                let missing = [needs("source"), needs("destination")]
+                    .iter()
+                    .any(|a| a.as_ref().is_none_or(|a| !here.contains(a)));
+                if !r.deleted && missing && !out.contains_key(key) {
+                    out.insert(key.clone(), r.clone());
+                }
+            }
         }
         Ok(out)
     }
@@ -1629,8 +1653,25 @@ impl AccountService {
         merged: &BTreeMap<String, Record>,
         local: &BTreeMap<String, Record>,
     ) -> Result<(), CommandError> {
-        for (key, rec) in merged {
-            if key.starts_with("conflict:") || local.get(key).is_some_and(|l| l.same(rec)) {
+        // Storage accounts first: a backup job is taken only once both its
+        // accounts are here (keys sort "backup-job:" before them).
+        let (accounts, rest): (Vec<_>, Vec<_>) = merged
+            .iter()
+            .partition(|(k, _)| k.starts_with("storage-account:"));
+        // A job kept as last synced because it could not be held here
+        // (see `local_records`) is tried until it is.
+        let jobs_here: Vec<String> = match self.backups.get() {
+            Some(b) => b.jobs()?.into_iter().map(|j| j.id).collect(),
+            None => Vec::new(),
+        };
+        let held_job = |key: &str| {
+            key.strip_prefix("backup-job:")
+                .is_some_and(|id| !jobs_here.iter().any(|j| j == id))
+        };
+        for (key, rec) in accounts.into_iter().chain(rest) {
+            if key.starts_with("conflict:")
+                || (local.get(key).is_some_and(|l| l.same(rec)) && !(held_job(key) && !rec.deleted))
+            {
                 continue;
             }
             if let Some(id) = key.strip_prefix("storage-account:") {
@@ -1725,6 +1766,26 @@ fn local_settings(
                 continue;
             }
         };
+        if src.per_device() {
+            // Its own records as exported (a missing one is deleted), the
+            // others' as they are.
+            let own = format!("{kind}{}/", state.device_id);
+            for (k, b) in base_of_kind() {
+                if !k.starts_with(&own) {
+                    local.insert(k.clone(), b.clone());
+                }
+            }
+            for (id, mut data) in exported {
+                if let Some(m) = data.as_object_mut() {
+                    m.insert("device".into(), state.device_id.clone().into());
+                    m.insert("deviceName".into(), state.device_name.clone().into());
+                }
+                let key = format!("{own}{id}");
+                let rec = item_record(state, remote, &key, data);
+                local.insert(key, rec);
+            }
+            continue;
+        }
         let mut mine: BTreeMap<String, Record> = exported
             .into_iter()
             .map(|(id, data)| {
@@ -1763,6 +1824,7 @@ fn local_settings(
 /// source, off the async runtime (a feature switch starts or stops a
 /// feature). Returns the settings held from now on.
 async fn apply_settings(
+    device: &str,
     sources: &[Arc<dyn SettingSource>],
     read: &SettingsRead,
     merged: &BTreeMap<String, Record>,
@@ -1777,9 +1839,21 @@ async fn apply_settings(
         mine: Option<Record>,
     }
     let mut ops = Vec::new();
+    let mut observed: Vec<(Arc<dyn SettingSource>, BTreeMap<String, Value>)> = Vec::new();
     for src in sources {
         let kind = src.kind();
         if read.skipped.contains(kind) {
+            continue;
+        }
+        if src.per_device() {
+            let own = format!("{kind}{device}/");
+            let others = merged
+                .range(kind.to_owned()..)
+                .take_while(|(k, _)| k.starts_with(kind))
+                .filter(|(k, r)| !k.starts_with(&own) && !r.deleted)
+                .map(|(k, r)| (k.clone(), r.data.clone()))
+                .collect();
+            observed.push((Arc::clone(src), others));
             continue;
         }
         for (key, rec) in merged.range(kind.to_owned()..) {
@@ -1787,8 +1861,11 @@ async fn apply_settings(
                 break;
             }
             let mine = local.get(key);
-            if mine.is_some_and(|l| l.same(rec)) || (rec.deleted && mine.is_none_or(|l| l.deleted))
-            {
+            // A held setting is tried again at every sync: what kept it
+            // from being taken (a note not fetched yet) may be gone.
+            let unchanged = mine.is_some_and(|l| l.same(rec))
+                || (rec.deleted && mine.is_none_or(|l| l.deleted));
+            if unchanged && !read.held.contains_key(key) {
                 continue;
             }
             ops.push(Op {
@@ -1801,11 +1878,12 @@ async fn apply_settings(
         }
     }
     let mut held = read.held.clone();
-    if ops.is_empty() {
+    if ops.is_empty() && observed.is_empty() {
         return held;
     }
-    let outcomes = tauri::async_runtime::spawn_blocking(move || {
-        ops.into_iter()
+    let (outcomes, observations) = tauri::async_runtime::spawn_blocking(move || {
+        let outcomes = ops
+            .into_iter()
             .map(|op| {
                 let result = if op.rec.deleted {
                     let data = op.mine.as_ref().map_or(Value::Null, |m| m.data.clone());
@@ -1815,10 +1893,22 @@ async fn apply_settings(
                 };
                 (op.key, op.rec, op.mine, result)
             })
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        // After the settings, so a backup job or an account they need is
+        // there.
+        let observations = observed
+            .into_iter()
+            .filter_map(|(src, others)| src.observe(&others).err())
+            .collect::<Vec<_>>();
+        (outcomes, observations)
     })
     .await
     .unwrap_or_default();
+    for e in observations {
+        notices.push(format!(
+            "What your other computers did could not be shown here: {e}"
+        ));
+    }
     for (key, rec, mine, result) in outcomes {
         match result {
             Ok(()) => {

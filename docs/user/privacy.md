@@ -176,8 +176,14 @@ unchanged.
    autoclicker's macros (including anything you typed while recording
    one), the autoclicker's settings and profiles, the notes overlay's
    settings (including the programs you added to it, by file name and
-   window title), which features are on, the theme, and your favorite
-   folders and files in your storage accounts. We cannot read any of it.
+   window title), which features are on, the theme, your favorite
+   folders and files in your storage accounts, which notes the overlay
+   keeps open for each program, the storage usage history (each
+   measurement's sizes and file counts per bucket), each computer's
+   folder syncs (the bucket, the interval and the folder's name, not where
+   it is) and backup run history (when each backup, verification or
+   clean-up ran, its outcome and report), with that computer's name. We
+   cannot read any of it.
    Notes and macros are stored beside the vault as separate encrypted
    pieces: we see how many there are, their sizes and when they were
    stored, as we see the vault's size. They are deleted with your account

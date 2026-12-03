@@ -110,6 +110,10 @@ applied in this order):
 | `feature:<id>` | `{ "enabled" }`, for each feature the user switched |
 | `appearance:theme` | `{ "theme" }`: `system`, `light` or `dark` |
 | `favorite:<hash>` | `{ "account", "bucket", "path" }`, the id a SHA-256 of account and path |
+| `overlay-note-set:<general or program id>` | `{ "open" }`: the notes the set has open, ids sorted (the note shown stays per computer; ADR-059) |
+| `usage:<account id>` | `{ "measurements" }`: the newest 30 of the storage usage history (ADR-059) |
+| `folder-sync:<device id>/<sync id>` | one computer's folder sync: account, bucket, prefix, interval, the folder's last name (never its path), `device`, `deviceName` (ADR-059) |
+| `backup-runs:<device id>/<job id>` | `{ "job", "runs" }`: one computer's newest 10 finished runs of a job, reports above 4 KiB left out, `device`, `deviceName` (ADR-059) |
 
 - **Never set means no opinion.** A setting this computer never set is
   not exported (overlay settings never saved, autoclicker settings and
@@ -128,6 +132,25 @@ applied in this order):
   (`LocalState.held_settings`): while this computer's value is unchanged
   it is not offered back, so two versions cannot undo each other's
   settings. Once the user changes it here, the new value syncs.
+- **Merged, not replaced:** the usage history. Each computer adds the
+  measurements it lacks (same bucket and time) and offers its newest 30,
+  so both end with the newest of all and the vault stops changing.
+- **Per-computer records** (ADR-059): folder syncs and backup runs belong
+  to the computer that made them (`SettingSource::per_device`, key
+  `<kind><device id>/<id>`). A computer exports, changes and deletes only
+  its own; the others' it never applies, it is told of them after every
+  sync (`observe`). Folder sync shows them on the bucket's Sync tab
+  (`SyncOverview.elsewhere`): "On Desktop, this bucket syncs with a folder
+  named …", with that interval preselected; it is never set up by itself,
+  because a folder on one computer means nothing on another. Backups
+  record another computer's runs that finished after every run recorded
+  here, oldest first, with where they ran (`backup_run_origins`): health
+  and "Last backup … on Desktop" count them and the schedule moves, so a
+  job backed up on one computer is not run again on the next; an older
+  run from elsewhere is left out, never shown as the latest (ADR-051).
+- **Note sets** apply only once every note they name is here: until then
+  the set is held and tried again at every sync (held settings are
+  retried, not only when the vault changes).
 - **Applying:** off the async runtime. A feature switch starts or stops
   the feature as the Settings switch would; a profile that has the name
   of a different profile here replaces it if that one is the untouched

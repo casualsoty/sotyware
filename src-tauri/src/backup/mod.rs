@@ -20,6 +20,7 @@
 pub mod engine;
 pub mod model;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
@@ -78,6 +79,15 @@ pub trait BackupStore: Send {
     /// they were recorded in, never by their wall-clock times, which can
     /// step back (ADR-051).
     fn runs(&mut self, job_id: &str, limit: usize) -> Result<Vec<RunRow>, StoreError>;
+    /// Records a run another of the user's computers made (ADR-058).
+    fn add_foreign_run(
+        &mut self,
+        run: &RunRow,
+        device_id: &str,
+        device_name: &str,
+    ) -> Result<i64, StoreError>;
+    /// `(run id, device id, device name)` of a job's runs made elsewhere.
+    fn run_origins(&mut self, job_id: &str) -> Result<Vec<(i64, String, String)>, StoreError>;
 }
 
 /// What a task does.
@@ -108,6 +118,9 @@ pub struct RunInfo {
     pub error: Option<String>,
     /// The task's report (JSON), for the details.
     pub summary: Option<String>,
+    /// The computer it ran on, when that was another of the user's
+    /// (ADR-058); `None`: this one.
+    pub device_name: Option<String>,
 }
 
 impl From<&RunRow> for RunInfo {
@@ -122,6 +135,7 @@ impl From<&RunRow> for RunInfo {
             passed: r.passed,
             error: r.error.clone(),
             summary: r.summary.clone(),
+            device_name: None,
         }
     }
 }
@@ -242,6 +256,30 @@ pub struct Backups {
     /// Woken when jobs change, so the scheduler recomputes the next run.
     wake: Arc<tokio::sync::Notify>,
     scheduler: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    /// Told of every job change and recorded run, so the sotyware
+    /// account's sync follows (ADR-057, ADR-058). Set once in `run()`.
+    on_edit: OnceLock<Box<dyn Fn() + Send + Sync>>,
+}
+
+/// How many of a job's runs on this computer the account syncs.
+pub const SYNCED_RUNS: usize = 10;
+/// A run's report larger than this is not synced (only the run).
+const SYNCED_SUMMARY_BYTES: usize = 4096;
+
+/// A job's runs on another of the user's computers, as the account
+/// syncs them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncedRun {
+    pub kind: String,
+    pub state: String,
+    pub started_ms: i64,
+    pub finished_ms: i64,
+    pub snapshot: Option<String>,
+    pub suspicious: bool,
+    pub passed: Option<bool>,
+    pub summary: Option<String>,
+    pub error: Option<String>,
 }
 
 /// The link the `backup` built-in feature uses to start and stop the
@@ -289,7 +327,110 @@ impl Backups {
             closed: AtomicBool::new(false),
             wake: Arc::new(tokio::sync::Notify::new()),
             scheduler: Mutex::new(None),
+            on_edit: OnceLock::new(),
         })
+    }
+
+    // ------------------------------------------- account sync (ADR-058)
+
+    /// Sets what is told of recorded runs. Once.
+    pub fn on_edit(&self, f: impl Fn() + Send + Sync + 'static) {
+        let _ = self.on_edit.set(Box::new(f));
+    }
+
+    /// Each job's newest [`SYNCED_RUNS`] finished runs made on this
+    /// computer, oldest first.
+    pub fn synced_runs(&self) -> Result<Vec<(String, Vec<SyncedRun>)>, CommandError> {
+        let mut out = Vec::new();
+        for job in self.jobs()? {
+            let foreign: HashSet<i64> = self
+                .with_store(|s| s.run_origins(&job.id))?
+                .into_iter()
+                .map(|(id, _, _)| id)
+                .collect();
+            let mut runs: Vec<SyncedRun> = self
+                .runs(&job.id)?
+                .into_iter()
+                .filter(|r| !foreign.contains(&r.id))
+                .filter_map(|r| {
+                    Some(SyncedRun {
+                        finished_ms: r.finished_ms?,
+                        kind: r.kind,
+                        state: r.state,
+                        started_ms: r.started_ms,
+                        snapshot: r.snapshot,
+                        suspicious: r.suspicious,
+                        passed: r.passed,
+                        summary: r.summary.filter(|s| s.len() <= SYNCED_SUMMARY_BYTES),
+                        error: r.error,
+                    })
+                })
+                .take(SYNCED_RUNS)
+                .collect();
+            if !runs.is_empty() {
+                runs.reverse();
+                out.push((job.id, runs));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Records the runs other computers made that are newer than every run
+    /// recorded here, oldest first: the history keeps the order things
+    /// happened in (ADR-051), so an older run from elsewhere is not shown
+    /// as the latest. `others`: `(device id, device name, job, runs)`.
+    pub fn observe_runs(
+        &self,
+        others: &[(String, String, String, Vec<SyncedRun>)],
+    ) -> Result<(), CommandError> {
+        let jobs: HashSet<String> = self.jobs()?.into_iter().map(|j| j.id).collect();
+        let mut recorded_any = false;
+        for job in &jobs {
+            let runs = self.runs(job)?;
+            let origins = self.with_store(|s| s.run_origins(job))?;
+            let newest = runs
+                .iter()
+                .map(|r| r.finished_ms.unwrap_or(r.started_ms))
+                .max()
+                .unwrap_or(i64::MIN);
+            let known = |device: &str, r: &SyncedRun| {
+                origins.iter().any(|(id, d, _)| {
+                    d == device
+                        && runs.iter().any(|x| {
+                            x.id == *id && x.kind == r.kind && x.started_ms == r.started_ms
+                        })
+                })
+            };
+            let mut new: Vec<(&str, &str, &SyncedRun)> = others
+                .iter()
+                .filter(|(_, _, j, _)| j == job)
+                .flat_map(|(d, n, _, list)| list.iter().map(move |r| (d.as_str(), n.as_str(), r)))
+                .filter(|(d, _, r)| r.finished_ms > newest && !known(d, r))
+                .collect();
+            new.sort_by_key(|(_, _, r)| r.finished_ms);
+            for (device, name, r) in new {
+                let row = RunRow {
+                    id: 0,
+                    job_id: job.clone(),
+                    kind: r.kind.clone(),
+                    state: r.state.clone(),
+                    started_ms: r.started_ms,
+                    finished_ms: Some(r.finished_ms),
+                    snapshot: r.snapshot.clone(),
+                    suspicious: r.suspicious,
+                    passed: r.passed,
+                    summary: r.summary.clone(),
+                    error: r.error.clone(),
+                };
+                self.with_store(|s| s.add_foreign_run(&row, device, name))?;
+                recorded_any = true;
+            }
+        }
+        if recorded_any {
+            // The schedule may have moved: a backup ran elsewhere.
+            self.wake.notify_one();
+        }
+        Ok(())
     }
 
     /// Makes every transfer of a task record itself in `journal`. Once.
@@ -346,12 +487,26 @@ impl Backups {
     fn record(&self, run: RunRow) {
         if let Err(e) = self.with_store(|s| s.add_run(&run)) {
             eprintln!("sotyware: cannot record a backup run: {}", e.message);
+            return;
+        }
+        if run.finished_ms.is_some()
+            && let Some(f) = self.on_edit.get()
+        {
+            f();
         }
     }
 
     /// The job's health and last runs.
     pub fn status(&self, job: JobConfig, now: i64) -> Result<JobStatus, CommandError> {
         let runs = self.runs(&job.id)?;
+        let origins = self.with_store(|s| s.run_origins(&job.id))?;
+        let info = |r: &RunRow| RunInfo {
+            device_name: origins
+                .iter()
+                .find(|(id, _, _)| *id == r.id)
+                .map(|(_, _, name)| name.clone()),
+            ..RunInfo::from(r)
+        };
         let last_backup = runs.iter().find(|r| r.kind == "backup");
         // A snapshot the user deleted (ADR-041) no longer vouches for the
         // backup: health then rests on the newest one still there.
@@ -388,9 +543,9 @@ impl Backups {
         Ok(JobStatus {
             health: model::health(&history, job.interval_hours, now),
             same_account: model::same_account(&job),
-            last_backup: last_backup.map(RunInfo::from),
-            last_verification: last_verification.map(RunInfo::from),
-            last_prune: runs.iter().find(|r| r.kind == "prune").map(RunInfo::from),
+            last_backup: last_backup.map(info),
+            last_verification: last_verification.map(info),
+            last_prune: runs.iter().find(|r| r.kind == "prune").map(info),
             last_snapshot: last_snapshot_run.and_then(|r| r.snapshot.clone()),
             next_due_ms: next_due(&job, last_backup, now),
             config: job,

@@ -112,12 +112,37 @@ export interface SyncStatus {
   activitySeq: number;
 }
 
+/** A sync one of the user's other computers has (ADR-058): offered on a
+ * bucket this computer does not sync. */
+export interface SyncElsewhere {
+  account: string;
+  bucket: string;
+  prefix: string;
+  folderName: string;
+  intervalMinutes: number;
+  deviceName: string;
+}
+
 export interface SyncOverview {
   seq: number;
   /** The `folder-sync` feature runs. */
   running: boolean;
   storageError: string | null;
   syncs: SyncStatus[];
+  elsewhere: SyncElsewhere[];
+}
+
+function parseElsewhere(value: unknown): SyncElsewhere {
+  const w = "sync elsewhere";
+  const v = rec(w, value);
+  return {
+    account: str(w, v, "account"),
+    bucket: str(w, v, "bucket"),
+    prefix: str(w, v, "prefix"),
+    folderName: str(w, v, "folderName"),
+    intervalMinutes: num(w, v, "intervalMinutes"),
+    deviceName: str(w, v, "deviceName"),
+  };
 }
 
 export interface FolderChoice {
@@ -357,6 +382,7 @@ export function parseOverview(value: unknown): SyncOverview {
     running: bool(w, v, "running"),
     storageError: optStr(w, v, "storageError"),
     syncs: list(w, v["syncs"], parseStatus),
+    elsewhere: v["elsewhere"] === undefined ? [] : list(w, v["elsewhere"], parseElsewhere),
   };
 }
 

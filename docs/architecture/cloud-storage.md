@@ -411,6 +411,8 @@ and the estimate), `storage-usage.sqlite3` (`storage.rs`), the page
   last 30 (stored over time, with a table view). These are sotyware's own
   measurements, not the provider's records. A measurement of another
   bucket (the account was changed) stays history but is never the latest.
+  With a sotyware account the newest 30 per account are merged across
+  the user's computers (ADR-059, [accounts.md](accounts.md#settings)).
 - **Prices** are data, one file per provider (`backblaze-b2.json`,
   `hetzner.json`; format `sotyware-pricing` version 1): currency, taxes
   excluded, `checkedOn` (2026-11-15), https sources, which buckets share an

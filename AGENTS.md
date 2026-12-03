@@ -32,7 +32,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   management as reviewed plans, ADR-026), the operation journal and
   recovery view (ADR-030), backups (ADR-031), optional sotyware accounts
   with end-to-end encrypted sync (ADR-032, notes and macros too: ADR-056,
-  settings: ADR-058; service at
+  settings and per-computer state: ADR-058, ADR-059; service at
   `https://accounts.sotyware.com` since 2026-11-17, ADR-045, used by builds
   from `main` and `v0.1.2` onwards), signed updates from this public
   repository's GitHub Releases (ADR-033, ADR-036, ADR-039), the desktop

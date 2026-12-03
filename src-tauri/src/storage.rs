@@ -530,6 +530,13 @@ pub const BACKUP_MIGRATIONS: &[&str] = &[
         error TEXT
     ) STRICT;
     CREATE INDEX backup_runs_by_job ON backup_runs (job_id, started_ms);",
+    // 2 (ADR-058): runs another of the user's computers made, from the
+    // sotyware account; a run without a row here was made on this one.
+    "CREATE TABLE backup_run_origins (
+        run_id INTEGER PRIMARY KEY NOT NULL REFERENCES backup_runs (id) ON DELETE CASCADE,
+        device_id TEXT NOT NULL,
+        device_name TEXT NOT NULL
+    ) STRICT;",
 ];
 
 /// Backup jobs and runs in a SQLite database.
@@ -607,6 +614,34 @@ impl BackupStore for SqliteBackupStore {
             )
             .map(|_| self.conn.last_insert_rowid())
             .map_err(sql_error("cannot record the backup run"))
+    }
+
+    fn add_foreign_run(
+        &mut self,
+        run: &RunRow,
+        device_id: &str,
+        device_name: &str,
+    ) -> Result<i64, StoreError> {
+        let id = self.add_run(run)?;
+        self.conn
+            .execute(
+                "INSERT INTO backup_run_origins (run_id, device_id, device_name) VALUES (?1, ?2, ?3)",
+                params![id, device_id, device_name],
+            )
+            .map_err(sql_error("cannot record the backup run"))?;
+        Ok(id)
+    }
+
+    fn run_origins(&mut self, job_id: &str) -> Result<Vec<(i64, String, String)>, StoreError> {
+        let read = || -> rusqlite::Result<Vec<(i64, String, String)>> {
+            let mut stmt = self.conn.prepare(
+                "SELECT o.run_id, o.device_id, o.device_name FROM backup_run_origins o
+                 JOIN backup_runs r ON r.id = o.run_id WHERE r.job_id = ?1",
+            )?;
+            stmt.query_map([job_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect()
+        };
+        read().map_err(sql_error("cannot read the backup runs"))
     }
 
     fn runs(&mut self, job_id: &str, limit: usize) -> Result<Vec<RunRow>, StoreError> {
@@ -915,6 +950,16 @@ impl crate::cloud::usage::UsageStore for SqliteUsageStore {
             .iter()
             .filter_map(|text| serde_json::from_str(text).ok())
             .collect())
+    }
+
+    fn accounts(&mut self) -> Result<Vec<String>, StoreError> {
+        let read = || -> rusqlite::Result<Vec<String>> {
+            let mut stmt = self
+                .conn
+                .prepare("SELECT DISTINCT account_id FROM measurements ORDER BY account_id")?;
+            stmt.query_map([], |r| r.get(0))?.collect()
+        };
+        read().map_err(sql_error("cannot read the measurements"))
     }
 }
 
