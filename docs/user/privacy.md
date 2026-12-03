@@ -162,10 +162,34 @@ app itself can be used without an account at any age.
 We publish every change in this file in the sotyware repository
 (`casualsoty/sotyware`), where its history shows what changed. Changes
 that affect what we collect, why, or who receives it are announced in the
-release notes at least 30 days before they apply.
+release notes at least 30 days before they apply. From 2027-01-02 this
+rule changes (below).
 
-Last changed: 2026-11-25, to list the notes overlay's notes among what
-stays on your computer (nothing new is collected or sent). Before that:
+### Announced changes, in effect from 2027-01-02
+
+Announced on 2026-12-03. Until 2027-01-02 everything above applies
+unchanged.
+
+1. **More of what you set up can sync.** With a sotyware account, sync
+   will also carry, end-to-end encrypted on your computer like the rest
+   of your vault: the notes you write in the notes overlay, the
+   autoclicker's macros (including anything you typed while recording
+   one), the autoclicker's settings and profiles, the notes overlay's
+   settings (including the programs you added to it, by file name and
+   window title), which features are on, the theme, and your favorite
+   folders and files in your storage accounts. We cannot read any of it.
+   Notes and macros are stored beside the vault as separate encrypted
+   pieces: we see how many there are, their sizes and when they were
+   stored, as we see the vault's size. They are deleted with your account
+   (and age out of the backups) like the vault. Each account may keep at
+   most 64 MiB of them. Nothing changes for anyone who does not sync.
+2. **How changes to this notice apply.** A change will apply when it is
+   published in this file and named in the release notes of the
+   sotyware version that brings it, without a waiting period.
+
+Last changed: 2026-12-03, to announce the changes above. Before that:
+2026-11-25, to list the notes overlay's notes among what stays on your
+computer (nothing new is collected or sent),
 2026-11-17, to list the autoclicker's profiles and macros among what
 stays on your computer, and 2026-11-17, with sotyware 0.1.2, the first
 version that offers sotyware accounts.
