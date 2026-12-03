@@ -32,7 +32,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   management as reviewed plans, ADR-026), the operation journal and
   recovery view (ADR-030), backups (ADR-031), optional sotyware accounts
   with end-to-end encrypted sync (ADR-032, notes and macros too: ADR-056,
-  settings and per-computer state: ADR-058, ADR-059; service at
+  settings and per-computer state: ADR-058, ADR-059, turned on per account before 2027-01-02: ADR-060; service at
   `https://accounts.sotyware.com` since 2026-11-17, ADR-045, used by builds
   from `main` and `v0.1.2` onwards), signed updates from this public
   repository's GitHub Releases (ADR-033, ADR-036, ADR-039), the desktop
@@ -276,7 +276,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `settings.rs`: settings as vault records, `SettingSource` (ADR-058);
   `client.rs`:
   HTTPS to the service (loopback HTTP only for development); `mod.rs`:
-  `AccountService`, 20 commands); secrets in the OS store through
+  `AccountService`, 21 commands); secrets in the OS store through
   `cloud::keyring::OsSecretStore` (entries `sotyware-account/<name>`),
   local state in `account.sqlite3`; `PRODUCTION_SERVER` is
   `https://accounts.sotyware.com` (ADR-045; test-profile builds have none);
@@ -405,7 +405,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/Account.svelte`, `src/Updates.svelte`, `src/Autoclicker.svelte` and
   its tabs;
   pure list logic in `src/fileList.ts`). Its only access to Rust is the
-  152 custom commands listed in
+  153 custom commands listed in
   [overview.md](docs/architecture/overview.md#components-and-boundaries)
   (one `allow-<command>` permission each in
   `src-tauri/capabilities/default.json`; the overlay's window gets its
@@ -474,7 +474,7 @@ for games, several overlay windows, images or timers in notes, see-through
 windows or shortcuts for the overlay on macOS, following the program in
 front on Wayland or macOS, programs recognised by anything but the
 window in front (processes running, launch commands), or custom command
-besides the 152 listed above. Never describe these as existing.
+besides the 153 listed above. Never describe these as existing.
 
 ## Coding conventions
 

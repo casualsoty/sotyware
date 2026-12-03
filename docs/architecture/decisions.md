@@ -3494,3 +3494,31 @@ Status: Accepted (2026-12-03). Extends ADR-058. Changes ADR-031's
   since sotyware started; a run from elsewhere older than this computer's
   newest is not shown here; a downgrade below this version ignores
   `backup.sqlite3` (newer schema) until upgraded again.
+
+## ADR-060: Before 2027-01-02, notes, macros and settings sync only for accounts whose user turned it on
+
+Status: Accepted (2026-12-03). Changes when ADR-056 to ADR-059 apply.
+Code: `SYNC_MORE_FROM_MS`, `SYNC_MORE_KEY`, `AccountService::syncs_more`,
+`accept_sync_more` (command `account_accept_sync_more`) in
+`src-tauri/src/account/mod.rs`; the Account page's **Sync these too**.
+Details: [accounts.md](accounts.md#before-2027-01-02-syncing-more-is-turned-on).
+
+- **Context:** the maintainer wants to release the full sync before
+  2027-01-02. The privacy notice in force promises 30 days' notice before
+  a change to what is collected applies, and the change was announced on
+  2026-12-03 for 2027-01-02.
+- **Decision:** a release may carry it; before the date it applies to an
+  account only after its user turned it on, on the Account page, after
+  reading what it sends (the notice says so). The choice is the
+  account's, recorded as an encrypted vault record every computer of the
+  account sees, and cannot be undone (from the date it is how sync works
+  for everyone, and undoing it would need deleting data on every
+  computer's behalf). Until it is on, nothing new is sent and the vault
+  keeps the format older versions read.
+- **Rejected:** applying it to everyone at release (breaks the notice's
+  promise); a per-computer choice (the data is the account's: one
+  computer's notes would reach another that never agreed); waiting for
+  the date (the maintainer wants it sooner).
+- **Consequences:** one command more (153). Older versions stop syncing
+  with an account once it is turned on, as they would from the date; the
+  card says so.

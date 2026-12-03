@@ -96,6 +96,23 @@ for deletions on their computer and remove them everywhere. A sync
 tombstones, applies and replaces only the kinds it knows
 (`vault::KNOWN_KINDS`); records of other kinds stay as they are.
 
+### Before 2027-01-02: syncing more is turned on
+
+Notes, macros (sync items), settings and each computer's state
+(everything from ADR-056 to ADR-059) sync for every account from
+`SYNC_MORE_FROM_MS`, 2027-01-02 00:00 UTC, the date the privacy notice
+announced. Before it, only for an account whose user turned it on
+(ADR-060): **Sync these too** on the Account page
+(`account_accept_sync_more`) stores the time in `LocalState`, and the next
+sync writes the vault record `sync-more:account` (`acceptedAt`,
+`deviceName`; a setting kind, so two computers turning it on at once
+agree). A computer that sees the record in the vault, or has it in its
+last synced vault, syncs everything too; the record is never removed, and
+there is no command to turn it off. Until then a sync leaves the item and
+setting sources out entirely, so the vault keeps the first format and
+`v0.1.2` to `v0.1.7` keep syncing; a change starts no delayed sync
+(ADR-057). `AccountStatus.syncMore` and `syncMoreFromMs` tell the page.
+
 ### Settings
 
 Since 2026-12-03 (ADR-058), on `main` only, settings are small records in

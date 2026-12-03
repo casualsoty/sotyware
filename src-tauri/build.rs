@@ -80,6 +80,7 @@ fn main() {
             "account_revoke_device",
             "account_rotate_keys",
             "account_sync",
+            "account_accept_sync_more",
             "account_resolve_conflict",
             "account_change_password",
             "account_reset_password",

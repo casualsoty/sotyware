@@ -98,8 +98,8 @@ does not work is in [limitations.md](status/limitations.md).
   notes and macros as encrypted items the vault refers to (ADR-056) and
   settings, favorites, the theme, note sets, usage history and each
   computer's folder syncs and backup runs as vault records (ADR-058,
-  ADR-059), on `main`
-  only, not before 2027-01-02 (privacy notice; service not yet deployed
+  ADR-059), on `main` only; before 2027-01-02 only for accounts whose
+  user turned it on (ADR-060, privacy notice; service not yet deployed
   with items),
   wrapped by a recovery key and sealed to each enrolled device; a password
   never unlocks it. An enrolled device syncs on events (startup, focus,
@@ -176,7 +176,7 @@ Full map: [repository-map.md](architecture/repository-map.md).
   `tray::unavailable_reason()` (Linux, typed `ksni`/`zbus` errors) may
   select dashboard-only mode; every other error stays fatal. No retries or
   polling.
-- The frontend reaches Rust only through **152 custom commands** (listed in
+- The frontend reaches Rust only through **153 custom commands** (listed in
   [overview.md](architecture/overview.md#components-and-boundaries)), one
   `allow-<command>` permission each, no `dialog:`/`fs:`/`updater:`
   permission and no custom events (progress goes over per-call channels),

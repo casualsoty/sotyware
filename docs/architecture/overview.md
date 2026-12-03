@@ -79,7 +79,7 @@ chosen once at startup ([lifecycle.md](lifecycle.md#operating-modes)).
 
 Boundaries that hold today:
 
-- **Frontend ↔ Rust.** The frontend reaches Rust through 152 custom commands
+- **Frontend ↔ Rust.** The frontend reaches Rust through 153 custom commands
   and Tauri's window API. The commands are `operating_mode` (read-only, returns
   `"tray"` or `"dashboard-only"`), `list_features` (read-only),
   `set_feature_enabled` (switches one feature through the registry's lifecycle
@@ -124,8 +124,8 @@ Boundaries that hold today:
   `cancel_backup_task`, `list_backup_snapshots`, `restore_backup`,
   `export_backup_manifest`, `check_backup_protection`,
   `backup_snapshot_details`, `delete_backup_snapshot`
-  ([backup.md](backup.md#commands-and-page)), and the 20 account
-  commands of ADR-032: `account_status`, `account_register`, `account_verify`, `account_sign_in`, `account_sign_out`, `account_set_up_sync`, `account_check_recovery_key`, `account_unlock`, `account_request_approval`, `account_approval_status`, `account_enrollments`, `account_answer_enrollment`, `account_devices`, `account_revoke_device`, `account_rotate_keys`, `account_sync`, `account_resolve_conflict`, `account_change_password`, `account_reset_password`, `account_delete`
+  ([backup.md](backup.md#commands-and-page)), and the 21 account
+  commands of ADR-032: `account_status`, `account_register`, `account_verify`, `account_sign_in`, `account_sign_out`, `account_set_up_sync`, `account_check_recovery_key`, `account_unlock`, `account_request_approval`, `account_approval_status`, `account_enrollments`, `account_answer_enrollment`, `account_devices`, `account_revoke_device`, `account_rotate_keys`, `account_sync`, `account_accept_sync_more` (ADR-060), `account_resolve_conflict`, `account_change_password`, `account_reset_password`, `account_delete`
   ([accounts.md](accounts.md)), and the five update commands of ADR-033:
   `update_status`, `check_for_update`, `install_update`, `cancel_update`,
   `postpone_update`, and `restart_after_update` (ADR-036;

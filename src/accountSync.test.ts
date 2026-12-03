@@ -23,6 +23,8 @@ function make(over: Partial<AccountStatus> = {}): AccountStatus {
     syncNotice: null,
     conflicts: [],
     storageError: null,
+    syncMore: true,
+    syncMoreFromMs: Date.UTC(2027, 0, 2),
     ...over,
   };
 }

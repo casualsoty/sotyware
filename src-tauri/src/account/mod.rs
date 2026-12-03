@@ -30,7 +30,7 @@ pub mod settings;
 pub mod vault;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -62,6 +62,16 @@ pub const PRODUCTION_SERVER: Option<&str> = Some("https://accounts.sotyware.com"
 /// seconds) is one sync, short enough that a computer switched off soon
 /// after has sent it.
 pub const CHANGE_DELAY: Duration = Duration::from_secs(30);
+
+/// From when everything since ADR-056 (notes, macros, settings and each
+/// computer's state) syncs for every account: 2027-01-02 00:00 UTC, the
+/// date the privacy notice announced on 2026-12-03 (ADR-060). Before it,
+/// only for an account whose user turned it on ([`SYNC_MORE_KEY`]).
+pub const SYNC_MORE_FROM_MS: i64 = 1_798_848_000_000;
+
+/// The vault record that says the account's user turned on syncing
+/// everything before [`SYNC_MORE_FROM_MS`] (ADR-060). Never removed.
+pub const SYNC_MORE_KEY: &str = "sync-more:account";
 
 /// Secret names in the OS credential store.
 const REFRESH: &str = "refresh-token";
@@ -121,6 +131,10 @@ pub struct LocalState {
     /// offered back to the vault.
     #[serde(default)]
     pub held_settings: BTreeMap<String, Value>,
+    /// When the user turned on syncing everything on this computer
+    /// (ADR-060), until the vault holds [`SYNC_MORE_KEY`].
+    #[serde(default)]
+    pub sync_more_accepted_ms: Option<i64>,
 }
 
 /// What the page shows.
@@ -144,6 +158,11 @@ pub struct AccountStatus {
     /// conflict copies in the vault).
     pub conflicts: Vec<ConflictInfo>,
     pub storage_error: Option<String>,
+    /// Whether notes, macros, settings and each computer's state sync for
+    /// this account (ADR-060).
+    pub sync_more: bool,
+    /// From when they sync for every account.
+    pub sync_more_from_ms: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -209,6 +228,8 @@ pub struct AccountService {
     /// only the last one's delayed sync runs.
     changes: AtomicU64,
     change_delay: Mutex<Duration>,
+    /// [`SYNC_MORE_FROM_MS`], replaced in tests.
+    sync_more_from: AtomicI64,
 }
 
 impl AccountService {
@@ -236,6 +257,7 @@ impl AccountService {
             busy: tokio::sync::Mutex::new(()),
             changes: AtomicU64::new(0),
             change_delay: Mutex::new(CHANGE_DELAY),
+            sync_more_from: AtomicI64::new(SYNC_MORE_FROM_MS),
         })
     }
 
@@ -258,7 +280,10 @@ impl AccountService {
             let Some(this) = this.upgrade() else {
                 return;
             };
-            if this.changes.load(Ordering::SeqCst) != generation || !this.may_sync_by_itself() {
+            if this.changes.load(Ordering::SeqCst) != generation
+                || !this.may_sync_by_itself()
+                || !this.syncs_more()
+            {
                 return;
             }
             if let Err(e) = this.sync().await {
@@ -271,6 +296,47 @@ impl AccountService {
     #[cfg(test)]
     pub fn set_change_delay(&self, delay: Duration) {
         *self.change_delay.lock().unwrap_or_else(|e| e.into_inner()) = delay;
+    }
+
+    /// Replaces [`SYNC_MORE_FROM_MS`] (tests).
+    #[cfg(test)]
+    pub fn set_sync_more_from(&self, ms: i64) {
+        self.sync_more_from.store(ms, Ordering::SeqCst);
+    }
+
+    /// Whether everything syncs for this account (ADR-060): from
+    /// [`SYNC_MORE_FROM_MS`], or once its user turned it on, on this
+    /// computer or another (the last synced vault holds [`SYNC_MORE_KEY`]).
+    /// Reads local state only.
+    fn syncs_more(&self) -> bool {
+        if now_ms() >= self.sync_more_from.load(Ordering::SeqCst) {
+            return true;
+        }
+        let Ok(Some(state)) = self.local() else {
+            return false;
+        };
+        if state.sync_more_accepted_ms.is_some() {
+            return true;
+        }
+        let (Ok(Some(ak)), Some(env)) = (self.account_key(), state.base_envelope.as_deref()) else {
+            return false;
+        };
+        decrypt_doc(&ak, &state.account_id, env).is_ok_and(|d| holds_sync_more(&d.records))
+    }
+
+    /// Turns on syncing everything for this account before
+    /// [`SYNC_MORE_FROM_MS`] (ADR-060): the user agreed after reading what
+    /// it sends. The next sync records it in the vault, where the account's
+    /// other computers see it. It cannot be turned off: from that date it is
+    /// how sync works for everyone.
+    pub async fn accept_sync_more(&self) -> Result<(), CommandError> {
+        let _busy = self.busy.lock().await;
+        let mut state = self.signed_in()?;
+        if state.sync_more_accepted_ms.is_none() {
+            state.sync_more_accepted_ms = Some(now_ms());
+            self.save_local(&state)?;
+        }
+        self.sync_locked(false).await
     }
 
     /// Whether a sync may start without the user: a service, a session and
@@ -490,6 +556,8 @@ impl AccountService {
             sync_notice: state.as_ref().and_then(|s| s.sync_notice.clone()),
             conflicts,
             storage_error: storage_error.or_else(|| self.config_error.clone()),
+            sync_more: self.syncs_more(),
+            sync_more_from_ms: self.sync_more_from.load(Ordering::SeqCst),
         }
     }
 
@@ -1145,11 +1213,24 @@ impl AccountService {
                     None => BTreeMap::new(),
                 };
                 let now = now_ms();
+                // Before the date, notes, macros, settings and each
+                // computer's state sync only once the user turned it on
+                // (ADR-060); until then the vault stays as older versions
+                // read it.
+                let more = now >= self.sync_more_from.load(Ordering::SeqCst)
+                    || state.sync_more_accepted_ms.is_some()
+                    || holds_sync_more(&doc.records)
+                    || holds_sync_more(&vault_base);
+                let (sources, setting_sources): (&[_], &[_]) = if more {
+                    (&sources, &setting_sources)
+                } else {
+                    (&[], &[])
+                };
                 let plan = self
                     .local_items(
                         &state,
                         &ak,
-                        &sources,
+                        sources,
                         &doc.records,
                         &mut uploaded,
                         &mut notices,
@@ -1166,7 +1247,7 @@ impl AccountService {
                 local.extend(plan.local.clone());
                 let read = local_settings(
                     &state,
-                    &setting_sources,
+                    setting_sources,
                     &base,
                     &doc.records,
                     &mut local,
@@ -1178,7 +1259,7 @@ impl AccountService {
                 let synced = self
                     .apply_items(
                         &state,
-                        &sources,
+                        sources,
                         &plan,
                         &merged.records,
                         &local,
@@ -1187,7 +1268,7 @@ impl AccountService {
                     .await;
                 let held = apply_settings(
                     &state.device_id,
-                    &setting_sources,
+                    setting_sources,
                     &read,
                     &merged.records,
                     &local,
@@ -1596,6 +1677,21 @@ impl AccountService {
                 },
             )
         };
+        // Once turned on, the record stays (it is never removed).
+        let accepted = remote
+            .get(SYNC_MORE_KEY)
+            .or_else(|| base.get(SYNC_MORE_KEY))
+            .filter(|r| !r.deleted)
+            .cloned();
+        if let Some(r) = accepted {
+            out.insert(SYNC_MORE_KEY.to_owned(), r);
+        } else if let Some(at) = state.sync_more_accepted_ms {
+            let (k, r) = stamp(
+                SYNC_MORE_KEY,
+                json!({ "acceptedAt": at, "deviceName": state.device_name }),
+            );
+            out.insert(k, r);
+        }
         for (config, creds) in self.accounts.export_for_sync()? {
             let key = format!("storage-account:{}", config.id);
             let creds = match creds {
@@ -1969,8 +2065,15 @@ fn config_from(v: &Value) -> Option<AccountConfig> {
 }
 
 /// A record in words, without any secret.
+/// Whether `records` say the account's user turned on syncing everything.
+fn holds_sync_more(records: &BTreeMap<String, Record>) -> bool {
+    records.get(SYNC_MORE_KEY).is_some_and(|r| !r.deleted)
+}
+
 fn describe(key: &str, data: &Value) -> String {
-    if key.starts_with("storage-account:") {
+    if key == SYNC_MORE_KEY {
+        "Syncing notes, macros and settings".to_owned()
+    } else if key.starts_with("storage-account:") {
         format!(
             "Storage account \"{}\"",
             data["config"]["label"].as_str().unwrap_or("?")
@@ -2213,6 +2316,11 @@ pub async fn account_rotate_keys(
 #[tauri::command]
 pub async fn account_sync(svc: S<'_>) -> Result<(), CommandError> {
     svc.sync().await
+}
+
+#[tauri::command]
+pub async fn account_accept_sync_more(svc: S<'_>) -> Result<(), CommandError> {
+    svc.accept_sync_more().await
 }
 
 #[tauri::command]

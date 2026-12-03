@@ -102,14 +102,15 @@ Not started unless status.md says so. Scope and procedures:
    - **the privacy notice:** the maintainer decided on 2026-12-03 to
      drop the 30-day waiting period for future changes; that change and
      the newly synced data are announced in [privacy.md](../user/privacy.md#announced-changes-in-effect-from-2027-01-02)
-     with effect from 2027-01-02. To do: name both in the next release's
+     with effect from 2027-01-02, and (also 2026-12-03, ADR-060) apply
+     earlier to an account whose user turns them on, so a release may
+     ship them before that date. To do: name both in the next release's
      notes, and on 2027-01-02 fold the announced text into the notice's
      body;
-   - **deploy the service** on or after 2027-01-02 (not before: until
-     then the notice does not cover notes and macros at the service),
-     with migration 3 (`/v1/items`), by
-     [server-setup.md](../development/server-setup.md), after a fresh
-     backup (ADR-047); watch the backup size;
+   - **deploy the service** with migration 3 (`/v1/items`) before the
+     release that ships them is published: since ADR-060 only accounts
+     that turned it on store items before 2027-01-02; watch the backup
+     size;
    - run it between two real computers (Windows 11), including an old
      `v0.1.7` that must refuse the new vault, not delete anything.
    A sync shortly after a change: done 2026-12-03 (ADR-057). Settings
@@ -117,8 +118,8 @@ Not started unless status.md says so. Scope and procedures:
    autoclicker's settings and profiles, every feature switch, the theme,
    favorites): done 2026-12-03 (ADR-058); note sets, usage history,
    folder syncs (as suggestions) and backup runs: done 2026-12-03
-   (ADR-059). They need no service change, so **no release may carry them
-   before 2027-01-02** either.
+   (ADR-059). Before 2027-01-02 all of it syncs only once turned on
+   (ADR-060).
 
 ## macOS (after ADR-037)
 

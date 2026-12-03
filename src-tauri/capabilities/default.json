@@ -81,6 +81,7 @@
     "allow-account-revoke-device",
     "allow-account-rotate-keys",
     "allow-account-sync",
+    "allow-account-accept-sync-more",
     "allow-account-resolve-conflict",
     "allow-account-change-password",
     "allow-account-reset-password",

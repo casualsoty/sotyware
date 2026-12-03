@@ -3,7 +3,7 @@
   import * as acc from "./account";
   import type { AccountStatus, DeviceInfo, EnrollmentInfo } from "./account";
   import { describeError } from "./cloudMessages";
-  import { formatDateTime } from "./format";
+  import { formatDate, formatDateTime } from "./format";
   import { openGithubPage } from "./githubPage";
 
   // The optional sotyware account (ADR-032): sign in on several computers
@@ -198,6 +198,13 @@
       await load();
     });
 
+  const doSyncMore = (): Promise<void> =>
+    run(async () => {
+      await acc.acceptSyncMore();
+      notice = "Notes, macros and settings now sync with this account.";
+      await load();
+    });
+
   const doResolve = (key: string, keepLocal: boolean): Promise<void> =>
     run(async () => {
       await acc.resolveConflict(key, keepLocal);
@@ -353,6 +360,31 @@
           <p class="callout warning" role="status" data-sync-notice>Not everything synced: {status.syncNotice}.</p>
         {/if}
         <button type="button" disabled={busy} onclick={() => void doSync()}>Sync now</button>
+
+        {#if !status.syncMore}
+          <div class="callout" data-sync-more>
+            <h3>Sync notes, macros and settings too</h3>
+            <p>
+              Today sync carries your storage accounts and backup jobs. It can also carry, encrypted on this computer
+              like them: the overlay's notes and which are open for each program, the autoclicker's macros (with
+              anything you typed while recording one), settings and profiles, the overlay's settings and programs,
+              which features are on, the theme, favorites, the storage usage history, and each computer's folder
+              syncs (bucket, interval and folder name, not where it is) and backup runs. The service sees how many
+              notes and macros there are and their sizes, not what they say.
+            </p>
+            <p>
+              This applies to your whole account and cannot be turned off again. From {formatDate(
+                new Date(status.syncMoreFromMs),
+                { timeZone: "UTC" },
+              )} it is how sync works for everyone. Computers with sotyware 0.1.7 or older stop syncing with this account
+              until they are updated.
+              <button type="button" class="link" onclick={() => void openPrivacyNotice()}>Privacy notice</button>
+            </p>
+            <button type="button" class="primary" disabled={busy} onclick={() => void doSyncMore()}
+              >Sync these too</button
+            >
+          </div>
+        {/if}
 
         {#if status.conflicts.length > 0}
           <h3>Changed on two computers</h3>

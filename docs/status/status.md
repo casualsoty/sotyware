@@ -154,6 +154,19 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Syncing more can be turned on before 2027-01-02 (2026-12-03)
+
+At the maintainer's request (ADR-060): before 2027-01-02, notes, macros,
+settings and each computer's state sync only for an account whose user
+turned it on on the Account page (**Sync these too**); from that date for
+everyone. Tests (native Ubuntu 26.04, Rust in the `rust:1-trixie`
+container; Node 24 on the host): `cargo test` (new: before the date only
+storage accounts sync, in the old vault format, until the user turns it
+on on one computer and the other follows; from the date everything syncs
+without it), Vitest (488; new: the card, and the command only on the
+click), `npm run check`. Not run: the app itself, Windows, the deployed
+service.
+
 ### Note sets, usage history, folder syncs and backup runs sync too (2026-12-03)
 
 At the maintainer's request (ADR-059): which notes each overlay set has

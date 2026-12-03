@@ -649,6 +649,8 @@ describe("automatic sync of the sotyware account", () => {
       syncNotice: null,
       conflicts: [],
       storageError: null,
+      syncMore: true,
+      syncMoreFromMs: Date.UTC(2027, 0, 2),
     });
     respond = (cmd) => {
       if (cmd === ACCOUNT_CMD) {

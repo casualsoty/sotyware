@@ -24,6 +24,11 @@ export interface AccountStatus {
   syncNotice: string | null;
   conflicts: ConflictInfo[];
   storageError: string | null;
+  /** Whether notes, macros, settings and each computer's state sync for
+   * this account (ADR-060): from `syncMoreFromMs` for every account, before
+   * that once its user turned it on. */
+  syncMore: boolean;
+  syncMoreFromMs: number;
 }
 
 export interface DeviceInfo {
@@ -74,7 +79,9 @@ export function parseStatus(value: unknown): AccountStatus {
     typeof v["signedIn"] !== "boolean" ||
     !(access === "enrolled" || access === "pending" || access === "none" || access === "unknown") ||
     !Array.isArray(v["conflicts"]) ||
-    !(v["lastSyncMs"] === null || typeof v["lastSyncMs"] === "number")
+    !(v["lastSyncMs"] === null || typeof v["lastSyncMs"] === "number") ||
+    typeof v["syncMore"] !== "boolean" ||
+    typeof v["syncMoreFromMs"] !== "number"
   ) {
     throw invalid(w, value);
   }
@@ -96,6 +103,8 @@ export function parseStatus(value: unknown): AccountStatus {
       return { key: x["key"], of: x["of"], summary: x["summary"] };
     }),
     storageError: optS(w, v, "storageError"),
+    syncMore: v["syncMore"],
+    syncMoreFromMs: v["syncMoreFromMs"],
   };
 }
 
@@ -216,6 +225,12 @@ export async function rotateKeys(recoveryKey: string | null): Promise<string | n
 
 export async function syncNow(): Promise<void> {
   await call("account_sync");
+}
+
+/** Turns on syncing notes, macros, settings and each computer's state for
+ * the whole account before the date it applies to everyone (ADR-060). */
+export async function acceptSyncMore(): Promise<void> {
+  await call("account_accept_sync_more");
 }
 
 export async function resolveConflict(key: string, keepLocal: boolean): Promise<void> {

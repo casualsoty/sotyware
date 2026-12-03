@@ -46,6 +46,7 @@ pub const KNOWN_KINDS: &[&str] = &[
     "usage:",
     "folder-sync:",
     "backup-runs:",
+    "sync-more:",
 ];
 /// The kinds whose records refer to sync items (ADR-056).
 pub const ITEM_KINDS: &[&str] = &["note:", "macro:"];
@@ -63,6 +64,8 @@ pub const SETTING_KINDS: &[&str] = &[
     "usage:",
     "folder-sync:",
     "backup-runs:",
+    // Two computers turning it on at once agree; no conflict copy.
+    "sync-more:",
 ];
 /// The kinds older clients (`DOC_FORMAT`) know; any other needs
 /// [`DOC_FORMAT_V2`].

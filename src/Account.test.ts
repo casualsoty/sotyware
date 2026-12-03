@@ -22,6 +22,8 @@ function status(over: Partial<AccountStatus> = {}): AccountStatus {
     syncNotice: null,
     conflicts: [],
     storageError: null,
+    syncMore: true,
+    syncMoreFromMs: Date.UTC(2027, 0, 2),
     ...over,
   };
 }
@@ -189,6 +191,26 @@ describe("the Account page", () => {
     await click(root, "I approved it");
     expect(calls.find((c) => c.cmd === "account_approval_status")!.payload).toEqual({ id: "r9" });
     expect(text(root.querySelector("[role=status]"))).toContain("Not approved yet");
+  });
+
+  it("before the date, says what more would sync and turns it on for the account only when asked (ADR-060)", async () => {
+    current = status({ signedIn: true, email: "me@example.org", vaultAccess: "enrolled", syncMore: false });
+    answers["account_accept_sync_more"] = () => {
+      current = { ...current, syncMore: true };
+      return null;
+    };
+    const root = await render();
+    const card = root.querySelector("[data-sync-more]");
+    expect(text(card)).toContain("the autoclicker's macros (with anything you typed while recording one)");
+    expect(text(card)).toContain("folder name, not where it is");
+    expect(text(card)).toContain("cannot be turned off again");
+    expect(text(card)).toContain("From 1/2/2027 it is how sync works for everyone");
+    expect(text(card)).toContain("sotyware 0.1.7 or older stop syncing");
+    expect(calls.some((c) => c.cmd === "account_accept_sync_more")).toBe(false);
+    await click(root, "Sync these too");
+    expect(calls.filter((c) => c.cmd === "account_accept_sync_more")).toHaveLength(1);
+    expect(root.querySelector("[data-sync-more]")).toBeNull();
+    expect(text(root.querySelector("[role=status]"))).toContain("now sync with this account");
   });
 
   it("lists computers and requests, and approves only after the digits warning", async () => {

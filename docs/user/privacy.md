@@ -168,7 +168,11 @@ rule changes (below).
 ### Announced changes, in effect from 2027-01-02
 
 Announced on 2026-12-03. Until 2027-01-02 everything above applies
-unchanged.
+unchanged, except for an account whose user turns on the first change
+earlier: in sotyware (from the version after 0.1.7), on the Account page,
+**Sync these too** lists what it sends and applies it to that account
+from then on. It cannot be turned off again, and nothing else changes for
+anyone who does not turn it on.
 
 1. **More of what you set up can sync.** With a sotyware account, sync
    will also carry, end-to-end encrypted on your computer like the rest
@@ -193,7 +197,8 @@ unchanged.
    published in this file and named in the release notes of the
    sotyware version that brings it, without a waiting period.
 
-Last changed: 2026-12-03, to announce the changes above. Before that:
+Last changed: 2026-12-03, to announce the changes above and that the
+first can be turned on earlier. Before that:
 2026-11-25, to list the notes overlay's notes among what stays on your
 computer (nothing new is collected or sent),
 2026-11-17, to list the autoclicker's profiles and macros among what

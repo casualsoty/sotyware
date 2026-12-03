@@ -240,6 +240,9 @@ fn device(service: &Service, name: &str) -> Device {
     svc.with_settings(Arc::new(settings::BackupRuns(Arc::clone(&backups))));
     // As in `run()`: the user's changes start a sync shortly after.
     svc.set_change_delay(std::time::Duration::from_millis(300));
+    // Everything syncs, as from 2027-01-02 (ADR-060); the tests of the
+    // time before set it back.
+    svc.set_sync_more_from(0);
     for hook in [&notes as &dyn EditHook, &automation as &dyn EditHook] {
         let weak = Arc::downgrade(&svc);
         hook.hook(Box::new(move || {
@@ -1362,4 +1365,94 @@ async fn a_backup_job_is_kept_until_its_accounts_are_here_never_deleted() {
     a.svc.sync().await.unwrap();
     b.svc.sync().await.unwrap();
     assert_eq!(b.backups.jobs().unwrap().len(), 1);
+}
+
+// ------------------------------------- before 2027-01-02 (ADR-060)
+
+fn vault_doc(d: &Device) -> Doc {
+    let ak = d.svc.account_key().unwrap().unwrap();
+    let state = d.svc.local().unwrap().unwrap();
+    decrypt_doc(&ak, &state.account_id, &state.base_envelope.unwrap()).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn before_the_date_only_storage_accounts_and_backups_sync_until_the_user_turns_on_the_rest() {
+    let s = service().await;
+    let a = device(&s, "a");
+    a.svc.set_sync_more_from(i64::MAX);
+    signed_up(&s, &a).await;
+    a.add_note("Raid plan", "stack on the tank");
+    a.add_macro("Farm route", 100);
+    let mut o = a.notes.config().settings;
+    o.opacity = 60;
+    a.notes.save_settings(o).unwrap();
+    a.add_storage_account("Photos");
+    let rk = a.svc.set_up_sync().await.unwrap();
+    let b = device(&s, "b");
+    b.svc.set_sync_more_from(i64::MAX);
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+
+    // Only what older versions sync, in the vault older versions read.
+    assert_eq!(b.labels(), ["Photos"]);
+    assert!(b.notes().is_empty());
+    assert!(b.macro_names().is_empty());
+    assert_ne!(b.notes.config().settings.opacity, 60);
+    assert_eq!(s.item_count(), 0, "no note or macro stored at the service");
+    let doc = vault_doc(&a);
+    assert_eq!(doc.format, vault::DOC_FORMAT);
+    assert!(
+        doc.records
+            .keys()
+            .all(|k| k.starts_with("storage-account:")),
+        "{:?}",
+        doc.records.keys()
+    );
+    assert!(!a.svc.status().await.sync_more);
+    assert!(!b.svc.status().await.sync_more);
+
+    // The user turns it on on A: A's notes, macros and settings go up, and
+    // B, told by the vault, takes them and offers its own.
+    a.svc.accept_sync_more().await.unwrap();
+    assert!(a.svc.status().await.sync_more);
+    assert!(s.item_count() > 0);
+    b.svc.sync().await.unwrap();
+    assert!(b.svc.status().await.sync_more);
+    assert_eq!(b.notes(), a.notes());
+    assert_eq!(b.macro_names(), ["Farm route"]);
+    assert_eq!(b.notes.config().settings.opacity, 60);
+    assert_eq!(vault_doc(&b).format, vault::DOC_FORMAT_V2);
+    b.add_note("From the laptop", "x");
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    assert!(a.notes().iter().any(|n| n.0 == "From the laptop"));
+    // The record stays: nothing turns it off again.
+    for d in [&a, &b] {
+        d.svc.sync().await.unwrap();
+        assert!(
+            vault_doc(d)
+                .records
+                .get(SYNC_MORE_KEY)
+                .is_some_and(|r| !r.deleted)
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn from_the_date_everything_syncs_without_being_turned_on() {
+    let s = service().await;
+    let a = device(&s, "a");
+    // The date has passed (the fixture's default is 0; an explicit past time
+    // here).
+    a.svc.set_sync_more_from(1);
+    signed_up(&s, &a).await;
+    a.add_note("Raid plan", "x");
+    let rk = a.svc.set_up_sync().await.unwrap();
+    assert!(a.svc.status().await.sync_more);
+    let b = device(&s, "b");
+    b.svc.set_sync_more_from(1);
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+    assert_eq!(b.notes(), a.notes());
+    assert!(!vault_doc(&b).records.contains_key(SYNC_MORE_KEY));
 }

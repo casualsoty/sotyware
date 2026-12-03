@@ -887,10 +887,10 @@ server only; no real provider was asked.
   account takes the account's settings, also ones it had set itself.
 - **A synced feature switch starts or stops the feature here,** the
   autoclicker (keyboard and mouse input) and the notes overlay included.
-- **Settings sync does not need the service update:** in builds from
-  `main` they reach the vault at `accounts.sotyware.com` today, and the
-  privacy notice covers them only from 2027-01-02, so no release may
-  carry them before then.
+- **Before 2027-01-02, notes, macros, settings and each computer's state
+  sync only for an account whose user turned it on** (ADR-060), on the
+  Account page; it cannot be turned off again, on that account or by
+  signing out. To remove that data from the service, delete the account.
 - **Notes and macros need the deployed service to have `/v1/items`**
   (migration 3, ADR-056); the service at `accounts.sotyware.com` does not
   have it yet. Until it does, they stay on each computer and the Account
