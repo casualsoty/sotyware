@@ -146,6 +146,11 @@ jobs:
       - name: test the release assembly script
         if: runner.os == 'Linux'
         run: npm run test:release-assemble
+      # release.yml's step that removes the unused appindicator dependency
+      # from the .deb, on packages built in the test with dpkg-deb.
+      - name: test the .deb dependency step
+        if: runner.os == 'Linux'
+        run: npm run test:deb-drop-appindicator
       # Desktop tests run in test profiles only (ADR-027): the static check
       # of the drivers is part of test:headless; these are the guards' and
       # helpers' own tests.

@@ -71,7 +71,14 @@ Outputs under `src-tauri/target/release/`: on Windows `sotyware.exe`,
 `bundle/nsis/sotyware_<version>_x64-setup.exe`; on Linux `sotyware`,
 `bundle/appimage/…AppImage`, `bundle/deb/…deb`, `bundle/rpm/…rpm`; on macOS
 `bundle/macos/sotyware.app` and `bundle/dmg/sotyware_<version>_<arch>.dmg`
-([macos.md](macos.md)). `release.yml` builds each on its own runner. The
+([macos.md](macos.md)). `release.yml` builds each on its own runner. Its
+Linux job then runs `scripts/deb-drop-appindicator.sh` on the `.deb`:
+Tauri's bundler declares `libayatana-appindicator3-1` whenever the tray
+feature is on, but the binary never loads it (ADR-011), so the step
+removes it from `Depends`, rewriting only the package's control member
+(the files, binary included, stay byte for byte), and fails if the
+dependency is no longer there. The `.rpm` and the AppImage still carry it
+([limitations](../status/limitations.md#linux-tray)). The
 Linux packages are built on `ubuntu-22.04` so they run with glibc 2.35 and
 newer; GitHub deprecated that runner on 2026-09-17 and removes it on
 2027-04-17 (brownouts from 2027-03-23). Before then the Linux job must move
@@ -600,6 +607,9 @@ release. The mechanism is tested without either:
   run with the real Tauri CLI and throwaway keys made in the test (macOS
   left out unless both builds are signed and notarized, missing packages
   and a wrong key refused, the key never printed).
+- `npm run test:deb-drop-appindicator` (Linux): `scripts/deb-drop-appindicator.sh`,
+  the Linux job's step that removes the unused appindicator dependency
+  from the `.deb`, on packages built in the test with `dpkg-deb`.
 - A debug or test-profile build against a local server: generate a
   throwaway key (`npx tauri signer generate -w /tmp/k --ci -p x`), sign two
   test packages and a manifest the way `release.yml` does, serve the folder

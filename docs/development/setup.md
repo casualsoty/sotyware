@@ -56,11 +56,19 @@ session bus the single-instance guard is off. libayatana-appindicator3 is no
 longer loaded: the
 tray uses the pure-Rust `ksni` backend
 ([ADR-011](../architecture/decisions.md#adr-011-linux-tray-uses-tray-icons-ksni-backend-not-libayatana-appindicator)).
-The `.deb` still declares `libayatana-appindicator3-1, libwebkit2gtk-4.1-0, libgtk-3-0`
-(verified 2026-11-10 at `12a6185`), because Tauri's bundler adds the first one
-whenever the tray feature is on. `libayatana-appindicator3-dev` stays in the
-build list above; building without it has not been tried. The `.rpm` dependencies have not
-been inspected. The AppImage bundles the libraries.
+Tauri's bundler still adds it to every Linux package whenever the tray
+feature is on (tauri-cli 2.12.4, no setting to leave it out): the `.deb`
+declares `libayatana-appindicator3-1, libwebkit2gtk-4.1-0, libgtk-3-0`
+(verified 2026-11-10 at `12a6185`, again in `v0.1.8`), which `release.yml`
+rewrites to `libwebkit2gtk-4.1-0, libgtk-3-0` with
+`scripts/deb-drop-appindicator.sh` before signing
+([release.md](release.md#building-a-release)); a local
+`npm run build:release` keeps the bundler's list. The `.rpm` requires
+`libayatana-appindicator3.so.1()(64bit)` and the AppImage bundles
+`libayatana-appindicator3.so.1` and both `libdbusmenu` libraries (seen in
+`v0.1.8`), unchanged ([limitations.md](../status/limitations.md#linux-tray)).
+`libayatana-appindicator3-dev` stays in the build list above, since the
+bundler looks the library up with pkg-config.
 
 ## macOS
 

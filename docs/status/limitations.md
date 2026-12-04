@@ -43,11 +43,17 @@ backend (`ksni` 0.3.7 over `zbus`), not libayatana-appindicator
   hosts are expected to send a left click as `Activate`, which opens the
   dashboard. The menu is on right click. Seen only with D-Bus calls against the
   stub tray host, not with a real panel.
-- **The `.deb` still declares `libayatana-appindicator3-1`.** Tauri's bundler
-  adds it whenever the tray feature is on, although the binary never loads the
-  library. It costs an unnecessary package, nothing more, and is unrelated to
+- **The `.rpm` and the AppImage still carry libayatana-appindicator.**
+  Tauri's bundler adds it to every Linux package whenever the tray feature
+  is on, although the binary never loads the library (`v0.1.8`'s binary
+  neither links nor names it). `release.yml` removes
+  `libayatana-appindicator3-1` from the `.deb`'s Depends since 2026-12-04
+  (not yet in a release; `v0.1.8` and earlier `.deb`s declare it); the
+  `.rpm` still requires `libayatana-appindicator3.so.1()(64bit)` and the
+  AppImage bundles it with both `libdbusmenu` libraries (about 300 KB). It
+  costs an unnecessary package, nothing more, and is unrelated to
   dashboard-only mode. Running without the library installed has not been
-  tried. Tracked as a separate follow-up in [roadmap.md](roadmap.md).
+  tried. Tracked in [roadmap.md](roadmap.md#known-follow-ups-not-started-no-design-yet).
 
 ## Dashboard-only mode
 

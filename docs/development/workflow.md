@@ -73,6 +73,7 @@ their tests and a workflow lint:
 ```bash
 npm run test:update-manifest                # the manifest and key tool
 npm run test:release-assemble               # release.yml's signing step: bash, the real Tauri CLI, throwaway keys
+npm run test:deb-drop-appindicator          # release.yml's .deb dependency step: packages built with dpkg-deb (Linux)
 ```
 
 and `actionlint` (with `shellcheck` on `PATH`, so the `run:` scripts are

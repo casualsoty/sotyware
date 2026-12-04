@@ -327,6 +327,9 @@ jobs:
           mkdir -p "$out"
           b=src-tauri/target/release/bundle
           cp "$b/appimage/sotyware_${v}_amd64.AppImage" "$b/deb/sotyware_${v}_amd64.deb" "$b/rpm/sotyware-${v}-1.x86_64.rpm" "$out/"
+          # Tauri declares libayatana-appindicator3-1, which the binary never
+          # loads (ADR-011); rewritten here, before release-assemble.sh signs it.
+          bash scripts/deb-drop-appindicator.sh "$out/sotyware_${v}_amd64.deb"
           # The deb's binary is the checked one, with no build-machine path.
           mkdir -p "$RUNNER_TEMP/deb" && dpkg-deb -x "$out/sotyware_${v}_amd64.deb" "$RUNNER_TEMP/deb"
           node scripts/check-release-binary.mjs --local-paths "$RUNNER_TEMP/deb/usr/bin/sotyware"

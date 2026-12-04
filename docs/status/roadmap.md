@@ -331,9 +331,14 @@ public ACLs do not).
 - Possibly, a separate decision: making the headless check required by branch
   protection (needs `paths-ignore` reworked), or the real-desktop Windows test on
   a self-hosted runner in a logged-on session (security review first).
-- Drop `libayatana-appindicator3-1` from the `.deb` dependencies: the binary
-  never loads it since `12a6185` ([limitations.md](limitations.md#linux-tray)).
-  Separate packaging task, unrelated to dashboard-only mode.
+- libayatana-appindicator, which the binary never loads since `12a6185`:
+  removed from the `.deb`'s Depends by `release.yml` since 2026-12-04
+  (`scripts/deb-drop-appindicator.sh`; first in the next release). Still
+  in the `.rpm`'s Requires and bundled in the AppImage
+  ([limitations.md](limitations.md#linux-tray)); removing those means
+  rebuilding the package after Tauri's bundler, for a later decision.
+  Check the first release's `.deb` (`dpkg-deb -f … Depends`) and, once,
+  that sotyware starts on a system without the library.
 - Optionally report the libayatana-appindicator registration race upstream. It no
   longer affects sotyware
   ([limitations.md](limitations.md#historical-libayatana-appindicator-registration-race)).

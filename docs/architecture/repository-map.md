@@ -140,6 +140,8 @@ Where things are. Generated and ignored paths are listed in
 │   ├── update-manifest.test.mjs  Its tests (node --test, npm run test:update-manifest)
 │   ├── release-assemble.sh  release.yml's signing and checking step (publish and rehearse jobs): picks the built files (macOS only when both builds are signed and notarized), signs them and latest.json with tauri signer sign, verifies with the public key alone, writes SHA256SUMS (ADR-039)
 │   ├── release-assemble.test.mjs  Its tests: bash, the real Tauri CLI, throwaway keys (node --test, npm run test:release-assemble)
+│   ├── deb-drop-appindicator.sh  release.yml's Linux job: removes libayatana-appindicator3-1, which Tauri's bundler adds and the binary never loads (ADR-011), from the .deb's Depends, rewriting only its control member, before signing
+│   ├── deb-drop-appindicator.test.mjs  Its tests on packages built with dpkg-deb (node --test, npm run test:deb-drop-appindicator)
 │   ├── fixtures/update/  A manifest and two stand-in installers signed once by the real Tauri CLI with a throwaway key (public key only; private key deleted); verified by the script's tests and src-tauri/src/updates/tests.rs
 │   ├── fixtures/update-github/  A GitHub release's latest.json for all seven platforms and stand-in packages, made once with release.yml's own commands, the real Tauri CLI and a throwaway key (public key only); verified by the script's tests and src-tauri/src/updates/tests.rs
 │   └── recovery/
