@@ -32,9 +32,12 @@ In priority order:
    NSIS installer is done on Windows 11 (silent mode), at `e8834fd`, before
    the cloud storage work.
 
-## Next: first release (Windows 11 only)
+## Releases (Windows 11 only)
 
-Not started unless status.md says so. Scope and procedures:
+Releases `v0.1.0` (2026-11-15) to `v0.1.8` (2026-12-03) are published,
+unsigned ([first release](status.md#first-release-v010-2026-11-15),
+[latest](status.md#release-018-2026-12-03)). What is still open before any
+platform may be called supported is below. Scope and procedures:
 [release.md](../development/release.md).
 
 1. Done 2026-11-14 at `369d0cb`: `ci.yml`, `isolation-guard.yml` and a
@@ -55,30 +58,27 @@ Not started unless status.md says so. Scope and procedures:
    at `f9a0c71` ([status](status.md#hosted-runs-at-f9a0c71-icons-pushed-2026-11-14));
    Explorer, Start menu, other scalings and the installers are part of the
    installation test (3).
-6. Updates through GitHub Releases (ADR-036, ADR-039; implemented
-   2026-11-15 but not usable). Decided 2026-11-15: the source repository
-   `casualsoty/sotyware` is public and releases are published there.
-   Left, each by the maintainer: push and let `ci.yml` and `macos.yml`
-   run; make the repository settings
-   ([release.md](../development/release.md#repository-settings)); create
-   the `release` and `macos-signing` environments
-   ([secrets](../development/release.md#secrets)); run `release.yml` as a
-   dry run from `main`; generate the release key offline, commit its public
-   half to `src-tauri/update-key.pub` and store the private half in
-   `release` ([update signing key](../development/release.md#update-signing-key));
-   set `SOTYWARE_ALLOW_UNSIGNED_WINDOWS` or add Authenticode signing; then
-   publish release N; install it on a disposable machine, publish N+1 and
-   update through the notification, checking the data folder and
-   credentials survive.
-7. Run the redesigned dashboard through the Windows drivers
-   (`windows.ps1`, `windows-cloud-ui.ps1`, updated but not run) and look at
-   it in WebView2 at 100 % and 150 %.
+6. Updates through GitHub Releases (ADR-036, ADR-039): the repository
+   settings, the `release` environment, the release key and
+   `SOTYWARE_ALLOW_UNSIGNED_WINDOWS` are in place and releases are
+   published from `casualsoty/sotyware`; one update was installed for real
+   on the maintainer's Windows 11, 0.1.0 → 0.1.1
+   ([status](status.md#the-first-update-through-the-app-010-to-011)).
+   Still to do: the same on a disposable machine as part of the
+   installation test (3), checking the data folder and credentials
+   survive; Authenticode signing replaces the unsigned variable with (2).
+7. The redesigned dashboard passed `windows.ps1` on the real Windows 11
+   desktop, 130/0 with every title bar, frame and placement check
+   ([status](status.md#release-011-2026-11-16)). Still to do: a person's
+   look at it in WebView2 at 150 % and on several monitors (see
+   [Desktop UX](#desktop-ux-usage-snapshots-accounts-after-adr-040-to-adr-042) 1).
 
 ## Desktop UX, usage, snapshots, accounts (after ADR-040 to ADR-042)
 
-1. Build on native Windows 11 and run `tests/desktop/windows.ps1` (its new
-   title-bar and placement checks have never run), then the manual title
-   bar check in [testing.md](../development/testing.md#manual-check-title-bar-and-window-placement-windows-11),
+1. `tests/desktop/windows.ps1` with its title-bar and placement checks:
+   passed 130/0 on native Windows 11 on 2026-11-16
+   ([status](status.md#release-011-2026-11-16)). Still to do: the manual title
+   bar check (snapping by dragging and by Win+Arrow) in [testing.md](../development/testing.md#manual-check-title-bar-and-window-placement-windows-11),
    at 100 % and 150 % scaling and on two monitors.
 2. Measure a real bucket at Backblaze (read-only) and compare with the
    Backblaze console; the same at Hetzner when an account exists.
@@ -122,9 +122,10 @@ Not started unless status.md says so. Scope and procedures:
 
 ## macOS (after ADR-037)
 
-1. Run `macos.yml` (both architectures; a pull request to `main` or a push
-   to `main` starts it, then by hand with `package: true`); fix what the
-   first real compile and test run finds.
+1. Done: `macos.yml` passes on both architectures since `ec42d41`
+   ([status](status.md#hosted-runs-at-ec42d41-macos-passes-2026-11-15)) and
+   runs on every push to `main`; `release.yml` builds both unsigned macOS
+   packages ([dry runs](status.md#release-dry-runs-2026-11-15)).
 2. Obtain an Apple Developer ID certificate and an App Store Connect API
    key; set the secrets in the `macos-signing` environment ([macos.md](../development/macos.md#signing-and-notarization));
    run `macos.yml` again and check signing and notarization.
@@ -200,8 +201,10 @@ order:
      still open: the UI against a real provider on Linux, and Hetzner;
    - a person's run with the dialogs on a real Linux desktop (GNOME/KDE,
      possibly the XDG portal instead of GTK's own dialog) and Windows 10;
-   - decide whether stale `.sotyware-partial` files left by a killed process
-     should be found and offered for removal.
+   - stale `.sotyware-partial` files left by a killed process: removed at
+     the next start through the operation journal (ADR-030); a path that
+     cannot be written as UTF-8 is not found
+     ([limitations.md](limitations.md#cloud-storage)).
 7. Uploads: the backend lifecycle (ADR-021) and the batch commands
    (ADR-022: up to 100 picked files, one after another, never overwriting,
    cancel, retry, multipart cleanup in memory) are done, in-process server
@@ -262,16 +265,22 @@ order:
     Next: one measurement at Backblaze and at Hetzner compared with their
     consoles' figures, and a check of the price lists before each release.
 
-Synchronisation, folder watching and a virtual filesystem stay ideas until then (temporary share links exist,
-ADR-026; public ACLs do not).
+Folder sync is implemented (ADR-043, [below](#folder-sync-after-adr-043)); a
+virtual filesystem stays an idea (temporary share links exist, ADR-026;
+public ACLs do not).
 
 ## Folder sync (after ADR-043)
 
-- A desktop driver for the Sync tab (Linux virtual display and native
-  Windows 11): choose a folder in the native dialog, Explorer/file manager
-  changes, pause, move, turn off; then the release binary on native
-  Windows 11 (file locking by Office, junctions, NTFS case rules, a
-  disconnected USB drive).
+- The Sync tab's desktop driver (the `sync` phase of `cloud-ui.sh` and
+  `windows-cloud-ui.ps1`) exists and passed on the Linux virtual display
+  and native Windows 11 against a local server: folder chosen in the
+  native dialog, both directions, rename, sync trash, conflict, restart,
+  turning off
+  ([status](status.md#desktop-tests-for-folder-sync-sign-up-and-the-github-pages-2026-11-17)).
+  Not driven yet: pause, moving the sync folder, changes made in Explorer
+  or a file manager; then the release binary on native Windows 11 (file
+  locking by Office, junctions, NTFS case rules, a disconnected USB
+  drive).
 - With the maintainer's approval, one sync against a test bucket at
   Backblaze (ETags of single and multipart objects in listings and `HEAD`,
   delete markers, listing costs), and later Hetzner.
@@ -319,13 +328,6 @@ ADR-026; public ACLs do not).
   with the stack traces), and whether sotyware can avoid it, for example
   by closing its webview before it exits
   ([status](status.md#hosted-runs-at-de254ae-where-the-web-process-crashes-2026-11-19)).
-- CI follow-ups (the workflows exist since `5fe62b9`, see
-  [testing.md](../development/testing.md#ci); `ci.yml` passed on both runners in
-  its two automatic runs): record the real job durations and replace the cost
-  estimate (`desktop-virtual.yml` has passed on GitHub too);
-  `desktop-windows-isolated.yml` is
-  settled (hosted jobs are elevated: NOT RUN, exit 4). Record results in
-  [status.md](status.md#ci-github-actions-2026-11-10).
 - Possibly, a separate decision: making the headless check required by branch
   protection (needs `paths-ignore` reworked), or the real-desktop Windows test on
   a self-hosted runner in a logged-on session (security review first).
@@ -348,9 +350,7 @@ ADR-026; public ACLs do not).
   restart-persistence checks passed on 2026-11-11. The foundation and its saved
   choices are implemented ([features.md](../architecture/features.md)). The
   items they deliberately leave out are under Ideas.
-- Feature preferences and the Cloud Storage section: run `desktop-virtual.yml`
-  once on GitHub with `EXPECTED_CHECKS: 119` (115 before the Cloud Storage
-  checks); check whether the NSIS/MSI uninstallers leave
+- Feature preferences: check whether the NSIS/MSI uninstallers leave
   `%LOCALAPPDATA%\com.sotyware.desktop` (and so `preferences.sqlite3`) behind,
   together with the existing open question about the webview data
   ([limitations.md](limitations.md#feature-preferences)).
@@ -362,9 +362,8 @@ decision and no code for any of them. Do not implement them without an explicit
 request and a recorded decision.
 
 - Autostart on login.
-- More local persistence (settings, other data). Only the feature choices are
-  stored today ([features.md](../architecture/features.md#persistence)); a new
-  table would be a new migration in `storage::MIGRATIONS`.
+- More local persistence beyond what AGENTS.md lists as stored today; a
+  new table would be a new migration in `storage::MIGRATIONS`.
 - Automatic recovery from a corrupt preferences database (for example renaming
   it aside and starting fresh). Rejected for now in
   [ADR-015](../architecture/decisions.md#adr-015-feature-preferences-are-stored-in-sqlite-behind-a-narrow-store-trait)
