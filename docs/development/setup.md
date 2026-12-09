@@ -5,14 +5,15 @@ afterwards, see [workflow.md](workflow.md).
 
 ## Toolchain
 
-| Tool    | Required                                    | Used for development until 2026-12-03 (WSL2, Ubuntu 24.04) |
+| Tool    | Required                                    | Used for current development (WSL2, Ubuntu 24.04) |
 | ------- | ------------------------------------------- | ------------------------------------------------- |
 | Rust    | ≥ 1.90 (`rust-version` in `src-tauri/Cargo.toml`), stable, via [rustup](https://rustup.rs/) | 1.99.1 |
 | Node.js | `^20.19 \|\| ^22.12 \|\| >=24` (the strictest `engines` range among the dev dependencies, from `@sveltejs/vite-plugin-svelte` and `vite`) | 24.22.0 (via nvm) |
 | npm     | the one bundled with Node; `package-lock.json` is lockfile v3 | 11.19.1 |
 
-Since 2026-12-03 development runs on a native Ubuntu 26.04.1 desktop (GNOME
-on Wayland) with Node.js 24.12.0 on the host and no Rust toolchain there:
+Since 2026-12-03 a temporary second development machine is a native Ubuntu
+26.04.1 desktop (GNOME on Wayland) with Node.js 24.12.0 on the host and no
+Rust toolchain there:
 Rust runs in a `rust:1-trixie` Docker container with the CI's Linux build
 packages (Rust 1.100.1 on 2026-12-03).
 

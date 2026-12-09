@@ -21,11 +21,12 @@ In priority order:
    Windows 10. Record results in the [validation matrix](status.md#validation-matrix).
 2. **Validate on real Linux desktops:** GNOME (with and without the AppIndicator
    extension), KDE Plasma, XFCE, and a real Wayland session. Since
-   2026-12-03 the development machine is a native Ubuntu 26.04.1 desktop:
-   GNOME on Wayland with the Ubuntu AppIndicators extension enabled, so
-   GNOME with the extension and a real Wayland session can be run there (the
+   2026-12-03 a second, temporary development machine is a native Ubuntu
+   26.04.1 desktop: GNOME on Wayland with the Ubuntu AppIndicators extension
+   enabled, so GNOME with the extension and a real Wayland session can be
+   run there while it is in use (the
    [2026-11-10 survey](status.md#real-linux-desktop-availability-2026-11-10)
-   describes the earlier WSL2 machine). KDE Plasma, XFCE and GNOME without
+   describes the main machine, WSL2). KDE Plasma, XFCE and GNOME without
    the extension still need a VM (for example VirtualBox), a live USB
    session or another Linux machine, which is the user's decision. With the `ksni`
    backend, check in particular that the icon shows and that a left click opens the
