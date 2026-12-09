@@ -235,7 +235,8 @@ not find `node`/`cargo`. Fix `PATH` first:
 
 Windows 11 is the primary runtime platform. Windows 10 and real Linux
 desktops (GNOME, KDE, XFCE, Wayland) are not validated; the development
-machine is WSL2 on Windows 11. Linux without a StatusNotifierWatcher
+machine is a native Ubuntu 26.04.1 GNOME (Wayland) desktop since
+2026-12-03, WSL2 on Windows 11 before. Linux without a StatusNotifierWatcher
 (vanilla GNOME) runs dashboard-only and not in the background (no XEmbed
 fallback). Cloud credentials need the OS credential store, so Linux without
 a Secret Service cannot store any. No autostart. Full list:

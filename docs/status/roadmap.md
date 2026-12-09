@@ -20,11 +20,14 @@ In priority order:
    on Windows 11, the MSI installer (needs an elevated install), and everything on
    Windows 10. Record results in the [validation matrix](status.md#validation-matrix).
 2. **Validate on real Linux desktops:** GNOME (with and without the AppIndicator
-   extension), KDE Plasma, XFCE, and a real Wayland session. Blocked on access:
-   the development machine has none
-   ([survey](status.md#real-linux-desktop-availability-2026-11-10)); it needs a
-   VM (for example VirtualBox with Ubuntu Desktop), a live USB session or a
-   Linux machine, which is the user's decision. With the `ksni`
+   extension), KDE Plasma, XFCE, and a real Wayland session. Since
+   2026-12-03 the development machine is a native Ubuntu 26.04.1 desktop:
+   GNOME on Wayland with the Ubuntu AppIndicators extension enabled, so
+   GNOME with the extension and a real Wayland session can be run there (the
+   [2026-11-10 survey](status.md#real-linux-desktop-availability-2026-11-10)
+   describes the earlier WSL2 machine). KDE Plasma, XFCE and GNOME without
+   the extension still need a VM (for example VirtualBox), a live USB
+   session or another Linux machine, which is the user's decision. With the `ksni`
    backend, check in particular that the icon shows and that a left click opens the
    dashboard. Without a tray host (vanilla GNOME, an XEmbed-only panel), run the
    dashboard-only steps of the manual checklist.
