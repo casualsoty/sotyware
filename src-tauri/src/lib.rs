@@ -57,6 +57,8 @@ mod test_profile;
 mod title_bar;
 mod tray;
 pub(crate) mod updates;
+#[cfg(target_os = "linux")]
+mod webview_exit;
 mod window_state;
 
 use std::sync::Arc;
@@ -1037,6 +1039,13 @@ pub fn run() {
         RunEvent::ExitRequested { code, api, .. } if !exit_allowed(code) => {
             api.prevent_exit();
         }
+        // Linux: the webviews close first, then the same exit is asked again.
+        #[cfg(target_os = "linux")]
+        RunEvent::ExitRequested {
+            code: Some(code),
+            api,
+            ..
+        } if webview_exit::defer(app, code) => api.prevent_exit(),
         // The process is ending (only ever through an explicit exit code): give
         // running features the chance to release their resources. Stopping here
         // is not a user choice, so no preference changes. Then wait for a save

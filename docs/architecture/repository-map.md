@@ -174,6 +174,7 @@ Where things are. Generated and ignored paths are listed in
 │       ├── test_profile.rs   Only with the feature test-profile (and in unit tests): SOTYWARE_TEST_PROFILE and its marker validated, overlap with the app's own folders refused, CredentialNamespace of the profile, the acknowledgement file + tests (ADR-027)
 │       ├── tray.rs           Tray icon, menu, TrayAction, unavailable_reason() (no Linux tray host) + unit tests
 │       ├── title_bar.rs      Windows: the window-controls capability, then decorations off (ADR-040) + tests
+│       ├── webview_exit.rs   Linux: an exit closes the webviews and waits (pidfds, at most 2 s) for WebKit's web processes before it goes on + tests (ADR-062)
 │       ├── window_state.rs   Where the dashboard opens: default placement (half the primary work area), restore with visibility and scaling rules, tracking and saving (window-state.sqlite3) + tests (ADR-040)
 │       ├── app_menu.rs       The macOS menu bar (About, Hide, Quit ⌘Q via AppControl, Edit, Window) + unit tests (ADR-037)
 │       ├── updates.rs        Updates (ADR-033, ADR-036): latest.json from the latest GitHub release (bounded HTTPS redirects, one refetch), signed-manifest verification, version floor, platform choice (Windows, macOS, Linux), plugin cross-check, download with SHA-256 check, install gate, restart after an in-place install, the six commands; updates/tests.rs (test keys, local servers incl. GitHub-style redirects, the plugin on the mock runtime, the Tauri CLI fixtures)

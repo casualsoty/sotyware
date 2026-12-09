@@ -1498,22 +1498,21 @@ server only; no real provider was asked.
   desktop with sotyware killed, also with a relaunch before its processes
   had ended
   ([status](status.md#the-theme-check-on-windows-webview2-after-a-quick-quit-2026-11-18)).
-- **On GitHub's Ubuntu 26.04 runner, WebKit's web process sometimes
-  crashes as sotyware quits** (WebKitGTK `2.52.6-0ubuntu0.26.04.2`, Mesa
-  26.0.8, 2026-11-19; 5 of 112 instances in eight runs, very probably 1
-  more in an earlier run): glibc aborts it with `free(): corrupted
-  unsorted chunks` in a C++ static destructor of Mesa's `libgallium` as
-  the process exits (the heap was corrupted earlier, by what is not
-  known), and the core dump then keeps it running for more than 15 s (one
-  was still dumping when the job ended, 18 s later). sotyware had ended
-  with 0, and the network process, which commits the theme, ended
-  normally. On a desktop that collects crashes (apport, systemd-coredump)
-  quitting sotyware could leave a crash report. Not seen on WSL2 (Ubuntu
-  24.04, Mesa 25.2.8: 42 web processes ended with 0), not examined on a
-  real desktop
-  ([status](status.md#hosted-runs-at-de254ae-where-the-web-process-crashes-2026-11-19)).
-  The desktop test names such a crash and does not fail on it
-  ([Tests](#tests)).
+- **WebKit's web process could crash as sotyware quit on Linux**
+  (GitHub's Ubuntu 26.04 runner, 2026-11-19, and a real Ubuntu 26.04.1
+  GNOME desktop, Mesa 26.2.4, 4 of 80 quits, 2026-12-09): left to exit on
+  its own after sotyware had ended with 0, the web process ran libEGL's
+  and Mesa's destructors while its threads still ran and died of a
+  corrupt heap (`SIGABRT` or `SIGSEGV`), leaving a crash report where
+  apport or systemd-coredump collect them. **Avoided since ADR-062**: the
+  webviews close and their web processes end before sotyware exits (0 of
+  80 quits,
+  [status](status.md#webkits-web-process-no-longer-crashes-at-quit-on-gnome-2026-12-09)).
+  Still possible: a web process that has not ended after 2 s is left to
+  exit on its own, as before; a process killed by the OS or ended without
+  Tauri's exit path closes nothing. The network process, which commits
+  the page's storage, is not affected. The desktop test still names such
+  a crash and does not fail on it ([Tests](#tests)).
 - **Numbers and dates are always in en-US** (since 2026-11-24,
   [frontend.md](../architecture/frontend.md#numbers-and-dates)), whatever
   the webview's language: with a Windows display language or a Linux

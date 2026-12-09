@@ -191,6 +191,14 @@ for a tray host: one that appears later is used on the next start.
   about 0.1 s of a tray Quit (56 to 76 ms on Windows 11) and 0.2 s of a
   kill
   ([status](../status/status.md#the-theme-check-on-windows-webview2-after-a-quick-quit-2026-11-18)).
+- **On Linux the webviews close before the process ends** (ADR-062). The
+  first explicit exit (not a restart) is held back while sotyware has
+  WebKit web processes: the webview windows are destroyed, a thread waits
+  for those processes to end (in `poll` on their pidfds, at most 2 s),
+  then asks for the same exit again, which goes on as above. Without it a
+  web process left to exit on its own now and then crashed in Mesa's and
+  libEGL's destructors
+  ([decisions](decisions.md#adr-062-on-linux-an-exit-closes-the-webviews-before-the-process-ends)).
 - **An unexpected tray failure is fatal.** `setup` exits with code 1 when
   `select_mode()` does not recognise the error as a missing tray host. (A
   watcher that accepts the item while no panel displays it is not detected; see

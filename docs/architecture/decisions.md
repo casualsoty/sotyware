@@ -3557,3 +3557,51 @@ Code: the `server` job of `.github/workflows/release.yml`,
   whose publish fails after the deploy leaves the new service running,
   which must therefore keep serving older apps (it does: `/v1` only
   grows).
+
+## ADR-062: On Linux an exit closes the webviews before the process ends
+
+Status: Accepted (2026-12-09). Code: `src-tauri/src/webview_exit.rs`,
+its arm in the `app.run` handler of `lib.rs`; rustix's `process` feature
+(already compiled in the tree) on the Linux-only `rustix` dependency.
+
+- **Context:** tao ends the process with `process::exit` while every
+  webview is still open. Each WebKitGTK web process then sees its
+  connection close and leaves its `main`, and `exit()` runs the shared
+  libraries' destructors (libEGL's, Mesa's `libgallium`) while about 25
+  of its threads still run. Now and then glibc finds the heap corrupt
+  there and the web process dies: `SIGABRT` (`corrupted double-linked
+  list`, `free(): corrupted unsorted chunks`) or `SIGSEGV` in
+  `unlink_chunk` under libEGL's destructor (a core dump's stack,
+  2026-12-09). Seen on GitHub's Ubuntu 26.04 runner and on a real Ubuntu
+  26.04.1 GNOME desktop (Mesa 26.2.4, WebKitGTK 2.52.6): 4 of 80 quits in
+  a quit loop there, each leaving an apport crash report. sotyware had
+  already ended with 0, but a crash report every twentieth quit is a
+  defect the user sees.
+- **Decision:** on Linux, the first explicit exit request
+  (`ExitRequested { code: Some(_) }`, not a restart) is held back when
+  sotyware has web processes: the webview windows are destroyed, so
+  WebKit closes their pages and ends the web processes in order, and a
+  thread waits in `poll` on their pidfds (found as children named
+  `WebKitWebProces` in `/proc`), at most 2 s, then asks for the same exit
+  again, which goes through to `RunEvent::Exit` and `release_resources`
+  as before. The notes overlay is told it is exiting first, so its service
+  does not drive the window as it goes. Without web processes, on a
+  restart, or if the thread cannot start, the exit is not held back.
+- **Rejected:** destroying the windows in `RunEvent::Exit` (the event loop
+  is already ending; destroying there needs GTK calls and a nested main
+  loop, a direct `gtk` dependency); killing the web processes (loses
+  nothing persistent today, but bypasses WebKit's own shutdown);
+  environment variables that change WebKit's rendering
+  (`WEBKIT_DISABLE_DMABUF_RENDERER` and the like: a different renderer for
+  everyone, to avoid a crash at exit); waiting for a WebKitGTK or Mesa fix
+  (not ours to schedule; it can still be reported upstream with the
+  stacks).
+- **Consequences:** a quit takes about 0.1 to 0.2 s longer on Linux (the
+  web process's own shutdown); at most 2 s if a web process hangs, which
+  is then logged. In the same quit loop on the same desktop, 0 of 80
+  quits crashed with the change (and 0 of 80 with a first version), against
+  4 of 80 without
+  ([status](../status/status.md#webkits-web-process-no-longer-crashes-at-quit-on-gnome-2026-12-09)).
+  The network process, which commits the page's storage after sotyware
+  ends, is not waited for and not touched. Windows and macOS are
+  unchanged.

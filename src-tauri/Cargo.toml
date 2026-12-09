@@ -221,8 +221,9 @@ secret-service = { version = "5", default-features = false }
 x11-dl = "2"
 # Already in the tree with these features (through async-io and others):
 # the X11 shortcut thread waits in `poll` on its X connection and a wake
-# pipe (ADR-050).
-rustix = { version = "1", default-features = false, features = ["event", "pipe"] }
+# pipe (ADR-050); an exit waits in `poll` on pidfds of WebKit's web
+# processes (ADR-062).
+rustix = { version = "1", default-features = false, features = ["event", "pipe", "process"] }
 
 [patch.crates-io]
 # rfd 0.17.2 (through tauri-plugin-dialog) with one function changed: the

@@ -331,18 +331,14 @@ public ACLs do not).
 
 ## Known follow-ups (not started, no design yet)
 
-- WebKit's web process crashes as sotyware quits on GitHub's Ubuntu 26.04
-  runner (5 of 112 instances in eight runs, very probably 1 more at
-  `1ef6bfa`; none of 42 on WSL2), and once on a real GNOME desktop (1 of 8
-  instances, Mesa 26.2.4, 2026-12-09,
-  [status](status.md#a-minimized-dashboard-restored-on-gnome-wayland-2026-12-09),
-  where `gnome.py` counts it as a failure): glibc aborts in a C++ static destructor
-  of Mesa 26.0.8's `libgallium` as the process exits, the heap already
-  corrupt; the Linux driver names it without failing (decided
-  2026-11-19). Decide whether to report it upstream (Mesa or WebKitGTK,
-  with the stack traces), and whether sotyware can avoid it, for example
-  by closing its webview before it exits
-  ([status](status.md#hosted-runs-at-de254ae-where-the-web-process-crashes-2026-11-19)).
+- WebKit's web process crashed as sotyware quit (GitHub's Ubuntu 26.04
+  runner, and a real GNOME desktop: 4 of 80 quits): avoided since
+  2026-12-09 by closing the webviews first (ADR-062; 0 of 80,
+  [status](status.md#webkits-web-process-no-longer-crashes-at-quit-on-gnome-2026-12-09)).
+  Still open: whether it stays away on the runner (the next
+  `desktop-virtual.yml` runs), and whether to report the exit-time crash
+  in libEGL and Mesa upstream with the stack traces (the maintainer's
+  decision; related reports exist at Fedora and WebKit).
 - Possibly, a separate decision: making the headless check required by branch
   protection (needs `paths-ignore` reworked), or the real-desktop Windows test on
   a self-hosted runner in a logged-on session (security review first).
