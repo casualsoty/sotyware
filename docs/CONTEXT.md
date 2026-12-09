@@ -22,8 +22,9 @@ TypeScript.
   Silicon and Intel; macOS built and tested only on GitHub's runners,
   ADR-037). The **releases target Windows 11 only**, and their installers
   have not yet been through the installation test; Windows 10 is not
-  validated, Linux has not run on a real desktop and macOS not on a Mac a
-  person used, so none is claimed as supported
+  validated, Linux has run on a real desktop only once, driven without a
+  person (GNOME on Wayland), and macOS not on a Mac a person used, so none
+  is claimed as supported
   ([release.md](development/release.md#support-scope)).
 - Release binaries are built with `npm run build:release`, which keeps the
   build machine's paths out (ADR-028), and published only by
@@ -228,15 +229,17 @@ not find `node`/`cargo`. Fix `PATH` first:
   display (Xvfb, stub tray host) and on native Windows 11; Cloud Storage,
   folder sync and file management ran against local test servers, and only
   downloads, uploads, browsing and the connection check also at Backblaze.
-  Never run: a real Linux desktop, Wayland, Windows 10, a Mac a person used,
-  Hetzner.
+  Real GNOME on Wayland: driven once (`tests/desktop/gnome.py`, a minimized
+  dashboard is not restored there). Never run: KDE, XFCE, a Linux desktop
+  a person used, Windows 10, a Mac a person used, Hetzner.
 
 ## Platform limitations (summary)
 
 Windows 11 is the primary runtime platform. Windows 10 and real Linux
 desktops (GNOME, KDE, XFCE, Wayland) are not validated; the development
 machine is WSL2 on Windows 11 (since 2026-12-03 also a temporary second
-one, native Ubuntu 26.04.1 with GNOME on Wayland). Linux without a StatusNotifierWatcher
+one, native Ubuntu 26.04.1 with GNOME on Wayland). On GNOME on Wayland a
+minimized dashboard is not restored by a second launch or the tray. Linux without a StatusNotifierWatcher
 (vanilla GNOME) runs dashboard-only and not in the background (no XEmbed
 fallback). Cloud credentials need the OS credential store, so Linux without
 a Secret Service cannot store any. No autostart. Full list:

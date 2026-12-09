@@ -2800,6 +2800,48 @@ or openbox did not start, 124 timeout.
 What it does **not** validate: GNOME, KDE, XFCE or any real tray host, Wayland,
 GPU rendering, what a person sees, or Windows.
 
+## Real GNOME desktop test
+
+```bash
+npm run build:test-profile
+npm run test:desktop:gnome                # = python3 -I tests/desktop/gnome.py <binary>
+```
+
+`tests/desktop/gnome.py` drives the [manual check](#manual-check-real-desktop-linux-or-windows)'s
+steps 1–7, 9 and 11–13 on the **logged-in GNOME session on Wayland**, with
+no person: a real compositor (Mutter), the real tray host (Ubuntu's
+AppIndicator extension), WebKitGTK on Wayland. It refuses (exit 2)
+anything else, and a sotyware process already running.
+
+- **Tray:** through the D-Bus calls the extension makes when a person
+  clicks: the item's registration with GNOME's `StatusNotifierWatcher`, its
+  tooltip and icon pixmap, the dbusmenu layout, `Event … clicked` on Open
+  Dashboard and Quit, `Activate` for a left click.
+- **Window and page:** through AT-SPI, as in the virtual-display test:
+  Hide dashboard, the title bar's Minimize and Close (GTK draws them on
+  Wayland), Settings › Features. Focus is the frame's `active` state, which
+  the compositor reports.
+- **Dashboard-only mode:** the driver runs itself again inside
+  `dbus-run-session` (a private session bus without a watcher), on the same
+  compositor, with `AT_SPI_BUS_ADDRESS` pointing at the real accessibility
+  bus. The user's AppIndicator extension is never switched off.
+- **Wayland behaviour:** turning the autoclicker on must fail with the
+  Wayland reason; the notes overlay must run (without shortcuts); both are
+  switched off again.
+- **Isolation (ADR-027):** a fresh test profile per phase in a new
+  temporary folder, the acknowledgement checked after each primary launch,
+  the user's own folders fingerprinted before and after. It opens windows
+  on the desktop (the dashboard and a small GTK window that takes the
+  focus); do not type while it runs.
+
+**What it cannot see:** how the shell draws the icon (it checks the pixmap
+the app sends), GNOME's "is ready" notification (step 3 is a SKIP when the
+dashboard does not get the focus), and whether a window it cannot focus is
+on screen: GTK on Wayland never learns that the compositor minimized it,
+so step 4 checks focus only. The minimized case was confirmed once with
+screenshots through the screenshot portal, which needs a permission the
+driver does not grant itself.
+
 ## Windows desktop test
 
 Run on Windows, from a Windows checkout (not a WSL path), after a release build:
@@ -3319,6 +3361,9 @@ Cache size: the repository's **Actions → Caches** page.
 Use this on any environment listed as not validated in
 [the validation matrix](../status/status.md#validation-matrix), and record the
 result there.
+On GNOME on Wayland, steps 1–7, 9 and 11–13 are driven by the
+[real GNOME desktop test](#real-gnome-desktop-test); a person is still
+needed for the look of the icon and menu and for step 10.
 
 Start sotyware from a terminal (`./sotyware 2>&1 | tee sotyware.log` on Linux)
 so its startup and shutdown messages are kept. In tray mode sotyware itself

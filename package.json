@@ -29,6 +29,7 @@
     "test:deb-drop-appindicator": "node --test scripts/deb-drop-appindicator.test.mjs",
     "check:update-key": "node scripts/update-manifest.mjs check-key --allow-missing",
     "test:desktop:virtual": "bash tests/desktop/virtual.sh",
+    "test:desktop:gnome": "python3 -I tests/desktop/gnome.py src-tauri/target/test-profile/release/sotyware",
     "test:desktop:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/desktop/windows.ps1",
     "test:desktop:windows:isolated": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/desktop/windows-isolated.ps1"
   },

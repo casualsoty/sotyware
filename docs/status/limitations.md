@@ -14,8 +14,10 @@ backend (`ksni` 0.3.7 over `zbus`), not libayatana-appindicator
   plugin) and Budgie are expected to show the item (tray mode). Vanilla **GNOME
   has no StatusNotifierWatcher** unless the *AppIndicator and KStatusNotifierItem
   Support* extension is installed (Ubuntu enables it by default), so it is
-  expected to run in dashboard-only mode. None of this has been verified on a
-  real desktop.
+  expected to run in dashboard-only mode. Verified on one real desktop only:
+  Ubuntu 26.04.1's GNOME 50 on Wayland with the extension enabled, where the
+  item, its icon, its menu and a left click work (driven through the D-Bus
+  calls the extension makes, not clicked or looked at by a person; [status](status.md#real-gnome-desktop-on-wayland-driven-2026-12-09)).
 - **Without a tray host sotyware does not run in the background.** No session
   bus, no `org.kde.StatusNotifierWatcher`, or a watcher reporting no
   StatusNotifierHost selects dashboard-only mode
@@ -142,11 +144,24 @@ affected.
   `com.sotyware.desktop.SingleInstance`.
 - **Focus is up to the platform.** The app calls `set_focus()`, but Wayland
   compositors and Windows' foreground-lock rules may refuse and flash the taskbar
-  entry or notify instead. The dashboard is still shown and un-minimized. On
+  entry or notify instead. On
   Windows 11 the dashboard did become the foreground window in every tested case
   (second launch while hidden, visible or minimized; tray left click), but the
   launches came from a script, not while a person was typing in another app. Not
-  verified on Windows 10 or any real Linux window manager.
+  verified on Windows 10. On GNOME 50 (Wayland, Ubuntu 26.04.1, 2026-12-09,
+  [status](status.md#real-gnome-desktop-on-wayland-driven-2026-12-09)): a
+  hidden dashboard comes back focused (second launch, tray Open Dashboard,
+  left click); while another program has the focus, a second launch leaves
+  it there and GNOME shows a "sotyware is ready" notification.
+- **A minimized dashboard stays minimized on GNOME Wayland.** Neither a
+  second launch nor tray › Open Dashboard brings it back, in tray mode or
+  dashboard-only mode; GNOME only shows a "sotyware is ready" notification
+  (seen in screenshots, 2026-12-09). GTK cannot un-minimize a window on
+  Wayland (xdg-shell has no request for it); only an activation the
+  compositor accepts does, and the request from the second launch reaches
+  the primary over D-Bus without an XDG activation token. Closing it with ✕
+  (which hides it in tray mode) and opening it again works. Not fixed; see
+  the [roadmap](roadmap.md#known-follow-ups-not-started-no-design-yet).
 - **Per user session.** Two users logged in at once each get their own instance.
 - **Arguments ignored.** The second launch's arguments and working directory reach
   the running instance but are not used.
