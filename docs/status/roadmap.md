@@ -33,8 +33,12 @@ In priority order:
    ([status](status.md#real-gnome-desktop-on-wayland-driven-2026-12-09));
    after the fix the same day, 55 passed
    ([status](status.md#a-minimized-dashboard-restored-on-gnome-wayland-2026-12-09)).
+   Step 10 (Cloud Storage with GNOME Keyring) is driven too since the
+   same day, against a local server: the whole driver 77 passed, 0
+   failed, 1 skipped
+   ([status](status.md#step-10-on-gnome-cloud-storage-with-gnome-keyring-driven-2026-12-09)).
    Still to do there: a person's look at the icon and menu in the top bar
-   and step 10 (Cloud Storage with GNOME Keyring). KDE Plasma, XFCE and GNOME without
+   and the keyring's unlock prompt. KDE Plasma, XFCE and GNOME without
    the extension still need a VM (for example VirtualBox), a live USB
    session or another Linux machine, which is the user's decision. With the `ksni`
    backend, check in particular that the icon shows and that a left click opens the

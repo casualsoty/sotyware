@@ -2808,7 +2808,7 @@ npm run test:desktop:gnome                # = python3 -I tests/desktop/gnome.py 
 ```
 
 `tests/desktop/gnome.py` drives the [manual check](#manual-check-real-desktop-linux-or-windows)'s
-steps 1–7, 9 and 11–13 on the **logged-in GNOME session on Wayland**, with
+steps 1–7 and 9–13 on the **logged-in GNOME session on Wayland**, with
 no person: a real compositor (Mutter), the real tray host (Ubuntu's
 AppIndicator extension), WebKitGTK on Wayland. It refuses (exit 2)
 anything else, a locked screen (GNOME turns its extensions off then) and
@@ -2829,6 +2829,27 @@ a sotyware process already running.
 - **Wayland behaviour:** turning the autoclicker on must fail with the
   Wayland reason; the notes overlay must run (without shortcuts); both are
   switched off again.
+- **Step 10, Cloud Storage with GNOME Keyring:** against the local
+  listing server of the Rust tests (`serve_listing_for_ui`, started with
+  `cargo test … -- --ignored` as `cloud-ui.sh` does; without `cargo` on
+  `PATH` the step is a SKIP), not Backblaze: an account added through the
+  form (Backblaze B2, region pre-filled, the key fields password fields),
+  its key in the user's **login keyring** under the test profile's
+  namespace (service `com.sotyware.desktop.test`, the profile's nonce)
+  and nowhere in `cloud-accounts.sqlite3` or on the page, Connected,
+  a rename without the key, Invalid credentials after a wrong secret,
+  Bucket unavailable, Network error once the server has stopped, a second
+  account, a removal with its confirmation, a restart. Every entry the
+  profile made is removed at the end, also when the run fails. Typing
+  goes through a **Mutter RemoteDesktop session** (`org.gnome.Mutter.RemoteDesktop`
+  on the session bus): XTest and AT-SPI's key synthesis do not reach a
+  Wayland window and this WebKitGTK has no AT-SPI EditableText. Keys go
+  to whatever has the keyboard, so each field is typed only while the
+  dashboard is active and the field focused; GNOME shows its
+  remote-desktop indicator meanwhile, and refuses such a session while
+  the screen is locked. Not driven: the keyring's unlock prompt (it would
+  need the user's password; the virtual-display test covers a locked
+  keyring).
 - **Isolation (ADR-027):** a fresh test profile per phase in a new
   temporary folder, the acknowledgement checked after each primary launch,
   the user's own folders fingerprinted before and after. It opens windows
