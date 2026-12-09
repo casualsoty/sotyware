@@ -3602,6 +3602,10 @@ its arm in the `app.run` handler of `lib.rs`; rustix's `process` feature
   quits crashed with the change (and 0 of 80 with a first version), against
   4 of 80 without
   ([status](../status/status.md#webkits-web-process-no-longer-crashes-at-quit-on-gnome-2026-12-09)).
+  On GitHub's runner (Xvfb, Mesa 26.2.4) it did not help: two web
+  processes still crashed in one run, in `libgallium`'s destructors while
+  ending in order
+  ([status](../status/status.md#hosted-runs-at-2119dcb-the-web-process-still-crashes-on-the-runner-2026-12-09)).
   The network process, which commits the page's storage after sotyware
   ends, is not waited for and not touched. Windows and macOS are
   unchanged.

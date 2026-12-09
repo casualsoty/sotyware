@@ -335,14 +335,16 @@ public ACLs do not).
 
 ## Known follow-ups (not started, no design yet)
 
-- WebKit's web process crashed as sotyware quit (GitHub's Ubuntu 26.04
-  runner, and a real GNOME desktop: 4 of 80 quits): avoided since
-  2026-12-09 by closing the webviews first (ADR-062; 0 of 80,
-  [status](status.md#webkits-web-process-no-longer-crashes-at-quit-on-gnome-2026-12-09)).
-  Still open: whether it stays away on the runner (the next
-  `desktop-virtual.yml` runs), and whether to report the exit-time crash
-  in libEGL and Mesa upstream with the stack traces (the maintainer's
-  decision; related reports exist at Fedora and WebKit).
+- WebKit's web process crashes as sotyware quits, in Mesa's and libEGL's
+  destructors. On a real GNOME desktop ADR-062 (the webviews closed
+  first) took it from 4 of 80 quits to 0 of 80
+  ([status](status.md#webkits-web-process-no-longer-crashes-at-quit-on-gnome-2026-12-09));
+  on GitHub's runner (Xvfb, Mesa 26.2.4) two web processes of about ten
+  still crashed in one run, while ending in order
+  ([status](status.md#hosted-runs-at-2119dcb-the-web-process-still-crashes-on-the-runner-2026-12-09)).
+  Open: whether to report it upstream (Mesa, with the stack traces; the
+  maintainer's decision; related reports exist at Fedora and WebKit), and
+  whether anything else on sotyware's side helps on the runner.
 - Possibly, a separate decision: making the headless check required by branch
   protection (needs `paths-ignore` reworked), or the real-desktop Windows test on
   a self-hosted runner in a logged-on session (security review first).

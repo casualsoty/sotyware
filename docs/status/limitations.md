@@ -1504,11 +1504,15 @@ server only; no real provider was asked.
   its own after sotyware had ended with 0, the web process ran libEGL's
   and Mesa's destructors while its threads still ran and died of a
   corrupt heap (`SIGABRT` or `SIGSEGV`), leaving a crash report where
-  apport or systemd-coredump collect them. **Avoided since ADR-062**: the
-  webviews close and their web processes end before sotyware exits (0 of
-  80 quits,
-  [status](status.md#webkits-web-process-no-longer-crashes-at-quit-on-gnome-2026-12-09)).
-  Still possible: a web process that has not ended after 2 s is left to
+  apport or systemd-coredump collect them. Since ADR-062 the webviews
+  close and their web processes end before sotyware exits: 0 of 80 quits
+  crashed on the GNOME desktop
+  ([status](status.md#webkits-web-process-no-longer-crashes-at-quit-on-gnome-2026-12-09)),
+  but on GitHub's runner (Xvfb, Mesa 26.2.4) two of about ten web
+  processes still crashed in one run, in Mesa's destructors while ending
+  in order
+  ([status](status.md#hosted-runs-at-2119dcb-the-web-process-still-crashes-on-the-runner-2026-12-09)).
+  Also possible: a web process that has not ended after 2 s is left to
   exit on its own, as before; a process killed by the OS or ended without
   Tauri's exit path closes nothing. The network process, which commits
   the page's storage, is not affected. The desktop test still names such
