@@ -17,7 +17,8 @@ sotyware allows one running instance per user session. It uses Tauri's official
   running instance accepted them. It never reaches `app.run()`.
 - **Running instance.** The plugin calls the callback in `run()`, which only calls
   `show_dashboard()`, the same function the tray "Open Dashboard" item uses. It
-  works whether the dashboard is visible, hidden or minimized. Arguments and
+  works whether the dashboard is visible, hidden or minimized (on Wayland by
+  hiding and showing it again, [lifecycle](lifecycle.md)). Arguments and
   working directory are ignored for now.
 - **Both operating modes.** The plugin is registered before the tray exists, so
   it works the same in tray mode and in dashboard-only mode. In dashboard-only

@@ -23,8 +23,8 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   (2026-11-26), `v0.1.7` (2026-12-02) and `v0.1.8` (2026-12-03), target
   Windows 11 only, and their
   installers have not yet been through the installation test; Windows 10 is not validated, Linux has
-  run on a real desktop only once, driven by a script without a person
-  (GNOME on Wayland, 2026-12-09, with a known defect), and macOS never on a Mac a person used, so
+  run on a real desktop only driven by a script without a person
+  (GNOME on Wayland, 2026-12-09), and macOS never on a Mac a person used, so
   none of them may be described as supported
   ([release.md](docs/development/release.md#support-scope)).
 - **Current scope:** the desktop runtime (window, tray, lifecycle, single

@@ -125,12 +125,27 @@ impl<R: Runtime> AppControl for AppHandle<R> {
 /// The window operations `show_dashboard` needs, so `reveal` can be tested with a
 /// double that records calls and injects failures.
 trait DashboardWindow {
+    fn is_visible(&self) -> tauri::Result<bool>;
+    fn is_focused(&self) -> tauri::Result<bool>;
+    fn hide(&self) -> tauri::Result<()>;
     fn unminimize(&self) -> tauri::Result<()>;
     fn show(&self) -> tauri::Result<()>;
     fn set_focus(&self) -> tauri::Result<()>;
 }
 
 impl<R: Runtime> DashboardWindow for WebviewWindow<R> {
+    fn is_visible(&self) -> tauri::Result<bool> {
+        WebviewWindow::is_visible(self)
+    }
+
+    fn is_focused(&self) -> tauri::Result<bool> {
+        WebviewWindow::is_focused(self)
+    }
+
+    fn hide(&self) -> tauri::Result<()> {
+        WebviewWindow::hide(self)
+    }
+
     fn unminimize(&self) -> tauri::Result<()> {
         WebviewWindow::unminimize(self)
     }
@@ -155,7 +170,30 @@ pub fn show_dashboard<R: Runtime>(app: &AppHandle<R>) {
     };
     // A monitor may have been unplugged while the window was hidden.
     window_state::ensure_visible(&window.as_ref().window(), dashboard_min_size(app.config()));
-    reveal(&window);
+    reveal(&window, gtk_on_wayland());
+}
+
+/// Whether GTK draws the windows through Wayland (Linux only): GDK's
+/// backend choice, read from the same variables GDK reads.
+fn gtk_on_wayland() -> bool {
+    cfg!(target_os = "linux")
+        && gdk_picks_wayland(
+            std::env::var("GDK_BACKEND").ok().as_deref(),
+            std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
+        )
+}
+
+/// GDK tries the backends `GDK_BACKEND` lists, in order (`*` for any);
+/// without it, Wayland when a Wayland display is named. A Wayland display
+/// that cannot be reached makes GDK fall back to X11 in practice; then the
+/// dashboard is only hidden and shown once more than needed.
+fn gdk_picks_wayland(gdk_backend: Option<&str>, wayland_display: Option<&str>) -> bool {
+    let display = wayland_display.is_some_and(|d| !d.is_empty());
+    match gdk_backend.and_then(|b| b.split(',').map(str::trim).find(|b| !b.is_empty())) {
+        Some("wayland") => true,
+        Some("*") | None => display,
+        Some(_) => false,
+    }
 }
 
 /// The dashboard's minimum inner size from `tauri.conf.json`, in logical
@@ -214,7 +252,22 @@ fn track_overlay<R: Runtime>(window: &tauri::Window<R>) {
 /// Un-minimizes, shows and focuses `window`, in that order. Each step is attempted
 /// even if an earlier one fails: a window that is shown but not focused is still
 /// usable, so failures are only logged.
-fn reveal(window: &impl DashboardWindow) {
+///
+/// On Wayland, GTK can neither un-minimize a window (xdg-shell has no request
+/// for it) nor take the focus without an activation token, and neither the
+/// single-instance handover nor the tray click carries one: GNOME leaves a
+/// minimized dashboard minimized and only notifies. A window shown from hidden
+/// is mapped anew, which the compositor shows and focuses like any new window,
+/// so a visible dashboard without the focus (minimized, or behind another
+/// window; GTK cannot tell which) is hidden first.
+fn reveal(window: &impl DashboardWindow, wayland: bool) {
+    if wayland
+        && window.is_visible().unwrap_or(false)
+        && !window.is_focused().unwrap_or(true)
+        && let Err(e) = window.hide()
+    {
+        eprintln!("sotyware: failed to hide dashboard before showing it again: {e}");
+    }
     if let Err(e) = window.unminimize() {
         eprintln!("sotyware: failed to unminimize dashboard: {e}");
     }
@@ -615,7 +668,9 @@ pub fn run() {
                                 dashboard_min_size(app.config()),
                             );
                         }
-                        reveal(&window);
+                        // Created hidden: shown for the first time, it is a new
+                        // window to the compositor on every platform.
+                        reveal(&window, false);
                     }
                     // From now on a start of the overlay is the user's
                     // doing; at startup it shows only if its settings ask.
@@ -1115,14 +1170,30 @@ mod tests {
     /// Records the window operations `reveal` performs; the named one fails.
     struct FakeWindow {
         fail: Option<&'static str>,
+        visible: bool,
+        focused: bool,
         calls: RefCell<Vec<&'static str>>,
     }
 
     impl FakeWindow {
         fn new(fail: Option<&'static str>) -> Self {
+            Self::with_state(fail, true, true)
+        }
+
+        fn with_state(fail: Option<&'static str>, visible: bool, focused: bool) -> Self {
             Self {
                 fail,
+                visible,
+                focused,
                 calls: RefCell::default(),
+            }
+        }
+
+        fn state(&self, name: &'static str, value: bool) -> tauri::Result<bool> {
+            if self.fail == Some(name) {
+                Err(tauri::Error::WindowNotFound)
+            } else {
+                Ok(value)
             }
         }
 
@@ -1137,6 +1208,17 @@ mod tests {
     }
 
     impl DashboardWindow for FakeWindow {
+        fn is_visible(&self) -> tauri::Result<bool> {
+            self.calls.borrow_mut().push("is_visible");
+            self.state("is_visible", self.visible)
+        }
+        fn is_focused(&self) -> tauri::Result<bool> {
+            self.calls.borrow_mut().push("is_focused");
+            self.state("is_focused", self.focused)
+        }
+        fn hide(&self) -> tauri::Result<()> {
+            self.op("hide")
+        }
         fn unminimize(&self) -> tauri::Result<()> {
             self.op("unminimize")
         }
@@ -1152,22 +1234,102 @@ mod tests {
 
     #[test]
     fn reveal_unminimizes_then_shows_then_focuses() {
-        let window = FakeWindow::new(None);
-        reveal(&window);
-        assert_eq!(*window.calls.borrow(), REVEAL_ORDER);
+        for (visible, focused) in [(true, true), (true, false), (false, false)] {
+            let window = FakeWindow::with_state(None, visible, focused);
+            reveal(&window, false);
+            assert_eq!(
+                *window.calls.borrow(),
+                REVEAL_ORDER,
+                "without Wayland nothing else is asked"
+            );
+        }
     }
 
     #[test]
     fn reveal_attempts_every_step_when_one_fails() {
-        for failing in REVEAL_ORDER {
-            let window = FakeWindow::new(Some(failing));
-            reveal(&window);
-            assert_eq!(
-                *window.calls.borrow(),
-                REVEAL_ORDER,
-                "a failing {failing} must not skip the remaining steps"
-            );
+        for wayland in [false, true] {
+            for failing in REVEAL_ORDER {
+                let window = FakeWindow::new(Some(failing));
+                reveal(&window, wayland);
+                let calls = window.calls.borrow();
+                assert!(
+                    calls.ends_with(&REVEAL_ORDER),
+                    "a failing {failing} must not skip the remaining steps: {calls:?}"
+                );
+            }
         }
+    }
+
+    #[test]
+    fn on_wayland_a_visible_unfocused_dashboard_is_hidden_first() {
+        // Minimized or behind another window: shown again from hidden, the
+        // compositor maps and focuses it.
+        let window = FakeWindow::with_state(None, true, false);
+        reveal(&window, true);
+        assert_eq!(
+            *window.calls.borrow(),
+            [
+                "is_visible",
+                "is_focused",
+                "hide",
+                "unminimize",
+                "show",
+                "set_focus"
+            ]
+        );
+    }
+
+    #[test]
+    fn on_wayland_a_focused_or_hidden_dashboard_is_not_hidden() {
+        let focused = FakeWindow::with_state(None, true, true);
+        reveal(&focused, true);
+        assert_eq!(
+            *focused.calls.borrow(),
+            [
+                "is_visible",
+                "is_focused",
+                "unminimize",
+                "show",
+                "set_focus"
+            ]
+        );
+        let hidden = FakeWindow::with_state(None, false, false);
+        reveal(&hidden, true);
+        assert_eq!(
+            *hidden.calls.borrow(),
+            ["is_visible", "unminimize", "show", "set_focus"]
+        );
+    }
+
+    #[test]
+    fn on_wayland_an_unknown_state_never_hides() {
+        // A window whose state cannot be read is not hidden on a guess.
+        for failing in ["is_visible", "is_focused"] {
+            let window = FakeWindow::with_state(Some(failing), true, false);
+            reveal(&window, true);
+            assert!(!window.calls.borrow().contains(&"hide"), "{failing} failed");
+        }
+    }
+
+    #[test]
+    fn a_failing_hide_still_shows_and_focuses() {
+        let window = FakeWindow::with_state(Some("hide"), true, false);
+        reveal(&window, true);
+        assert!(window.calls.borrow().ends_with(&REVEAL_ORDER));
+    }
+
+    #[test]
+    fn gdk_backend_choice_follows_gdk() {
+        assert!(gdk_picks_wayland(None, Some("wayland-0")));
+        assert!(!gdk_picks_wayland(None, None));
+        assert!(!gdk_picks_wayland(None, Some("")));
+        assert!(!gdk_picks_wayland(Some("x11"), Some("wayland-0")));
+        assert!(gdk_picks_wayland(Some("wayland"), None));
+        assert!(gdk_picks_wayland(Some("wayland,x11"), Some("wayland-0")));
+        assert!(!gdk_picks_wayland(Some("x11,wayland"), Some("wayland-0")));
+        assert!(gdk_picks_wayland(Some("*"), Some("wayland-0")));
+        assert!(!gdk_picks_wayland(Some("*"), None));
+        assert!(gdk_picks_wayland(Some(""), Some("wayland-0")));
     }
 
     const MODES: [OperatingMode; 2] = [OperatingMode::Tray, OperatingMode::DashboardOnly];

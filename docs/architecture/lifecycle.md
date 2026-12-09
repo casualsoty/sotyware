@@ -133,6 +133,18 @@ for a tray host: one that appears later is used on the next start.
 - **`show_dashboard()`** calls `unminimize()`, `show()` and `set_focus()` in that
   order. Each failure is logged and the next step still runs. If the window is not
   found it logs and returns.
+- **On Wayland a visible dashboard without the focus is hidden first.** GTK
+  cannot un-minimize a window on Wayland (xdg-shell has no request for it) or
+  take the focus without an XDG activation token, and neither the
+  single-instance handover (arguments and working directory only) nor the
+  tray click carries one: GNOME left a minimized dashboard minimized and only
+  showed "sotyware is ready". A window shown from hidden is mapped anew, which
+  the compositor shows and focuses like a new window, so `reveal` hides a
+  dashboard that is visible but not focused (minimized or behind another
+  window: GTK cannot tell which) before showing it. "Wayland" is GDK's choice
+  from `GDK_BACKEND` and `WAYLAND_DISPLAY` (`gdk_picks_wayland`); X11,
+  Windows and macOS keep the three calls alone. The window manager places the
+  re-mapped window (Wayland clients cannot place their windows anyway).
 - **Only an explicit exit ends the process.** The tray "Quit" item, and closing
   the dashboard in dashboard-only mode, call `AppHandle::exit(0)`. In
   `RunEvent::ExitRequested`, a request with `code: None` (the runtime stopping

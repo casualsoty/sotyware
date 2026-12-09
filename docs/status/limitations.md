@@ -150,18 +150,19 @@ affected.
   launches came from a script, not while a person was typing in another app. Not
   verified on Windows 10. On GNOME 50 (Wayland, Ubuntu 26.04.1, 2026-12-09,
   [status](status.md#real-gnome-desktop-on-wayland-driven-2026-12-09)): a
-  hidden dashboard comes back focused (second launch, tray Open Dashboard,
-  left click); while another program has the focus, a second launch leaves
-  it there and GNOME shows a "sotyware is ready" notification.
-- **A minimized dashboard stays minimized on GNOME Wayland.** Neither a
-  second launch nor tray › Open Dashboard brings it back, in tray mode or
-  dashboard-only mode; GNOME only shows a "sotyware is ready" notification
-  (seen in screenshots, 2026-12-09). GTK cannot un-minimize a window on
-  Wayland (xdg-shell has no request for it); only an activation the
-  compositor accepts does, and the request from the second launch reaches
-  the primary over D-Bus without an XDG activation token. Closing it with ✕
-  (which hides it in tray mode) and opening it again works. Not fixed; see
-  the [roadmap](roadmap.md#known-follow-ups-not-started-no-design-yet).
+  hidden, minimized or unfocused dashboard comes back focused (second
+  launch, tray Open Dashboard, left click), because on Wayland sotyware
+  hides it first (below).
+- **On Wayland the dashboard is brought back by hiding it first.** GTK
+  cannot un-minimize a window on Wayland (xdg-shell has no request for
+  it), and the second launch's XDG activation token does not reach the
+  primary (the single-instance plugin forwards only the arguments and the
+  working directory). So when the dashboard is visible but not focused
+  (minimized, or behind another window), `show_dashboard()` hides it and
+  shows it again: the compositor maps it as a new window and decides where
+  it goes and whether it gets the focus. GNOME 50 restores and focuses it
+  ([status](status.md#a-minimized-dashboard-restored-on-gnome-wayland-2026-12-09));
+  other Wayland compositors were not tried.
 - **Per user session.** Two users logged in at once each get their own instance.
 - **Arguments ignored.** The second launch's arguments and working directory reach
   the running instance but are not used.

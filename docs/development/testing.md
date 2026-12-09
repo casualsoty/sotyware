@@ -2811,7 +2811,8 @@ npm run test:desktop:gnome                # = python3 -I tests/desktop/gnome.py 
 steps 1–7, 9 and 11–13 on the **logged-in GNOME session on Wayland**, with
 no person: a real compositor (Mutter), the real tray host (Ubuntu's
 AppIndicator extension), WebKitGTK on Wayland. It refuses (exit 2)
-anything else, and a sotyware process already running.
+anything else, a locked screen (GNOME turns its extensions off then) and
+a sotyware process already running.
 
 - **Tray:** through the D-Bus calls the extension makes when a person
   clicks: the item's registration with GNOME's `StatusNotifierWatcher`, its
@@ -2836,7 +2837,8 @@ anything else, and a sotyware process already running.
 
 **What it cannot see:** how the shell draws the icon (it checks the pixmap
 the app sends), GNOME's "is ready" notification (step 3 is a SKIP when the
-dashboard does not get the focus), and whether a window it cannot focus is
+dashboard does not get the focus), a WebKit helper's crash other than by
+the message it leaves in the log, and whether a window it cannot focus is
 on screen: GTK on Wayland never learns that the compositor minimized it,
 so step 4 checks focus only. The minimized case was confirmed once with
 screenshots through the screenshot portal, which needs a permission the

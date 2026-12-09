@@ -29,8 +29,10 @@ In priority order:
    describes the main machine, WSL2). There, on 2026-12-09,
    `tests/desktop/gnome.py` drove the manual check's steps 1–7, 9 and
    11–13 (dashboard-only mode in a private session bus): 51 passed, 3
-   failed (a minimized dashboard is not restored, below), 1 skipped
-   ([status](status.md#real-gnome-desktop-on-wayland-driven-2026-12-09)).
+   failed (a minimized dashboard was not restored), 1 skipped
+   ([status](status.md#real-gnome-desktop-on-wayland-driven-2026-12-09));
+   after the fix the same day, 55 passed
+   ([status](status.md#a-minimized-dashboard-restored-on-gnome-wayland-2026-12-09)).
    Still to do there: a person's look at the icon and menu in the top bar
    and step 10 (Cloud Storage with GNOME Keyring). KDE Plasma, XFCE and GNOME without
    the extension still need a VM (for example VirtualBox), a live USB
@@ -329,18 +331,12 @@ public ACLs do not).
 
 ## Known follow-ups (not started, no design yet)
 
-- A minimized dashboard is not restored on GNOME Wayland by a second
-  launch or tray › Open Dashboard; GNOME shows "sotyware is ready" instead
-  ([limitations.md](limitations.md#single-instance), found 2026-12-09).
-  Possible directions, each to be checked first: hand the second launch's
-  `XDG_ACTIVATION_TOKEN` to the primary (the single-instance plugin passes
-  arguments and the working directory, not the environment), or hide and
-  show the window on Wayland, which the run showed is focused when shown
-  from hidden. Then `tests/desktop/gnome.py`'s step 4 and 12 checks must
-  pass.
 - WebKit's web process crashes as sotyware quits on GitHub's Ubuntu 26.04
   runner (5 of 112 instances in eight runs, very probably 1 more at
-  `1ef6bfa`; none of 42 on WSL2): glibc aborts in a C++ static destructor
+  `1ef6bfa`; none of 42 on WSL2), and once on a real GNOME desktop (1 of 8
+  instances, Mesa 26.2.4, 2026-12-09,
+  [status](status.md#a-minimized-dashboard-restored-on-gnome-wayland-2026-12-09),
+  where `gnome.py` counts it as a failure): glibc aborts in a C++ static destructor
   of Mesa 26.0.8's `libgallium` as the process exits, the heap already
   corrupt; the Linux driver names it without failing (decided
   2026-11-19). Decide whether to report it upstream (Mesa or WebKitGTK,

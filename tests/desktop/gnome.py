@@ -438,6 +438,11 @@ def main():
     if not DASHBOARD_ONLY:
         desktop = os.environ.get("XDG_CURRENT_DESKTOP", "")
         session = os.environ.get("XDG_SESSION_TYPE", "")
+        rc, locked = gcall("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver", "org.gnome.ScreenSaver.GetActive")
+        if rc == 0 and "true" in locked:
+            # GNOME turns extensions off while locked: no tray host, no input.
+            print("REFUSED: the screen is locked; unlock it and run again")
+            sys.exit(2)
         if "GNOME" not in desktop.split(":") or session != "wayland" or not watcher_items():
             print(f"REFUSED: needs a GNOME Wayland session with a StatusNotifierWatcher "
                   f"(XDG_CURRENT_DESKTOP={desktop!r}, XDG_SESSION_TYPE={session!r})")
