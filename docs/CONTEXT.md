@@ -12,9 +12,9 @@ a dashboard window on demand. On Linux without a tray host it runs as a plain
 window (dashboard-only mode). Built with Tauri 2 (Rust) and Svelte 5 +
 TypeScript.
 
-- **Version 0.1.8**, released on 2026-12-03 as `v0.1.8`
-  ([status](status/status.md#release-018-2026-12-03)). Earlier releases:
-  `v0.1.7` 2026-12-02, `v0.1.6` 2026-11-26, `v0.1.5` and `v0.1.4` 2026-11-25, `v0.1.3`
+- **Version 0.1.9**, released on 2026-12-10 as `v0.1.9`
+  ([status](status/status.md#release-019-2026-12-10)). Earlier releases:
+  `v0.1.8` 2026-12-03, `v0.1.7` 2026-12-02, `v0.1.6` 2026-11-26, `v0.1.5` and `v0.1.4` 2026-11-25, `v0.1.3`
   2026-11-19, `v0.1.2` 2026-11-17 (the first with sotyware accounts),
   `v0.1.1` 2026-11-16, `v0.1.0` 2026-11-15
   ([first release](status/status.md#first-release-v010-2026-11-15)).
@@ -147,6 +147,7 @@ does not work is in [limitations.md](status/limitations.md).
   per-device record that only grows, so no coin is lost or counted twice;
   signed out, it stays on the computer until the next sync with an
   account. Syncs only from 2027-01-09 (privacy notice). Cannot be spent. Feature `gold-coins`.
+  Released in `v0.1.9` (2026-12-10).
 - **Feedback links** (ADR-049): GitHub issue forms and the privacy notice
   opened in the browser from Rust.
 

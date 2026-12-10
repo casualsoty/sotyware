@@ -7,8 +7,9 @@ sotyware is released on GitHub Releases: `v0.1.0` on 2026-11-15,
 `v0.1.4` on 2026-11-25 ([status](../status/status.md#release-014-2026-11-25)),
 `v0.1.5` the same day ([status](../status/status.md#release-015-2026-11-25)),
 `v0.1.6` on 2026-11-26 ([status](../status/status.md#release-016-2026-11-26)),
-`v0.1.7` on 2026-12-02 ([status](../status/status.md#release-017-2026-12-02))
-and `v0.1.8` on 2026-12-03 ([status](../status/status.md#release-018-2026-12-03)).
+`v0.1.7` on 2026-12-02 ([status](../status/status.md#release-017-2026-12-02)),
+`v0.1.8` on 2026-12-03 ([status](../status/status.md#release-018-2026-12-03))
+and `v0.1.9` on 2026-12-10 ([status](../status/status.md#release-019-2026-12-10)).
 This page says what a release may claim, how its binaries are built, what
 signing needs, and how its installers must be tested before anyone is told
 to install them. Nothing here has been done for a release unless
@@ -18,7 +19,7 @@ to install them. Nothing here has been done for a release unless
 
 | Platform | Code and builds | Release support |
 | --- | --- | --- |
-| Windows 11 | built and tested (automated desktop tests on 25H2, headless CI) | **the releases' only target**; `v0.1.0` (2026-11-15), `v0.1.1` (2026-11-16), `v0.1.2` (2026-11-17), `v0.1.3` (2026-11-19), `v0.1.4` and `v0.1.5` (2026-11-25), `v0.1.6` (2026-11-26), `v0.1.7` (2026-12-02) and `v0.1.8` (2026-12-03) were published before their installers went through the [installation test](#installation-test-plan-disposable-windows-11), which is still to do; the maintainer runs `v0.1.0` on their personal Windows 11 and reports it working ([status](../status/status.md#v010-installed-by-the-maintainer-2026-11-15)) |
+| Windows 11 | built and tested (automated desktop tests on 25H2, headless CI) | **the releases' only target**; `v0.1.0` (2026-11-15), `v0.1.1` (2026-11-16), `v0.1.2` (2026-11-17), `v0.1.3` (2026-11-19), `v0.1.4` and `v0.1.5` (2026-11-25), `v0.1.6` (2026-11-26), `v0.1.7` (2026-12-02), `v0.1.8` (2026-12-03) and `v0.1.9` (2026-12-10) were published before their installers went through the [installation test](#installation-test-plan-disposable-windows-11), which is still to do; the maintainer runs `v0.1.0` on their personal Windows 11 and reports it working ([status](../status/status.md#v010-installed-by-the-maintainer-2026-11-15)) |
 | Windows 10 | the same binary; never run | **not validated, not claimed.** Do not list it as supported |
 | Linux (X11, Wayland; GNOME, KDE, XFCE, …) | builds; tested on WSL2 and virtual displays (Xvfb + openbox, stub tray host), and on a real GNOME (Wayland) desktop by a driver, without a person ([status](../status/status.md#a-minimized-dashboard-restored-on-gnome-wayland-2026-12-09)) | **not validated by a person on a real desktop.** Releases carry the AppImage, deb and rpm for testing, labelled as such in the release notes |
 | macOS (Apple Silicon, Intel) | builds and tests only on GitHub's hosted macOS runners ([macos.md](macos.md)); never run on a Mac a person used | **not validated.** Releases carry Mac packages only when they are signed and notarized; none can be until a Developer ID certificate exists |
