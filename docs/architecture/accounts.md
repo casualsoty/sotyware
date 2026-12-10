@@ -250,7 +250,11 @@ require it retyped; upload recovery wrap, own device wrap and the first vault
 **Sync:** `GET /v1/vault` → `{revision, envelope, updatedAt}`; `PUT /v1/vault
 {expectedRevision, envelope}` → `200 {revision}` or `409 {revision}`. Clients
 keep the last synced envelope (ciphertext) as the merge base and the highest
-revision seen; they refuse a vault older than that. Three-way merge per
+revision seen; they refuse a vault older than that. The merge base is the
+envelope that sync merged (as read, or as it wrote it), never the vault read
+again afterwards: another device may have written meanwhile, and taking its
+vault as agreed on would send this device's older values back over its
+changes (fixed 2026-12-10). Three-way merge per
 record: changed on one side → that side; changed on both, equal → fine;
 changed on both, different → remote wins and the local version is kept as a
 `conflict:<record>:<device>` record shown to the user. Deletions are

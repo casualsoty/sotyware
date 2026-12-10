@@ -1133,6 +1133,19 @@ impl AccountService {
         state: &LocalState,
         ak: &SecretKey,
     ) -> Result<Option<(i64, Doc)>, CommandError> {
+        Ok(self
+            .remote_vault(state, ak)
+            .await?
+            .map(|(rev, doc, _)| (rev, doc)))
+    }
+
+    /// The vault as the service has it now: its revision, its document and
+    /// the envelope they were read from.
+    async fn remote_vault(
+        &self,
+        state: &LocalState,
+        ak: &SecretKey,
+    ) -> Result<Option<(i64, Doc, String)>, CommandError> {
         match self.api("GET", "/v1/vault", None).await {
             Ok((_, v)) => {
                 let rev = v["revision"].as_i64().unwrap_or(0);
@@ -1144,7 +1157,7 @@ impl AccountService {
                         "the account service returned an older or altered vault than this device has seen; nothing was changed",
                     ));
                 }
-                Ok(Some((rev, doc)))
+                Ok(Some((rev, doc, env.to_owned())))
             }
             Err(e) if e.message.contains("no-vault") || e.message.contains("no vault") => Ok(None),
             Err(e) => Err(e),
@@ -1215,8 +1228,11 @@ impl AccountService {
             for _ in 0..4 {
                 notices = Notices::default();
                 let ak = self.current_key(&state).await?;
-                let remote = self.remote_doc(&state, &ak).await?;
-                let (rev, mut doc) = remote.unwrap_or((0, Doc::empty()));
+                let remote = self.remote_vault(&state, &ak).await?;
+                let (rev, mut doc, merged_envelope) = match remote {
+                    Some((rev, doc, env)) => (rev, doc, Some(env)),
+                    None => (0, Doc::empty(), None),
+                };
                 let vault_base = match state.base_envelope.as_deref() {
                     Some(env) => decrypt_doc(&ak, &state.account_id, env)
                         .map(|d| d.records)
@@ -1307,16 +1323,18 @@ impl AccountService {
                     must_write |= doc.trusted_devices.remove(id).is_some();
                 }
                 // A vault encrypted under an older key is re-encrypted.
-                let key_changed = self.remote_kid().await.is_some_and(|kid| kid != ak.id());
+                let key_changed = merged_envelope
+                    .as_deref()
+                    .and_then(|env| serde_json::from_str::<crypto::Envelope>(env).ok())
+                    .is_some_and(|env| env.kid != ak.id());
                 if !must_write && !key_changed {
                     state.highest_revision = state.highest_revision.max(rev);
-                    if let Some((_, v)) = self
-                        .api("GET", "/v1/vault", None)
-                        .await
-                        .ok()
-                        .filter(|(s, _)| *s == 200)
-                    {
-                        state.base_envelope = v["envelope"].as_str().map(str::to_owned);
+                    // The base is the vault this pass merged, never one
+                    // read again: another device may have written since,
+                    // and taking its vault as agreed on would send this
+                    // device's older values back over its changes.
+                    if let Some(env) = merged_envelope {
+                        state.base_envelope = Some(env);
                     }
                     state.items = synced;
                     state.held_settings = held;

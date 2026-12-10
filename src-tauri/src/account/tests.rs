@@ -1068,6 +1068,76 @@ async fn setting_changes_and_deletions_follow_and_a_concurrent_change_keeps_the_
     assert!(b.svc.status().await.conflicts.is_empty());
 }
 
+/// A setting source with nothing to sync that, once armed, stops the
+/// sync reading it until the test lets it go: after the vault was read,
+/// before the sync ends.
+#[derive(Default)]
+struct Pause(
+    std::sync::Mutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
+);
+
+impl Pause {
+    /// Arms it: the first channel says the sync reached it, the second
+    /// lets it go on.
+    fn arm(&self) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+        let (reached_tx, reached_rx) = std::sync::mpsc::channel();
+        let (go_tx, go_rx) = std::sync::mpsc::channel();
+        *self.0.lock().unwrap() = Some((reached_tx, go_rx));
+        (reached_rx, go_tx)
+    }
+}
+
+impl settings::SettingSource for Pause {
+    fn kind(&self) -> &'static str {
+        // No test syncs feature preferences: the kind is otherwise empty.
+        "feature:"
+    }
+
+    fn export(&self) -> Result<BTreeMap<String, Value>, String> {
+        let armed = self.0.lock().unwrap().take();
+        if let Some((reached, go)) = armed {
+            reached.send(()).unwrap();
+            go.recv().unwrap();
+        }
+        Ok(BTreeMap::new())
+    }
+
+    fn apply(&self, _id: &str, _data: &Value) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_change_written_while_another_device_syncs_with_nothing_to_send_is_not_undone() {
+    let s = service().await;
+    let (a, b) = two_devices(&s).await;
+    let pause = Arc::new(Pause::default());
+    a.svc
+        .with_settings(Arc::clone(&pause) as Arc<dyn settings::SettingSource>);
+    a.theme.set("dark");
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(b.theme.get().as_deref(), Some("dark"));
+
+    // A syncs with nothing to send; it has read the vault when B writes.
+    let (reached, go) = pause.arm();
+    let svc = Arc::clone(&a.svc);
+    let syncing = tokio::spawn(async move { svc.sync().await });
+    tokio::task::spawn_blocking(move || reached.recv().unwrap())
+        .await
+        .unwrap();
+    b.theme.set("light");
+    b.svc.sync().await.unwrap();
+    go.send(()).unwrap();
+    syncing.await.unwrap().unwrap();
+
+    // A's next sync takes B's change; it does not send its old value back.
+    a.svc.sync().await.unwrap();
+    assert_eq!(a.theme.get().as_deref(), Some("light"));
+    b.svc.sync().await.unwrap();
+    assert_eq!(b.theme.get().as_deref(), Some("light"));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_setting_this_device_cannot_take_is_held_and_not_offered_back() {
     let s = service().await;
