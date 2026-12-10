@@ -22,9 +22,14 @@
 //! [`RESPAWN_MIN`] and [`RESPAWN_MAX`] from now, at random); a click
 //! collects that coin once, and only once it has appeared. One coin at a
 //! time, and none while the `gold-coins` feature is off.
+//!
+//! Gold first syncs on [`SYNC_FROM_MS`], 30 days after the privacy notice
+//! announced it; until then it is kept here, signed in or not, and the
+//! account's sync leaves it out even for accounts that turned on syncing
+//! everything (ADR-063).
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -34,6 +39,11 @@ use tauri::State;
 
 use crate::cloud::dashboard::{CommandError, ErrorKind};
 use crate::features::StoreError;
+
+/// From when gold syncs with the sotyware account: 2027-01-09 00:00 UTC,
+/// 30 days after the privacy notice announced it on 2026-12-10, as the
+/// notice promises for every change (ADR-063).
+pub const SYNC_FROM_MS: i64 = 1_799_452_800_000;
 
 /// What one coin is worth.
 pub const COIN_VALUE: u64 = 10;
@@ -175,6 +185,7 @@ pub struct Gold {
     coins: AtomicBool,
     coin: Mutex<Option<Coin>>,
     next_id: AtomicU64,
+    sync_from: AtomicI64,
 }
 
 /// Lets the `gold-coins` feature reach the service; set in `run()`.
@@ -197,7 +208,19 @@ impl Gold {
             coins: AtomicBool::new(false),
             coin: Mutex::new(None),
             next_id: AtomicU64::new(1),
+            sync_from: AtomicI64::new(SYNC_FROM_MS),
         })
+    }
+
+    /// From when gold syncs: [`SYNC_FROM_MS`].
+    pub fn sync_from_ms(&self) -> i64 {
+        self.sync_from.load(Ordering::SeqCst)
+    }
+
+    /// Replaces [`SYNC_FROM_MS`] (tests).
+    #[cfg(test)]
+    pub fn set_sync_from(&self, ms: i64) {
+        self.sync_from.store(ms, Ordering::SeqCst);
     }
 
     /// How to learn which sotyware account is signed in. Once.
@@ -286,7 +309,9 @@ impl Gold {
         if let Err(e) = self.with_store(|s| s.add(account.as_deref(), &wallet, COIN_VALUE)) {
             return Err(storage_error(format!("the gold could not be saved: {e}")));
         }
+        // Before gold syncs, a coin gives the account nothing to send.
         if account.is_some()
+            && crate::journal::now_ms() >= self.sync_from_ms()
             && let Some(f) = self.on_edit.get()
         {
             f();
@@ -432,6 +457,8 @@ mod tests {
         g.on_edit(move || {
             e.fetch_add(1, Ordering::SeqCst);
         });
+        // As from 2027-01-09; the test of the time before sets it back.
+        g.set_sync_from(0);
         (g, account, edits)
     }
 
@@ -546,6 +573,24 @@ mod tests {
         assert_eq!(g.next_coin(), None);
         assert_eq!(g.status().balance, 20);
         assert_eq!(edits.load(Ordering::SeqCst), 0, "no account: no sync");
+    }
+
+    #[test]
+    fn before_gold_syncs_a_coin_starts_no_sync() {
+        assert_eq!(
+            Gold::load(Ok(Box::new(Memory::default()))).sync_from_ms(),
+            SYNC_FROM_MS
+        );
+        let (g, account, edits) = gold();
+        g.set_sync_from(i64::MAX);
+        g.start_coins();
+        *account.lock().unwrap() = Some("acct".into());
+        let s = collect_now(&g).unwrap();
+        assert_eq!((s.balance, s.linked), (10, true));
+        assert_eq!(edits.load(Ordering::SeqCst), 0);
+        g.set_sync_from(0);
+        collect_now(&g).unwrap();
+        assert_eq!(edits.load(Ordering::SeqCst), 1);
     }
 
     #[test]

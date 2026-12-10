@@ -1477,9 +1477,10 @@ server only; no real provider was asked.
 - **Signed out, the account's gold is not shown**: it belongs to the
   account and comes back on signing in again. Gold collected while signed
   out joins the next account this computer syncs with.
-- **Syncs only when the account syncs everything** (ADR-060): before
-  2027-01-02, only for accounts whose user turned on "Sync these too";
-  otherwise the gold stays in this computer's wallet for that account.
+- **No sync before 2027-01-09**, the date the privacy notice gives, even
+  for accounts that turned on "Sync these too": until then each computer
+  shows only the gold collected on it. From then on it syncs only when
+  the account syncs everything (ADR-060).
 - **A deleted `gold.sqlite3`** (the file removed while signed in) loses the
   gold collected here since the last sync, and this computer stops
   counting its old wallet; the other computers keep counting it.

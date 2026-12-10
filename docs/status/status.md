@@ -155,6 +155,20 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Gold syncs only from 2027-01-09 (2026-12-10)
+
+At the maintainer's request, gold waits 30 days after the privacy notice
+announced it (ADR-063): before 2027-01-09 00:00 UTC the account's sync
+leaves the `gold:` records out, even for accounts that turned on "Sync
+these too", and a coin starts no sync. The notice announces it as its own
+change; the Account page no longer lists gold. Tests (native Ubuntu
+26.04, Rust 1.100.1 in a container): `cargo fmt --check`, clippy
+`-D warnings`, `cargo test` (931 + 33 ignored; new: before the date two
+computers that sync everything keep their own gold and the vault holds
+no `gold:` record, from the date the next syncs bring them together; a
+coin before the date starts no sync), `npm run check`, Vitest. Not run:
+the app itself, Windows, macOS, the deployed service.
+
 ### Gold coins (2026-12-10)
 
 At the maintainer's request (ADR-063): gold, collected by clicking coins

@@ -146,7 +146,7 @@ does not work is in [limitations.md](status/limitations.md).
   gold is the sotyware account's: each computer's wallet syncs as a
   per-device record that only grows, so no coin is lost or counted twice;
   signed out, it stays on the computer until the next sync with an
-  account. Cannot be spent. Feature `gold-coins`.
+  account. Syncs only from 2027-01-09 (privacy notice). Cannot be spent. Feature `gold-coins`.
 - **Feedback links** (ADR-049): GitHub issue forms and the privacy notice
   opened in the browser from Rust.
 

@@ -186,9 +186,8 @@ anyone who does not turn it on.
    measurement's sizes and file counts per bucket), each computer's
    folder syncs (the bucket, the interval and the folder's name, not where
    it is) and backup run history (when each backup, verification or
-   clean-up ran, its outcome and report), and the gold each computer
-   collected (an amount), with that computer's name. We cannot read any
-   of it.
+   clean-up ran, its outcome and report), with that computer's name. We
+   cannot read any of it.
    Notes and macros are stored beside the vault as separate encrypted
    pieces: we see how many there are, their sizes and when they were
    stored, as we see the vault's size. They are deleted with your account
@@ -197,10 +196,15 @@ anyone who does not turn it on.
 2. **How changes to this notice apply.** A change will apply when it is
    published in this file and named in the release notes of the
    sotyware version that brings it, without a waiting period.
+3. **Gold syncs.** Announced on 2026-12-10, applies from 2027-01-09 for
+   every account with sync set up; **Sync these too** does not turn it on
+   earlier. Sync will also carry the gold each computer collected (an
+   amount), with that computer's name, end-to-end encrypted on your
+   computer like the rest of your vault. We cannot read it. Until then
+   the gold stays on each computer.
 
-Last changed: 2026-12-10, to add the gold each computer collected to
-what the first announced change syncs (an amount, encrypted like the
-rest). Before that: 2026-12-03, to announce the changes above and that
+Last changed: 2026-12-10, to announce that the gold each computer
+collected syncs from 2027-01-09 (an amount, encrypted like the rest). Before that: 2026-12-03, to announce the changes above and that
 the first can be turned on earlier;
 2026-11-25, to list the notes overlay's notes among what stays on your
 computer (nothing new is collected or sent),

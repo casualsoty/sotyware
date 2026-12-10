@@ -62,6 +62,12 @@ pub trait SettingSource: Send + Sync {
     fn observe(&self, _others: &BTreeMap<String, Value>) -> Result<(), String> {
         Ok(())
     }
+    /// From when this kind syncs (milliseconds since the epoch). Before
+    /// it, the sync leaves the kind out as if it had no source here: its
+    /// records are neither written nor read.
+    fn syncs_from_ms(&self) -> i64 {
+        i64::MIN
+    }
 }
 
 /// A setting record in words.
@@ -450,6 +456,10 @@ impl SettingSource for GoldWallets {
 
     fn observe(&self, others: &BTreeMap<String, Value>) -> Result<(), String> {
         self.0.observe(others)
+    }
+
+    fn syncs_from_ms(&self) -> i64 {
+        self.0.sync_from_ms()
     }
 }
 

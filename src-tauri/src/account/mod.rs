@@ -1197,11 +1197,16 @@ impl AccountService {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
+        // A kind whose date has not come (gold, ADR-063) is left out.
+        let started = now_ms();
         let setting_sources: Vec<Arc<dyn SettingSource>> = self
             .setting_sources
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .clone();
+            .iter()
+            .filter(|s| started >= s.syncs_from_ms())
+            .cloned()
+            .collect();
         let mut notices = Notices::default();
         let result = async {
             // Blobs uploaded during this sync, by content hash: a retry

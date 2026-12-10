@@ -248,6 +248,9 @@ fn device(service: &Service, name: &str) -> Device {
     let weak = Arc::downgrade(&svc);
     gold.identify_with(move || weak.upgrade()?.signed_in_account());
     gold.start_coins();
+    // Gold syncs, as from 2027-01-09 (ADR-063); the test of the time
+    // before sets it back.
+    gold.set_sync_from(0);
     svc.with_settings(Arc::new(settings::GoldWallets(Arc::clone(&gold))));
     // As in `run()`: the user's changes start a sync shortly after.
     svc.set_change_delay(std::time::Duration::from_millis(300));
@@ -1254,6 +1257,37 @@ async fn gold_is_the_accounts_sum_on_every_device_and_never_counted_twice() {
         .map(|(_, r)| r.data["wallet"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(wallets.len(), 2, "one wallet per computer");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gold_stays_on_each_computer_until_its_date_even_when_everything_syncs() {
+    let s = service().await;
+    let (a, b) = (device(&s, "a"), device(&s, "b"));
+    for d in [&a, &b] {
+        d.gold.set_sync_from(i64::MAX);
+    }
+    signed_up(&s, &a).await;
+    let rk = a.svc.set_up_sync().await.unwrap();
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+    a.collect(2);
+    b.collect(1);
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    assert_eq!((a.gold(), b.gold()), (20, 10), "each its own");
+    assert!(
+        !vault_doc(&a).records.keys().any(|k| k.starts_with("gold:")),
+        "nothing about gold is sent"
+    );
+    // From the date, the next syncs bring both together.
+    for d in [&a, &b] {
+        d.gold.set_sync_from(0);
+    }
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    assert_eq!((a.gold(), b.gold()), (30, 30));
 }
 
 #[tokio::test(flavor = "multi_thread")]

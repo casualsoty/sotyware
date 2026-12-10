@@ -3645,8 +3645,15 @@ and the sidebar's amount. Three commands: `gold_status`,
     at its highest. A wallet only grows, so concurrent collecting loses
     nothing, and the old record a computer left under its previous device
     id names the same wallet and is not added twice. A coin collected for
-    an account starts a sync shortly after (ADR-057). Like every setting,
-    gold syncs only when the account syncs everything (ADR-060).
+    an account starts a sync shortly after (ADR-057). Gold syncs only from
+    `gold::SYNC_FROM_MS`, 2027-01-09 00:00 UTC: 30 days after the privacy
+    notice announced it on 2026-12-10, as the notice promises, even for
+    accounts that turned on syncing everything early (ADR-060). Until
+    then the account's sync leaves the `gold:` source out
+    (`SettingSource::syncs_from_ms`), so nothing about gold is sent or
+    read, a coin starts no sync, and each computer shows only its own
+    gold; from then on, as everything else, only when the account syncs
+    everything.
   - *Coins.* Rust decides: `gold_next_coin` returns a coin id and its
     wait (uniform 1 to 60 s, from the OS random generator through
     `account::crypto::random_id`), replacing any coin waiting;
@@ -3683,5 +3690,6 @@ and the sidebar's amount. Three commands: `gold_status`,
   record (a per-device record this computer no longer exports). The other
   computers keep counting it (a wallet they saw never goes down); this
   one no longer does.
-  The privacy notice's announced change and the Account page's "Sync these
-  too" name gold among what syncs.
+  The privacy notice announces gold as its own change, applying from
+  2027-01-09; the Account page's "Sync these too" does not list it,
+  because it cannot turn it on earlier.
