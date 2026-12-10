@@ -477,13 +477,8 @@ async fn cancelling_stops_the_transfer_and_leaves_nothing() {
         .start(s.request("stall.bin", &s.dir.path("stall.bin"), Existing::Refuse))
         .unwrap();
     s.on_disk(256 * KIB as u64).await;
-    assert!(
-        s.downloads
-            .active_control()
-            .unwrap()
-            .partial_file()
-            .is_some()
-    );
+    let control = s.downloads.active_control().unwrap();
+    assert!(control.partial_file().is_some());
 
     // Another id never touches it.
     assert_eq!(s.downloads.cancel("download-999"), CancelOutcome::NotActive);
@@ -494,11 +489,16 @@ async fn cancelling_stops_the_transfer_and_leaves_nothing() {
         s.downloads.cancel(&started.transfer),
         CancelOutcome::Cancelling
     );
-    assert_eq!(
-        s.downloads.cancel(&started.transfer),
-        CancelOutcome::Cancelling,
-        "cancelling twice is harmless"
+    // Cancelling twice is harmless. The task may already have stopped and
+    // emptied the slot (seen on a slow hosted Mac), so the second call
+    // either still finds it stopping or finds nothing; it never says the
+    // download will finish. The transfer itself always answers "stops".
+    let again = s.downloads.cancel(&started.transfer);
+    assert!(
+        matches!(again, CancelOutcome::Cancelling | CancelOutcome::NotActive),
+        "cancelling twice is harmless: {again:?}"
     );
+    assert!(control.cancel(), "the transfer stays cancelled");
     let done = s.sink.finished(&started.transfer).await;
     assert_eq!(done.state, TransferState::Cancelled);
     assert!(
