@@ -1026,6 +1026,12 @@ async fn settings_reach_another_device_which_takes_them_instead_of_its_defaults(
 async fn setting_changes_and_deletions_follow_and_a_concurrent_change_keeps_the_vaults() {
     let s = service().await;
     let (a, b) = two_devices(&s).await;
+    // The test decides who syncs first: a sync started by a profile edit
+    // 300 ms earlier would otherwise send B's theme before A's on a slow
+    // machine.
+    for d in [&a, &b] {
+        d.svc.set_change_delay(std::time::Duration::from_secs(3600));
+    }
     let farm = a.automation.create_profile("Farm", None).unwrap();
     a.places
         .set_favorite("photos-acct", "photos", "2026/", true)
