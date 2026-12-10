@@ -13,6 +13,7 @@
 //! | `usage:` | storage account id | `{ "measurements": [...] }`, the newest 30 |
 //! | `folder-sync:` | device id `/` sync id | the bucket, interval and folder name of one computer's sync |
 //! | `backup-runs:` | device id `/` job id | `{ "job", "runs": [...] }`, one computer's newest 10 finished runs |
+//! | `gold:` | device id `/` wallet id | `{ "wallet", "collected" }`, the gold one computer collected for the account (ADR-063) |
 //!
 //! A setting a computer never set is not exported, so a computer joining
 //! the account takes the account's settings instead of offering its
@@ -77,6 +78,7 @@ pub fn label(key: &str, data: &Value) -> Option<String> {
         "usage" => "The storage usage history".to_owned(),
         "folder-sync" => "A folder sync of another computer".to_owned(),
         "backup-runs" => "The backup history of another computer".to_owned(),
+        "gold" => "The gold collected on a computer".to_owned(),
         _ => return None,
     })
 }
@@ -422,6 +424,32 @@ impl SettingSource for BackupRuns {
             })
             .collect();
         self.0.observe_runs(&list).map_err(|e| e.message)
+    }
+}
+
+/// Gold (ADR-063): each computer's wallet in the account; the others'
+/// are recorded here, so every computer shows the account's whole gold.
+pub struct GoldWallets(pub Arc<crate::gold::Gold>);
+
+impl SettingSource for GoldWallets {
+    fn kind(&self) -> &'static str {
+        "gold:"
+    }
+
+    fn per_device(&self) -> bool {
+        true
+    }
+
+    fn export(&self) -> Result<BTreeMap<String, Value>, String> {
+        self.0.synced_wallet()
+    }
+
+    fn apply(&self, _id: &str, _data: &Value) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn observe(&self, others: &BTreeMap<String, Value>) -> Result<(), String> {
+        self.0.observe(others)
     }
 }
 

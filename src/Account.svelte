@@ -369,7 +369,7 @@
               like them: the overlay's notes and which are open for each program, the autoclicker's macros (with
               anything you typed while recording one), settings and profiles, the overlay's settings and programs,
               which features are on, the theme, favorites, the storage usage history, and each computer's folder
-              syncs (bucket, interval and folder name, not where it is) and backup runs. The service sees how many
+              syncs (bucket, interval and folder name, not where it is), backup runs and gold. The service sees how many
               notes and macros there are and their sizes, not what they say.
             </p>
             <p>

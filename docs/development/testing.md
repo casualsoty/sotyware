@@ -3457,6 +3457,22 @@ GNOME without the AppIndicator extension):
 14. Enable a tray host (for example the AppIndicator extension) and start
     sotyware again. Expected: tray mode, as in steps 1–7.
 
+Any mode:
+
+15. Gold (ADR-063; a release or development build, where "Gold coins" is on
+    by default). The sidebar shows "0 gold" above Account; its tooltip says
+    it is kept on this computer. Within a minute a gold coin appears
+    somewhere on the dashboard, never over a dialog; clicking anywhere else
+    works as usual. Click it: "+10" rises and the sidebar shows 10; a
+    double click adds 10, not 20. The next coin comes 1 to 60 s later.
+    Settings › Features › Gold coins off: the coin goes and none comes, the
+    amount stays; on again: coins come back. Quit and start: the amount is
+    kept. With a sotyware account that syncs everything, on two computers:
+    collect on both before either syncs, then sync both (Account › Sync
+    now, twice): both show the sum. Sign out on one: it shows only what it
+    collected since; sign in again: the account's sum, nothing counted
+    twice.
+
 ## Rules
 
 - Never weaken, skip or delete a check to make a change pass. If a check is wrong,

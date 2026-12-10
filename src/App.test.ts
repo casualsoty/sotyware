@@ -27,6 +27,9 @@ const SYNCS_WATCH_CMD = "watch_folder_syncs"; // its live updates on a channel
 const AUTOMATION_CMD = "automation_status"; // the autoclicker's state for the sidebar (ADR-050); tested in Autoclicker.test.ts
 const AUTOMATION_WATCH_CMD = "watch_automation"; // its live updates on a channel
 const THEME_CMD = "appearance_theme"; // the theme Rust keeps and the account syncs (ADR-058); tested in theme.test.ts
+const GOLD_CMD = "gold_status"; // the sidebar's gold (ADR-063); tested in goldModel.test.ts
+const GOLD_NEXT_CMD = "gold_next_coin";
+const GOLD_COLLECT_CMD = "gold_collect";
 const OVERLAY_WATCH_CMD = "watch_overlay"; // the notes overlay's state for Settings and the Overview (ADR-052); tested in NotesOverlaySettings.test.ts
 
 let calls: IpcCall[];
@@ -140,6 +143,13 @@ function backend(cmd: string): unknown {
       };
     case AUTOMATION_WATCH_CMD:
       return 2;
+    case GOLD_CMD:
+      return gold;
+    case GOLD_NEXT_CMD:
+      return { id: 7, delayMs: 0 };
+    case GOLD_COLLECT_CMD:
+      gold = { ...gold, balance: gold.balance + 10 };
+      return gold;
     case OVERLAY_WATCH_CMD:
       return 3;
     case "set_overlay_visible":
@@ -155,8 +165,12 @@ function sentCommands(): string[] {
   return calls.map((c) => c.cmd).sort();
 }
 
+/** What `gold_status` answers; coins off unless a test turns them on. */
+let gold = { balance: 0, linked: false, coins: false, storageError: null as string | null };
+
 beforeEach(() => {
   calls = [];
+  gold = { balance: 1230, linked: false, coins: false, storageError: null };
   folderSyncs = { seq: 1, running: true, storageError: null, syncs: [] };
   update = updateStatus();
   accountList = [];
@@ -222,6 +236,7 @@ describe("dashboard in tray mode", () => {
       ACCOUNT_CMD,
       THEME_CMD,
       AUTOMATION_CMD,
+      GOLD_CMD,
       BACKUPS_CMD,
       ACCOUNTS_CMD,
       SYNCS_CMD,
@@ -310,6 +325,34 @@ describe("dashboard in tray mode", () => {
   });
 });
 
+describe("gold", () => {
+  it("shows the gold in the sidebar and a coin that collects 10 gold once", async () => {
+    gold = { ...gold, coins: true };
+    const root = await render();
+    await settle();
+    const amount = root.querySelector("[data-sidebar-gold]");
+    expect(amount?.textContent?.replace(/\s+/g, " ").trim()).toBe("1,230 gold, kept on this computer");
+    const coin = root.querySelector<HTMLButtonElement>("[data-gold-coin]");
+    expect(coin?.getAttribute("aria-label")).toBe("Collect a gold coin, 10 gold");
+    coin?.click();
+    coin?.click();
+    await settle();
+    await settle();
+    expect(calls.filter((c) => c.cmd === GOLD_COLLECT_CMD).map((c) => c.payload)).toEqual([{ id: 7 }]);
+    expect(root.querySelector("[data-sidebar-gold]")?.getAttribute("data-sidebar-gold")).toBe("1240");
+    // The next coin is asked for once the shown one is collected.
+    expect(calls.filter((c) => c.cmd === GOLD_NEXT_CMD)).toHaveLength(2);
+  });
+
+  it("shows no coin while the gold coins feature is off", async () => {
+    const root = await render();
+    await settle();
+    expect(root.querySelector("[data-sidebar-gold]")).not.toBeNull();
+    expect(root.querySelector("[data-gold-coin]")).toBeNull();
+    expect(calls.some((c) => c.cmd === GOLD_NEXT_CMD)).toBe(false);
+  });
+});
+
 describe("dashboard in dashboard-only mode", () => {
   beforeEach(() => {
     mode = "dashboard-only";
@@ -336,6 +379,7 @@ describe("dashboard in dashboard-only mode", () => {
       ACCOUNT_CMD,
       THEME_CMD,
       AUTOMATION_CMD,
+      GOLD_CMD,
       BACKUPS_CMD,
       ACCOUNTS_CMD,
       SYNCS_CMD,

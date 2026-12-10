@@ -339,6 +339,12 @@ impl AccountService {
         self.sync_locked(false).await
     }
 
+    /// The sotyware account signed in here, if any (its id). Reads local
+    /// state only.
+    pub fn signed_in_account(&self) -> Option<String> {
+        self.local().ok().flatten().map(|s| s.account_id)
+    }
+
     /// Whether a sync may start without the user: a service, a session and
     /// the account key on this computer. Reads local state only.
     fn may_sync_by_itself(&self) -> bool {

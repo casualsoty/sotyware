@@ -12,6 +12,8 @@
   import { mergeCheck, StartupChecks } from "./startupChecks.svelte";
   import CloudStorage from "./CloudStorage.svelte";
   import { formatSize } from "./format";
+  import GoldCoins from "./GoldCoins.svelte";
+  import { GoldModel } from "./goldModel.svelte";
   import Icon from "./Icon.svelte";
   import { SECTION_TITLES, shellShortcut, type Section, type SettingsTab } from "./navigation";
   import Notes from "./Notes.svelte";
@@ -82,6 +84,9 @@
    * opens them here. */
   const overlay = new OverlayModel();
   overlay.onsettings = () => openSettings("overlay");
+  /** Gold (ADR-063): the sidebar's amount and the coin on the dashboard.
+   * Read again on focus, after a sync and on every page change. */
+  const gold = new GoldModel();
   const ustatus = $derived(updates.status);
   const uinstall = $derived(updates.install);
 
@@ -125,6 +130,8 @@
     if (next === "cloud-storage") {
       browsing = null;
     }
+    // Signing in or out on the Account page changes whose gold it is.
+    void gold.refresh();
     if (changed) {
       await focusPage();
     }
@@ -190,6 +197,7 @@
       void updates.load();
     }
     if (!document.hidden) {
+      void gold.refresh();
       void sync("focus");
     }
   }
@@ -199,6 +207,8 @@
     if (await autoSync.run(reason)) {
       accountsGeneration += 1;
       await loadAccounts();
+      // The other computers' gold, and their switch of the gold coins.
+      void gold.refresh();
     }
     // A sync may have brought another computer's theme (ADR-058).
     await reconcileTheme();
@@ -222,11 +232,13 @@
     void folderSyncs.start();
     void automation.start();
     void overlay.start();
+    void gold.start();
     autoclickerPage = import("./Autoclicker.svelte");
     return () => {
       folderSyncs.stop();
       automation.stop();
       overlay.stop();
+      gold.stop();
     };
   });
 </script>
@@ -250,6 +262,7 @@
       {folderSync}
       {syncedAccounts}
       automation={automation.indicator}
+      gold={gold.status}
       {section}
       {browsing}
       {accounts}
@@ -379,9 +392,21 @@
     {:else if section === "account"}
       <Account />
     {:else}
-      <Settings tab={settingsTab} ontab={(t) => (settingsTab = t)} {updates} {mode} {overlay} />
+      <Settings
+        tab={settingsTab}
+        ontab={(t) => (settingsTab = t)}
+        {updates}
+        {mode}
+        {overlay}
+        onfeatureswitched={(f) => {
+          if (f.id === "gold-coins") {
+            void gold.refresh();
+          }
+        }}
+      />
     {/if}
   </main>
+  <GoldCoins model={gold} />
 </div>
 
 <style>

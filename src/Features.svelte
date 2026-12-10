@@ -33,6 +33,14 @@
     stopping: "info",
   };
 
+  interface Props {
+    /** Told after each switch Rust answered (the shell's gold coins follow
+     * the `gold-coins` feature). */
+    onswitched?: ((feature: FeatureInfo) => void) | undefined;
+  }
+
+  let { onswitched }: Props = $props();
+
   /** Every feature as Rust last said: the list, then each switch's answer. */
   let features = $state<FeatureInfo[] | null>(null);
   let storageError = $state<string | null>(null);
@@ -119,6 +127,7 @@
     try {
       const { feature: updated, saveError } = await setFeatureEnabled(s.id, s.enabled);
       features = (features ?? []).map((f) => (f.id === updated.id ? updated : f));
+      onswitched?.(updated);
       if (saveError !== null) {
         // The switch happened; only remembering it failed.
         const now = updated.enabled ? "enabled" : "disabled";

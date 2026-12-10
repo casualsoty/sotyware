@@ -109,6 +109,7 @@ verified byte for byte; the object was deleted again by its version id
 | Folder sync (ADR-043): an account's bucket kept in step with a folder the user chose, in both directions, in the background (`folder-sync` feature): three-way comparison against the synced state (`folder-sync.sqlite3`), file watcher and periodic listing, live checks before every change, replacements only over the synced ETag (`S3Store::upload_with`), moves as server-side copies and local renames, conflicts kept twice and settled later, deletions into the sync trash or as delete markers behind the deletion guard, the folder's marker (unplugged drives wait, foreign folders stop), moving the folder (verified copies) or starting fresh, the Sync tab, the sidebar's indicator, the local copy on the Usage & costs tab — local test servers only ([validation](#folder-sync-2026-11-16)) | `src-tauri/src/folder_sync/`, `storage/folder_sync.rs`, `features/folder_sync.rs`, `cloud/s3/upload.rs`; `src/CloudSync.svelte`, `src/folderSync.ts`, `src/folderSyncModel.svelte.ts` ([folder-sync.md](../architecture/folder-sync.md)) |
 | Autoclicker and macros (ADR-050): the clicker, recorder, editor, playback, macro library and profiles, from global shortcuts with an emergency stop, sent and recorded by Rust through native APIs on Windows and Linux X11 (`autoclicker` feature, off by default; refused on Wayland, none on macOS) — X11 with real input on private displays only; the Windows backend with real input by its opt-in test on the maintainer's Windows 11 (the page not driven there) ([validation](#autoclicker-and-macros-2026-11-17), [Windows](#the-autoclickers-windows-backend-with-real-input-2026-11-18)) | `src-tauri/src/automation/`, `storage/automation.rs`, `features/autoclicker.rs`; `src/Autoclicker*.svelte`, `src/automation.ts`, `src/automationFormat.ts`, `src/automationModel.svelte.ts` ([automation.md](../architecture/automation.md)) |
 | Gaming notes overlay (ADR-052): a second window created at runtime, frameless, transparent, always on top, interactive or passive (click-through), several Markdown notes with checklists autosaved in `notes.sqlite3`, its own global shortcuts (Ctrl+Shift+F1 to F5), Settings › Notes overlay (`notes-overlay` feature, off by default; on `main` since `fe816d1`, 2026-11-24) — Linux with real input on a private display only; native Windows 11 on a private desktop without input and with real input on the maintainer's desktop ([validation](#gaming-notes-overlay-2026-11-23)); notes for each program (ADR-055: open notes, a note set per program brought back by its window in front; on `main` since `3adbaa3`, 2026-12-02) — headless, the X11 backend on a private Xvfb, the app with real input on the private display of `cloud-ui.sh overlay`, native Windows 11 without the real desktop ([validation](#notes-for-each-program-2026-12-02)) | `src-tauri/src/overlay/`, `storage/notes.rs`, `features/notes_overlay.rs`, `automation/claims.rs`, `capabilities/overlay.json`; `overlay.html`, `src/NotesOverlay.svelte`, `src/NoteView.svelte`, `src/NotesOverlaySettings.svelte`, `src/noteMarkdown.ts`, `src/noteAutosave.ts` |
+| Gold (ADR-063): coins at random spots of the dashboard every 1 to 60 s, chosen by Rust, 10 gold each, collected once; the amount in the sidebar; signed in it is the sotyware account's (one grow-only wallet per computer, synced as per-device `gold:` records), signed out this computer's; feature `gold-coins` (on by default, off in test-profile builds) | `src-tauri/src/gold.rs`, `src-tauri/src/storage/gold.rs`, `src-tauri/src/features/gold.rs`, `account::settings::GoldWallets`; `src/gold.ts`, `src/goldModel.svelte.ts`, `src/GoldCoins.svelte`, `src/GoldCoin.svelte`, `src/Sidebar.svelte` ([features.md](../architecture/features.md#gold-coins)) |
 
 Automated tests per platform: the "Hide dashboard" button with a real mouse
 click, and left-click-to-open, are covered only by the Windows desktop test
@@ -122,19 +123,19 @@ Nothing else exists: no product features (only cloud storage: accounts,
 browsing, transfers and the file management of ADR-026, the operation
 journal of ADR-030, the backups of ADR-031, usage and cost estimates and the
 snapshots tab of ADR-041, folder sync of ADR-043; the autoclicker and
-macros of ADR-050; and the gaming notes overlay of ADR-052, with its
-notes for each program of ADR-055;
+macros of ADR-050; the gaming notes overlay of ADR-052, with its
+notes for each program of ADR-055; and the gold of ADR-063;
 the example feature was removed 2026-11-15), no
 settings, no persistence other than the feature choices, the cloud storage
 accounts and their favorites and recent items, the operation journal,
 the backup jobs, the account state, the update state, the window placement,
 the storage usage measurements, the folder syncs, the autoclicker's
-settings, profiles and macros and the notes overlay's notes, settings and
-state, no overwriting
+settings, profiles and macros, the notes overlay's notes, settings and
+state and the gold, no overwriting
 uploads (other than folder sync replacing the version it synced), ZIP downloads, permanent deletion of versions, content search, transfer queue UI or download history, no
 online-only (on-demand) files, selective folder sync, bandwidth limits or exclusion
 patterns, no background (periodic) sync of the sotyware account, no billing data from a provider, no custom Tauri events, no feature-management UI, no third-party
-plugins, and no custom command other than the 150 listed in
+plugins, and no custom command other than the 156 listed in
 [overview.md](../architecture/overview.md#components-and-boundaries).
 
 ## Validation matrix
@@ -153,6 +154,30 @@ about another.
 "Native Windows 2026-11-10" means it ran on the Windows 11 machine described below.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
+
+### Gold coins (2026-12-10)
+
+At the maintainer's request (ADR-063): gold, collected by clicking coins
+that appear on the dashboard, shown in the sidebar, the sotyware account's
+when signed in. Tests (native Ubuntu 26.04, Rust 1.100.1 in the
+`rust:1-trixie` container; Node 24 on the host): `cargo fmt --check`,
+`cargo clippy --all-targets -- -D warnings`, `cargo test` (929 + 33
+ignored; new: the balance counts each wallet once at its highest, odd
+records are skipped, waits stay within 1 to 60 s, a coin is collected once
+and only after it appeared, signed-in gold is the account's and unsynced
+gold joins it, the store's moves and caps, and end to end against the
+in-process service: two computers collecting before and after signing in
+and at the same time both show the sum, and signing out and in again counts
+nothing twice); `npm run check`, `npm run build`, Vitest (494; new: the
+model's timers, a coin gone, coins switched off, a storage error; the
+shell's sidebar amount and coin). The app itself, once: a test-profile
+build on a private Xvfb display (no window manager, dashboard-only mode,
+driven through AT-SPI by an ad-hoc script not in the repository): "0
+gold" in the sidebar, no coin until Settings › Features › Gold coins was
+switched on, then four coins after 12.0, 57.3, 54.0 and 10.2 s, each
+collected (10, 20, 30, 40 gold), and 40 gold after a restart. Not run:
+Windows, a real desktop, a release build (coins on by default), the
+deployed service, the desktop drivers (`tests/desktop/`).
 
 ### Hosted runs at `d9ac6dc`: the virtual-display test passes again (2026-12-09)
 

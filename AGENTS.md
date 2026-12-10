@@ -39,8 +39,9 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   repository's GitHub Releases (ADR-033, ADR-036, ADR-039), the desktop
   shell (ADR-035, ADR-040), storage usage and costs (ADR-041), automatic
   account sync (ADR-042), folder sync (ADR-043), the autoclicker and macros
-  (ADR-050) and the gaming notes overlay with notes for each program
-  (ADR-052, ADR-053, ADR-055). One line per feature, with links:
+  (ADR-050), the gaming notes overlay with notes for each program
+  (ADR-052, ADR-053, ADR-055) and gold coins collected on the dashboard
+  (ADR-063). One line per feature, with links:
   [docs/CONTEXT.md](docs/CONTEXT.md#what-works-today). No other product
   features exist yet. What was tested where:
   [docs/status/status.md](docs/status/status.md).
@@ -84,6 +85,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
 | interactive / passive (overlay) | the overlay takes clicks and, when asked, the keyboard / clicks go through it to the window below and it never takes the keyboard (`Mode`); switched by its shortcut, never stuck |
 | open note / note set (overlay) | a note with a tab in the overlay; closing the tab keeps the note / the open notes and the one shown (`NoteSet`): the general set, and one per program (ADR-055) |
 | program (overlay) / window in front | a game or other program the overlay keeps a note set for, recognised by its file name and optionally part of its window title (`Program`, in the overlay's settings) / the window that has the keyboard, as the input backend reports it (`FrontWindow`, `Backend::watch_front`); sotyware's own windows never count |
+| gold / coin / wallet | the currency collected on the dashboard, only collected, never spent (ADR-063) / one clickable gold coin worth 10 gold, chosen by Rust (`gold_next_coin`), collected once (`gold_collect`) / this computer's gold in one sotyware account: a random id and an amount that only grows, synced as a per-device record (`gold:`); gold collected signed out is *unsynced* until the next sync moves it into the wallet |
 | update manifest / version floor | `sotyware-update.json`, the minisign-signed description of a release (version, channel, per-platform installer URL, signature and SHA-256) / the highest version a verified manifest ever offered this installation; anything lower is refused as a replay (ADR-033) |
 
 Use these words consistently in code, UI, commits and docs. Docs use British
@@ -388,6 +390,15 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/Notes.svelte`, which edits the same notes whether or not the
   feature runs (each window told of the other's changes through the
   status: `notesSeq`, `dashboardNotesSeq`).
+- **Gold** (ADR-063): `src-tauri/src/gold.rs` (`Gold` managed state:
+  unsynced gold and one wallet per account, the coin Rust allows, three
+  commands; pure rules `balance`, `wallets_in`, `coin_delay`),
+  `src-tauri/src/storage/gold.rs` (`gold.sqlite3`), the built-in feature
+  `gold-coins` (on by default, off in test-profile builds), the setting
+  source `account::settings::GoldWallets` (per-device `gold:` records);
+  page side `src/goldModel.svelte.ts`, `src/GoldCoins.svelte` (the coin
+  layer in `App.svelte`), `src/GoldCoin.svelte` and the amount in
+  `src/Sidebar.svelte`.
 - **macOS menu bar** (ADR-037): `src-tauri/src/app_menu.rs` (Quit ⌘Q
   through `AppControl::quit`, Edit for the webview's clipboard keys,
   Window); `RunEvent::Reopen` (Dock click) shows the dashboard; credentials
@@ -406,7 +417,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/Account.svelte`, `src/Updates.svelte`, `src/Autoclicker.svelte` and
   its tabs;
   pure list logic in `src/fileList.ts`). Its only access to Rust is the
-  153 custom commands listed in
+  156 custom commands listed in
   [overview.md](docs/architecture/overview.md#components-and-boundaries)
   (one `allow-<command>` permission each in
   `src-tauri/capabilities/default.json`; the overlay's window gets its
@@ -416,7 +427,8 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   in `src/features.ts`, `src/cloud.ts`, `src/cloudFiles.ts`,
   `src/cloudRecovery.ts`, `src/cloudUsage.ts`, `src/backup.ts`,
   `src/account.ts`, `src/updates.ts`, `src/folderSync.ts`,
-  `src/githubPage.ts`, `src/automation.ts` and `src/notesOverlay.ts`) and
+  `src/githubPage.ts`, `src/automation.ts`, `src/notesOverlay.ts` and
+  `src/gold.ts`) and
   the window calls granted at runtime (tray mode: `hide()`, `setTheme()`,
   `isDecorated()`; Windows: the title bar's controls, capability
   `window-controls`, ADR-040). No other custom command, no custom events
@@ -455,7 +467,7 @@ storage accounts and their favorites and recent items, the operation
 journal, the backup jobs, the account state, the update state, the window
 placement, the storage usage measurements, the folder syncs with their
 synced state, the autoclicker's settings, profiles and macros and the
-notes overlay's notes, settings and state, no
+notes overlay's notes, settings and state and the gold, no
 settings, autostart,
 third-party plugin system, feature-management UI, a second account service instance or failover, XEmbed
 tray fallback, overwriting uploads (other than folder sync replacing the
@@ -472,11 +484,11 @@ console snapshots (no API), Windows 11 Snap Layouts on the page's maximize
 button, custom event, background (periodic) sync of the sotyware account, an
 input backend for macOS or Wayland, typing text as text, scheduled or
 conditional automation (screen content, variables), relative mouse movement
-for games, several overlay windows, images or timers in notes, see-through
+for games, spending gold or anything to buy with it, several overlay windows, images or timers in notes, see-through
 windows or shortcuts for the overlay on macOS, following the program in
 front on Wayland or macOS, programs recognised by anything but the
 window in front (processes running, launch commands), or custom command
-besides the 153 listed above. Never describe these as existing.
+besides the 156 listed above. Never describe these as existing.
 
 ## Coding conventions
 
@@ -594,7 +606,8 @@ Every coding agent must:
    `NotesOverlay`, `OverlayHost`, `NotesStore`, the overlay `model`
    (`Program`, `NoteSet`, `SetKey`) and `placement`, `FrontWindow`/
    `FrontEvent` with `Backend::watch_front`/`track_window`, and
-   `automation::claims` (notes overlay),
+   `automation::claims` (notes overlay), `Gold`/`GoldStore`/`GoldModel`
+   (gold),
    `Updates`/`release_resources` (updates), `WindowStates`/`window_state`
    and `title_bar` (placement and Windows chrome), `StorageUsage`/`usage`
    and `pricing` (usage and estimates), the frontend shell and design

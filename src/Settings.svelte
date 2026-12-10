@@ -1,5 +1,6 @@
 <script lang="ts">
   import Features from "./Features.svelte";
+  import type { FeatureInfo } from "./features";
   import Feedback from "./Feedback.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import type { SettingsTab } from "./navigation";
@@ -31,9 +32,11 @@
     updates: UpdatesModel;
     mode: OperatingMode | null;
     overlay: OverlayModel;
+    /** Told after a feature was switched on or off. */
+    onfeatureswitched?: (feature: FeatureInfo) => void;
   }
 
-  let { tab, ontab, updates, mode, overlay }: Props = $props();
+  let { tab, ontab, updates, mode, overlay, onfeatureswitched }: Props = $props();
 
   const TABS: { id: SettingsTab; title: string; icon: IconName }[] = [
     { id: "general", title: "General", icon: "settings" },
@@ -152,7 +155,7 @@
           </dl>
         </section>
       {:else if tab === "features"}
-        <Features />
+        <Features onswitched={onfeatureswitched} />
       {:else if tab === "overlay"}
         <NotesOverlaySettings model={overlay} />
       {:else}

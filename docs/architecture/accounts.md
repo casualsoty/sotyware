@@ -131,6 +131,7 @@ applied in this order):
 | `usage:<account id>` | `{ "measurements" }`: the newest 30 of the storage usage history (ADR-059) |
 | `folder-sync:<device id>/<sync id>` | one computer's folder sync: account, bucket, prefix, interval, the folder's last name (never its path), `device`, `deviceName` (ADR-059) |
 | `backup-runs:<device id>/<job id>` | `{ "job", "runs" }`: one computer's newest 10 finished runs of a job, reports above 4 KiB left out, `device`, `deviceName` (ADR-059) |
+| `gold:<device id>/<wallet id>` | `{ "wallet", "collected" }`: the gold one computer collected for the account, `device`, `deviceName`; every computer shows the sum of the account's wallets, each at its highest amount (ADR-063) |
 
 - **Never set means no opinion.** A setting this computer never set is
   not exported (overlay settings never saved, autoclicker settings and

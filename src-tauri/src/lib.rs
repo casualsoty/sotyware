@@ -49,6 +49,7 @@ pub mod cloud;
 mod features;
 pub(crate) mod folder_sync;
 mod github_page;
+pub(crate) mod gold;
 pub(crate) mod journal;
 pub(crate) mod overlay;
 mod storage;
@@ -607,6 +608,9 @@ pub fn run() {
             overlay::select_note,
             overlay::close_note,
             overlay::keep_notes_for_program,
+            gold::gold_status,
+            gold::gold_next_coin,
+            gold::gold_collect,
         ])
         // `setup` runs exactly once, so the tray and its handlers are registered once,
         // and the mode is chosen once. Without a tray host the tray is not retried.
@@ -1000,6 +1004,17 @@ pub fn run() {
         account_link.with_settings(Arc::new(synced::BackupRuns(Arc::clone(&backups))));
         backups.on_edit(changed(&account_link));
     }
+    // Gold (ADR-063): kept with the sotyware account signed in, else on
+    // this computer; each computer's wallet syncs as a per-device record,
+    // and a coin collected for an account starts a sync shortly after. The
+    // `gold-coins` feature lets coins appear through this link.
+    let gold = gold::Gold::load(storage::open_gold_store(clone_dir(&data_dir)));
+    let account = Arc::downgrade(&account_link);
+    gold.identify_with(move || account.upgrade()?.signed_in_account());
+    gold.on_edit(changed(&account_link));
+    account_link.with_settings(Arc::new(synced::GoldWallets(Arc::clone(&gold))));
+    let _ = gold::LINK.set(Arc::clone(&gold));
+    app.manage(gold);
     app.manage(notes);
     app.manage(automation);
     // Where the dashboard was last (ADR-040): read now, applied in `setup`
@@ -1027,6 +1042,7 @@ pub fn run() {
             storage::SYNC_FILE_NAME,
             storage::AUTOMATION_FILE_NAME,
             storage::NOTES_FILE_NAME,
+            storage::GOLD_FILE_NAME,
         ]
         .map(|name| dir.join(name));
         if let Err(e) = test_profile::write_ack(&profile, &stores) {
@@ -1528,7 +1544,7 @@ mod tests {
         let cap = read_json("capabilities/default.json");
         assert_eq!(cap["windows"], serde_json::json!([DASHBOARD_LABEL]));
         // Widening the frontend's permissions is a design decision (ADR-013,
-        // ADR-014, ADR-018, ADR-019, ADR-020, ADR-022, ADR-030, ADR-031, ADR-032, ADR-033, ADR-035, ADR-036, ADR-040, ADR-041, ADR-043, ADR-049, ADR-050, ADR-052, ADR-058); update this test together with decisions.md. Hiding is granted
+        // ADR-014, ADR-018, ADR-019, ADR-020, ADR-022, ADR-030, ADR-031, ADR-032, ADR-033, ADR-035, ADR-036, ADR-040, ADR-041, ADR-043, ADR-049, ADR-050, ADR-052, ADR-058, ADR-063); update this test together with decisions.md. Hiding is granted
         // at runtime, in tray mode only (TRAY_MODE_CAPABILITY), and the window controls on Windows only
         // (title_bar::CAPABILITY).
         assert_eq!(
@@ -1681,6 +1697,9 @@ mod tests {
                 "allow-duplicate-note",
                 "allow-set-note-pinned",
                 "allow-move-note",
+                "allow-gold-status",
+                "allow-gold-next-coin",
+                "allow-gold-collect",
                 "core:window:allow-set-theme",
                 "core:window:allow-is-decorated",
             ])

@@ -58,7 +58,7 @@ does not work is in [limitations.md](status/limitations.md).
   `FeatureRegistry` with per-feature error isolation, switched from
   Settings; each choice saved in `preferences.sqlite3`. Features:
   `backup-scheduler`, `update-check`, `folder-sync`, `autoclicker` (off by
-  default), `notes-overlay` (off by default). A corrupt or newer database
+  default), `notes-overlay` (off by default), `gold-coins`. A corrupt or newer database
   is left untouched and defaults are used.
 - **Cloud storage** ([cloud-storage.md](architecture/cloud-storage.md),
   [cloud-providers.md](architecture/cloud-providers.md), ADR-016 to
@@ -140,6 +140,13 @@ does not work is in [limitations.md](status/limitations.md).
   notes for each program, brought back when that program's window comes to
   the front (Windows and X11 only). The dashboard's **Notes** page edits the
   same notes. Feature `notes-overlay`, off by default.
+- **Gold** (ADR-063, [features.md](architecture/features.md#gold-coins)): gold
+  coins appear at random spots on the dashboard every 1 to 60 s (chosen
+  by Rust); a click collects 10 gold, shown in the sidebar. Signed in,
+  gold is the sotyware account's: each computer's wallet syncs as a
+  per-device record that only grows, so no coin is lost or counted twice;
+  signed out, it stays on the computer until the next sync with an
+  account. Cannot be spent. Feature `gold-coins`.
 - **Feedback links** (ADR-049): GitHub issue forms and the privacy notice
   opened in the browser from Rust.
 
@@ -177,7 +184,7 @@ Full map: [repository-map.md](architecture/repository-map.md).
   `tray::unavailable_reason()` (Linux, typed `ksni`/`zbus` errors) may
   select dashboard-only mode; every other error stays fatal. No retries or
   polling.
-- The frontend reaches Rust only through **153 custom commands** (listed in
+- The frontend reaches Rust only through **156 custom commands** (listed in
   [overview.md](architecture/overview.md#components-and-boundaries)), one
   `allow-<command>` permission each, no `dialog:`/`fs:`/`updater:`
   permission and no custom events (progress goes over per-call channels),

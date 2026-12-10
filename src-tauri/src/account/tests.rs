@@ -120,6 +120,7 @@ struct Device {
     usage: Arc<crate::cloud::usage::StorageUsage>,
     syncs: Arc<crate::folder_sync::FolderSyncs>,
     backups: Arc<crate::backup::Backups>,
+    gold: Arc<crate::gold::Gold>,
     _dir: TempDir,
 }
 
@@ -238,6 +239,16 @@ fn device(service: &Service, name: &str) -> Device {
     );
     svc.with_backups(Arc::clone(&backups));
     svc.with_settings(Arc::new(settings::BackupRuns(Arc::clone(&backups))));
+    // As in `run()`, without the sync after each coin: the tests sync
+    // themselves.
+    let gold = crate::gold::Gold::load(
+        crate::storage::SqliteGoldStore::open(&dir.path("gold.sqlite3"))
+            .map(|s| Box::new(s) as Box<dyn crate::gold::GoldStore>),
+    );
+    let weak = Arc::downgrade(&svc);
+    gold.identify_with(move || weak.upgrade()?.signed_in_account());
+    gold.start_coins();
+    svc.with_settings(Arc::new(settings::GoldWallets(Arc::clone(&gold))));
     // As in `run()`: the user's changes start a sync shortly after.
     svc.set_change_delay(std::time::Duration::from_millis(300));
     // Everything syncs, as from 2027-01-02 (ADR-060); the tests of the
@@ -263,6 +274,7 @@ fn device(service: &Service, name: &str) -> Device {
         usage,
         syncs,
         backups,
+        gold,
         _dir: dir,
     }
 }
@@ -1179,6 +1191,69 @@ async fn usage_histories_merge_across_devices() {
     a.svc.sync().await.unwrap();
     b.svc.sync().await.unwrap();
     assert_eq!(s.vault_writes(), writes);
+}
+
+impl Device {
+    fn collect(&self, coins: usize) {
+        for _ in 0..coins {
+            self.gold.collect_coin_now().unwrap();
+        }
+    }
+
+    fn gold(&self) -> u64 {
+        self.gold.status().balance
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gold_is_the_accounts_sum_on_every_device_and_never_counted_twice() {
+    let s = service().await;
+    let a = device(&s, "a");
+    // Collected before signing in: this computer's, then the account's.
+    a.collect(1);
+    signed_up(&s, &a).await;
+    assert_eq!(a.gold(), 10, "kept until a sync takes it");
+    let rk = a.svc.set_up_sync().await.unwrap();
+    a.collect(1);
+    assert_eq!(a.gold(), 20);
+    let b = device(&s, "b");
+    b.collect(3);
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!((a.gold(), b.gold()), (50, 50));
+    // Both collect before either syncs: no coin is lost.
+    a.collect(2);
+    b.collect(1);
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    assert_eq!((a.gold(), b.gold()), (80, 80));
+    // Nothing more to write once both agree.
+    let writes = s.vault_writes();
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(s.vault_writes(), writes);
+    // Signed out, the account's gold stays with the account; what B
+    // collects meanwhile is B's until it signs in again (a new device id,
+    // the same wallet: counted once).
+    b.svc.sign_out().await.unwrap();
+    assert_eq!(b.gold(), 0);
+    b.collect(1);
+    assert_eq!(b.gold(), 10);
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!((a.gold(), b.gold()), (90, 90));
+    let wallets: BTreeSet<_> = vault_doc(&a)
+        .records
+        .into_iter()
+        .filter(|(k, r)| k.starts_with("gold:") && !r.deleted)
+        .map(|(_, r)| r.data["wallet"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(wallets.len(), 2, "one wallet per computer");
 }
 
 #[tokio::test(flavor = "multi_thread")]

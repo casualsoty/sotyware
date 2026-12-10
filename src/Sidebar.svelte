@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Indicator } from "./automationModel.svelte";
   import type { AccountInfo } from "./cloud";
+  import { formatCount } from "./format";
+  import GoldCoin from "./GoldCoin.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import Logo from "./Logo.svelte";
   import { checkTone } from "./cloudMessages";
@@ -32,6 +34,9 @@
     syncedAccounts?: Record<string, { tone: string; label: string }>;
     /** What the autoclicker is doing, when it runs something (ADR-050). */
     automation?: Indicator;
+    /** The gold collected (ADR-063), once read; `linked` when it is the
+     * sotyware account's. */
+    gold?: { balance: number; linked: boolean } | null;
   }
 
   let {
@@ -48,6 +53,7 @@
     folderSync = null,
     syncedAccounts = {},
     automation = null,
+    gold = null,
   }: Props = $props();
 
   const AUTOMATION_LABELS = { recording: "recording", running: "running", paused: "paused" } as const;
@@ -150,6 +156,13 @@
   </div>
 
   <div class="bottom">
+    {#if gold}
+      {@const where = gold.linked ? "kept with your sotyware account" : "kept on this computer"}
+      <p class="gold" data-sidebar-gold={gold.balance} title="Gold, {where}">
+        <span class="gold-icon"><GoldCoin size={18} /></span><span class="gold-amount">{formatCount(gold.balance)}</span>
+        gold<span class="visually-hidden">, {where}</span>
+      </p>
+    {/if}
     <a
       href="#account"
       class="nav-item"
@@ -355,6 +368,27 @@
 
   .automation.paused {
     background: var(--warning);
+  }
+
+  /* Inline, not flex: WebKitGTK leaves a flex item's text out of the
+     accessibility tree. */
+  .gold {
+    margin: 0 0 var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+  }
+
+  .gold-icon {
+    display: inline-block;
+    vertical-align: -4px;
+    margin-right: var(--space-2);
+  }
+
+  .gold-amount {
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
   }
 
   .bottom {

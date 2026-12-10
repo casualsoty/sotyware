@@ -1466,6 +1466,27 @@ server only; no real provider was asked.
   under the roadmap's ideas); the overlay can only be shown when sotyware
   starts.
 
+## Gold (ADR-063)
+
+- **Only collected.** Nothing can be bought with gold, and it cannot be
+  given to another account.
+- **One coin at a time**, shown until it is clicked; while it waits no
+  other coin comes. Coins appear only while the dashboard's page runs (in
+  tray mode a hidden dashboard keeps its page, so a coin can be waiting
+  when it is opened again).
+- **Signed out, the account's gold is not shown**: it belongs to the
+  account and comes back on signing in again. Gold collected while signed
+  out joins the next account this computer syncs with.
+- **Syncs only when the account syncs everything** (ADR-060): before
+  2027-01-02, only for accounts whose user turned on "Sync these too";
+  otherwise the gold stays in this computer's wallet for that account.
+- **A deleted `gold.sqlite3`** (the file removed while signed in) loses the
+  gold collected here since the last sync, and this computer stops
+  counting its old wallet; the other computers keep counting it.
+- **Test-profile builds start with gold coins off**, so the desktop
+  drivers' clicks by screen position are never taken by a coin. No desktop
+  driver tests the coins.
+
 ## Dashboard (ADR-035)
 
 - **The theme's first paint uses the webview's copy:** it lives in the

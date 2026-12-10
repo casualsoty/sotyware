@@ -3609,3 +3609,79 @@ its arm in the `app.run` handler of `lib.rs`; rustix's `process` feature
   The network process, which commits the page's storage after sotyware
   ends, is not waited for and not touched. Windows and macOS are
   unchanged.
+
+## ADR-063: Gold is a grow-only counter per wallet, its coins chosen by Rust
+
+Status: Accepted (2026-12-10). Code: `src-tauri/src/gold.rs`,
+`src-tauri/src/storage/gold.rs` (`gold.sqlite3`),
+`src-tauri/src/features/gold.rs` (feature `gold-coins`),
+`account::settings::GoldWallets`; page side `src/gold.ts`,
+`src/goldModel.svelte.ts`, `src/GoldCoins.svelte`, `src/GoldCoin.svelte`
+and the sidebar's amount. Three commands: `gold_status`,
+`gold_next_coin`, `gold_collect`.
+
+- **Context:** the maintainer asked for a currency, "gold", shown near the
+  account in the sidebar: coins appear at random places on the dashboard,
+  one every 1 to 60 s, and a click adds 10. Gold cannot be spent yet. It
+  belongs to the sotyware account when one is signed in, else to the
+  computer, and syncs between the account's computers. A single synced
+  number would lose coins: two computers collecting before either syncs
+  both change the same setting, and the vault's value wins (ADR-058). A
+  computer's device id also changes each time it signs in again, so a
+  per-device total would be counted twice.
+- **Decision:**
+  - *Where gold is.* Signed out, a coin adds to this computer's
+    *unsynced* gold. Signed in, it adds to this computer's *wallet* in
+    that account (a random id, kept per account in `gold.sqlite3`, the
+    same after signing in again). The account's sync moves the unsynced
+    gold into the wallet, so gold collected before signing in joins the
+    account once. Signed out again, the account's gold is not shown (it
+    is the account's); the unsynced gold is.
+  - *Sync.* Each wallet is a per-device setting record (ADR-058,
+    ADR-059), `gold:<device id>/<wallet id>` with `{ "wallet",
+    "collected" }`. After each sync the other records are read and each
+    wallet kept at the highest amount ever seen for it. The gold shown is
+    the unsynced gold plus every wallet of the account, each counted once
+    at its highest. A wallet only grows, so concurrent collecting loses
+    nothing, and the old record a computer left under its previous device
+    id names the same wallet and is not added twice. A coin collected for
+    an account starts a sync shortly after (ADR-057). Like every setting,
+    gold syncs only when the account syncs everything (ADR-060).
+  - *Coins.* Rust decides: `gold_next_coin` returns a coin id and its
+    wait (uniform 1 to 60 s, from the OS random generator through
+    `account::crypto::random_id`), replacing any coin waiting;
+    `gold_collect(id)` adds 10 only for that coin, only once its wait is
+    over (100 ms tolerance), and only once. The page chooses where the
+    coin is drawn, waits, shows it until it is clicked, then asks for the
+    next. No coin while the window's page is not running; nothing in Rust
+    runs in the background.
+  - *Feature.* `gold-coins` ("Gold coins", on by default) lets coins
+    appear; switched off, none appears and the one waiting goes, and the
+    amount still shows. A test-profile build starts with it off (ADR-027),
+    because the desktop drivers click by screen position and a coin there
+    would take the click.
+  - Amounts saturate at 10^15 (exact in the page's numbers); values from
+    other computers that are not a plain wallet id and amount are skipped.
+- **Rejected:** one synced total (loses coins on concurrent collecting);
+  a per-device total keyed by device id (counted twice after signing in
+  again); a new vault mechanism for counters (a per-device setting record
+  already gives each computer its own record); letting the page add gold
+  (`add_gold(n)`: a double click or a page bug would add gold that no
+  coin gave); a timer in Rust that pushes coins to the page (a custom
+  event or channel and a background task, for what the page can wait for
+  itself); keeping coins on screen for a limited time (not asked).
+- **Consequences:** three commands more (156), one database more
+  (`gold.sqlite3`, listed in the test profile's acknowledgement), one
+  vault kind more (`gold:`, in `KNOWN_KINDS` and `SETTING_KINDS`; older
+  versions keep it as an unknown kind). Gold collected for an account but
+  not yet synced stays in that account's wallet on this computer; it
+  reaches the vault the next time this computer syncs with that account.
+  A damaged `gold.sqlite3` cannot be read, so this computer's wallet is
+  left in the vault as it is. If the file is deleted while this computer
+  stays signed in, a new wallet replaces the old one: the gold collected
+  since the last sync is gone, and the next sync removes the old wallet's
+  record (a per-device record this computer no longer exports). The other
+  computers keep counting it (a wallet they saw never goes down); this
+  one no longer does.
+  The privacy notice's announced change and the Account page's "Sync these
+  too" name gold among what syncs.

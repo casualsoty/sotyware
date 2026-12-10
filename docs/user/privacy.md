@@ -34,7 +34,7 @@ operation journal, backup jobs, folder syncs, preferences and window
 position are stored in files on your computer, and so are the
 autoclicker's profiles and the macros you record, including anything you
 type while recording one (in plain text), and the notes you write in the
-notes overlay (also in plain text). Your storage keys are
+notes overlay (also in plain text), and the gold you collect. Your storage keys are
 stored in your operating system's credential store (Windows Credential
 Manager, the macOS login keychain or the Linux Secret Service). None of
 this is sent to us.
@@ -186,8 +186,9 @@ anyone who does not turn it on.
    measurement's sizes and file counts per bucket), each computer's
    folder syncs (the bucket, the interval and the folder's name, not where
    it is) and backup run history (when each backup, verification or
-   clean-up ran, its outcome and report), with that computer's name. We
-   cannot read any of it.
+   clean-up ran, its outcome and report), and the gold each computer
+   collected (an amount), with that computer's name. We cannot read any
+   of it.
    Notes and macros are stored beside the vault as separate encrypted
    pieces: we see how many there are, their sizes and when they were
    stored, as we see the vault's size. They are deleted with your account
@@ -197,8 +198,10 @@ anyone who does not turn it on.
    published in this file and named in the release notes of the
    sotyware version that brings it, without a waiting period.
 
-Last changed: 2026-12-03, to announce the changes above and that the
-first can be turned on earlier. Before that:
+Last changed: 2026-12-10, to add the gold each computer collected to
+what the first announced change syncs (an amount, encrypted like the
+rest). Before that: 2026-12-03, to announce the changes above and that
+the first can be turned on earlier;
 2026-11-25, to list the notes overlay's notes among what stays on your
 computer (nothing new is collected or sent),
 2026-11-17, to list the autoclicker's profiles and macros among what

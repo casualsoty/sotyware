@@ -13,6 +13,7 @@
 mod autoclicker;
 mod backup;
 mod folder_sync;
+mod gold;
 mod notes_overlay;
 mod preferences;
 mod registry;
@@ -37,6 +38,7 @@ pub fn builtin() -> Vec<Box<dyn Feature>> {
         Box::new(folder_sync::FolderSync),
         Box::new(autoclicker::Autoclicker),
         Box::new(notes_overlay::NotesOverlay),
+        Box::new(gold::GoldCoins),
     ]
 }
 

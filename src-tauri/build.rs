@@ -158,6 +158,9 @@ fn main() {
             "select_note",
             "close_note",
             "keep_notes_for_program",
+            "gold_status",
+            "gold_next_coin",
+            "gold_collect",
         ]));
     if windows_msvc_target() {
         attributes = attributes
