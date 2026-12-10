@@ -155,6 +155,50 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Release 0.1.9 prepared (2026-12-10)
+
+The maintainer asked to release `v0.1.9` (`/release 0.1.9`) with what
+`main` holds since `v0.1.8`: gold coins on the dashboard
+([the change](#gold-coins-2026-12-10), ADR-063), whose sync waits until
+2027-01-09 ([the change](#gold-syncs-only-from-2027-01-09-2026-12-10)),
+a minimized dashboard restored on GNOME Wayland
+([the change](#a-minimized-dashboard-restored-on-gnome-wayland-2026-12-09)),
+WebKit's web processes closed before exiting on Linux
+([the change](#webkits-web-process-no-longer-crashes-at-quit-on-gnome-2026-12-09),
+ADR-062), and the `.deb` without the unused libayatana-appindicator
+dependency
+([the change](#the-deb-no-longer-depends-on-libayatana-appindicator-2026-12-04)),
+plus the GNOME desktop driver and documentation. No branch but `main`
+existed, locally or on GitHub, so none was merged; `main` was even with
+`origin/main` at `961db33`, whose `ci.yml` (48582851561) and `macos.yml`
+(48582851441) runs had passed. The version is 0.1.9 in the five files
+`release.yml` compares (they agree, checked with its own commands for the
+tag `v0.1.9`); the account service keeps 0.1.0 and did not change. No
+locked dependency changed since `v0.1.8` (`rustix` gained the feature
+`process`, already compiled in the tree); `release.yml` (the `.deb` step,
+not yet run in any `release.yml` run) and `ci.yml` did.
+
+Run on native Ubuntu 26.04 (Node 24.12.0 on the host; Rust 1.100.1 in
+the `sotyware-rust-env` container) at `961db33`, its version files still
+at 0.1.8: `npm ci`, `npm run check` (931 files, 0 errors, 0 warnings),
+`npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D
+warnings` and the same for the test-profile build in
+`target/test-profile`, every `test:headless` guard, Vitest 494/494,
+`cargo test` (931 passed, 0 failed, 33 ignored), `npm run
+test:update-manifest` (21/21), `npm run test:deb-drop-appindicator`
+(8/8, host), `update-manifest.mjs check-key` (`3A6E8F2D58D68E0D`) and
+`release-repository --expect casualsoty/sotyware`, actionlint 1.7.12
+(passed; with ShellCheck 0.12 the same two SC2337 warnings in older
+blocks of `release.yml` and `macos.yml` as at `v0.1.8`), `npm run
+build:release -- --bundles deb` (no test build, no local path, `.deb`
+bundled). `npm run test:release-assemble` failed in the container (an
+assertion on a child's exit status, `null` for 0) and passed 5/5 on the
+host, where `ci.yml`'s Ubuntu job also runs it; the container's
+difference was not looked into. Not run: `server/`'s checks (unchanged
+since `v0.1.8`). Not done when this was written: the push, which waits
+for the maintainer's approval, the hosted runs of this commit, the tag
+and its release notes, the installation test.
+
 ### Gold syncs only from 2027-01-09 (2026-12-10)
 
 At the maintainer's request, gold waits 30 days after the privacy notice
