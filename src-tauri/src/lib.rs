@@ -45,6 +45,7 @@ pub(crate) mod account;
 mod app_menu;
 pub(crate) mod automation;
 pub(crate) mod backup;
+pub(crate) mod calendar;
 pub mod cloud;
 mod features;
 pub(crate) mod folder_sync;
@@ -611,6 +612,13 @@ pub fn run() {
             gold::gold_status,
             gold::gold_next_coin,
             gold::gold_collect,
+            calendar::calendar_status,
+            calendar::calendar_link,
+            calendar::calendar_cancel_link,
+            calendar::calendar_unlink,
+            calendar::calendar_events,
+            calendar::calendar_save_event,
+            calendar::calendar_delete_event,
         ])
         // `setup` runs exactly once, so the tray and its handlers are registered once,
         // and the mode is chosen once. Without a tray host the tray is not retried.
@@ -905,10 +913,10 @@ pub fn run() {
     // the user signs in, and release builds have no service configured.
     // Same namespace as the storage credentials (a test profile's own),
     // entries under their own prefix.
-    let secret_namespace = namespace;
+    let secrets = Arc::new(cloud::keyring::OsSecretStore::new(namespace));
     let account_service = account::AccountService::new(
         account::configured_server(),
-        Arc::new(cloud::keyring::OsSecretStore::new(secret_namespace)),
+        Arc::clone(&secrets) as Arc<dyn cloud::keyring::SecretStore>,
         storage::open_account_state(clone_dir(&data_dir)),
         Arc::clone(&app.state::<Arc<cloud::dashboard::CloudAccounts>>()),
     );
@@ -1015,6 +1023,19 @@ pub fn run() {
     account_link.with_settings(Arc::new(synced::GoldWallets(Arc::clone(&gold))));
     let _ = gold::LINK.set(Arc::clone(&gold));
     app.manage(gold);
+    // The calendar (ADR-064): the Google link in the OS credential store
+    // (same namespace, its own entry), synced with the sotyware account as
+    // a setting; linking or unlinking starts a sync. The `calendar`
+    // feature turns reading and editing events on through this link.
+    let calendar = calendar::Calendar::new(
+        calendar::google::configured(),
+        secrets,
+        Box::new(|url: &str| github_page::open_in_browser(url)),
+    );
+    calendar.on_edit(changed(&account_link));
+    account_link.with_settings(Arc::new(synced::CalendarLink(Arc::clone(&calendar))));
+    let _ = calendar::LINK.set(Arc::clone(&calendar));
+    app.manage(calendar);
     app.manage(notes);
     app.manage(automation);
     // Where the dashboard was last (ADR-040): read now, applied in `setup`
@@ -1700,6 +1721,13 @@ mod tests {
                 "allow-gold-status",
                 "allow-gold-next-coin",
                 "allow-gold-collect",
+                "allow-calendar-status",
+                "allow-calendar-link",
+                "allow-calendar-cancel-link",
+                "allow-calendar-unlink",
+                "allow-calendar-events",
+                "allow-calendar-save-event",
+                "allow-calendar-delete-event",
                 "core:window:allow-set-theme",
                 "core:window:allow-is-decorated",
             ])

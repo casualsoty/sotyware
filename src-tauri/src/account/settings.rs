@@ -14,6 +14,7 @@
 //! | `folder-sync:` | device id `/` sync id | the bucket, interval and folder name of one computer's sync |
 //! | `backup-runs:` | device id `/` job id | `{ "job", "runs": [...] }`, one computer's newest 10 finished runs |
 //! | `gold:` | device id `/` wallet id | `{ "wallet", "collected" }`, the gold one computer collected for the account (ADR-063) |
+//! | `calendar-link:` | `google` | `{ "refreshToken", "email", "linkedAtMs" }`, the account's link to Google Calendar (ADR-064) |
 //!
 //! A setting a computer never set is not exported, so a computer joining
 //! the account takes the account's settings instead of offering its
@@ -85,6 +86,7 @@ pub fn label(key: &str, data: &Value) -> Option<String> {
         "folder-sync" => "A folder sync of another computer".to_owned(),
         "backup-runs" => "The backup history of another computer".to_owned(),
         "gold" => "The gold collected on a computer".to_owned(),
+        "calendar-link" => "The link to Google Calendar".to_owned(),
         _ => return None,
     })
 }
@@ -456,6 +458,53 @@ impl SettingSource for GoldWallets {
 
     fn observe(&self, others: &BTreeMap<String, Value>) -> Result<(), String> {
         self.0.observe(others)
+    }
+
+    fn syncs_from_ms(&self) -> i64 {
+        self.0.sync_from_ms()
+    }
+}
+
+/// The account's link to Google Calendar (ADR-064): one record, so every
+/// computer of the account shows the same calendar, and unlinking on one
+/// unlinks it on all. It holds the refresh token, inside the end-to-end
+/// encrypted vault only.
+pub struct CalendarLink(pub Arc<crate::calendar::Calendar>);
+
+/// The record id of the Google link.
+pub const CALENDAR_GOOGLE: &str = "google";
+
+impl SettingSource for CalendarLink {
+    fn kind(&self) -> &'static str {
+        "calendar-link:"
+    }
+
+    fn deletes(&self) -> bool {
+        true
+    }
+
+    fn export(&self) -> Result<BTreeMap<String, Value>, String> {
+        Ok(self
+            .0
+            .synced_link()?
+            .into_iter()
+            .map(|v| (CALENDAR_GOOGLE.to_owned(), v))
+            .collect())
+    }
+
+    fn apply(&self, id: &str, data: &Value) -> Result<(), String> {
+        if id != CALENDAR_GOOGLE {
+            // A newer version's other calendar: not this version's.
+            return Ok(());
+        }
+        self.0.apply_synced_link(data)
+    }
+
+    fn remove(&self, id: &str, data: &Value) -> Result<(), String> {
+        if id != CALENDAR_GOOGLE {
+            return Ok(());
+        }
+        self.0.remove_synced_link(data)
     }
 
     fn syncs_from_ms(&self) -> i64 {

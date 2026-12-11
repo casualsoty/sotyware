@@ -124,7 +124,8 @@ browsing, transfers and the file management of ADR-026, the operation
 journal of ADR-030, the backups of ADR-031, usage and cost estimates and the
 snapshots tab of ADR-041, folder sync of ADR-043; the autoclicker and
 macros of ADR-050; the gaming notes overlay of ADR-052, with its
-notes for each program of ADR-055; and the gold of ADR-063;
+notes for each program of ADR-055; the gold of ADR-063; and the
+Google Calendar on the Overview of ADR-064;
 the example feature was removed 2026-11-15), no
 settings, no persistence other than the feature choices, the cloud storage
 accounts and their favorites and recent items, the operation journal,
@@ -135,7 +136,7 @@ state and the gold, no overwriting
 uploads (other than folder sync replacing the version it synced), ZIP downloads, permanent deletion of versions, content search, transfer queue UI or download history, no
 online-only (on-demand) files, selective folder sync, bandwidth limits or exclusion
 patterns, no background (periodic) sync of the sotyware account, no billing data from a provider, no custom Tauri events, no feature-management UI, no third-party
-plugins, and no custom command other than the 156 listed in
+plugins, and no custom command other than the 163 listed in
 [overview.md](../architecture/overview.md#components-and-boundaries).
 
 ## Validation matrix
@@ -154,6 +155,31 @@ about another.
 "Native Windows 2026-11-10" means it ran on the Windows 11 machine described below.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
+
+### Google Calendar on the Overview (2026-12-11)
+
+At the maintainer's request (ADR-064): one day of the linked Google
+Calendar on the Overview, events added, changed and deleted there, the
+link synced with the sotyware account from 2027-01-10. Not released.
+Tests (WSL2 on Windows 11, Rust 1.99.1, Node 24.22.0): `cargo fmt`,
+`cargo clippy --all-targets -- -D warnings`, `npm run test:headless`
+(Rust: 949 passed, 33 ignored; new: PKCE against RFC 7636's example, the
+sign-in address, only an answer with the sign-in's `state` counts, RFC
+3339 and dates, calendars and events read from Google's JSON with what
+may be edited, drafts checked; end to end against a fake Google in
+process: linking through the loopback redirect with an idle
+pre-connection and a wrong `state` first, reading a day with a calendar
+that fails, adding, turning all-day, a change and a deletion with an old
+etag refused, switched off, unlinking with revocation, a refused link
+asking to link again, a refused and a cancelled sign-in, no client in
+the build; against the in-process account service: the link reaches a
+second computer through the vault and unlinking there unlinks the first,
+and nothing is sent before the date), `npm run check`, Vitest (503; new:
+the status checks, local days as RFC 3339, the form's all-day days, and
+the card: hidden when off, no client, link/read/unlink, add and delete,
+read-only events, link again). Not run: against Google itself (no
+client has been created yet), the app on any desktop, Windows, macOS, a
+release build, the desktop drivers.
 
 ### Release 0.1.9 (2026-12-10)
 

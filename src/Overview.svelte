@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { listBackups, type Health, type JobStatus } from "./backup";
   import type { AccountInfo } from "./cloud";
+  import CalendarCard from "./CalendarCard.svelte";
   import { CHECK_LABELS, checkTone } from "./cloudMessages";
   import Icon from "./Icon.svelte";
   import type { Section } from "./navigation";
@@ -10,9 +11,10 @@
   import type { UpdatesModel } from "./updatesModel.svelte";
 
   // The dashboard's first page: how sotyware runs (tray or dashboard-only),
-  // and one card each for storage accounts, backups, the gaming notes
-  // overlay and updates, each leading to its page. It reads only; every
-  // action is on those pages, except showing or hiding the overlay.
+  // today's calendar (ADR-064), and one card each for storage accounts,
+  // backups, the gaming notes overlay and updates, each leading to its page.
+  // It reads only; every action is on those pages, except showing or hiding
+  // the overlay and the calendar's own (linking, editing events).
 
   type OperatingMode = "tray" | "dashboard-only";
 
@@ -120,6 +122,8 @@
   {/if}
 
   <div class="cards">
+    <CalendarCard />
+
     <section class="card summary" aria-labelledby="overview-storage">
       <div class="card-head">
         <span class="card-icon" aria-hidden="true"><Icon name="cloud" size={18} /></span>

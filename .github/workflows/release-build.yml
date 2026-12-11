@@ -83,6 +83,13 @@ jobs:
       # (refuses a test build or a binary naming this machine's paths),
       # bundles MSI and NSIS, then checks the binary again.
       - name: Build the release binary and installers
+        env:
+          # The Google client that links Google Calendar (ADR-064), compiled
+          # in; repository variables, not secrets: a desktop client's secret
+          # ships in every copy and Google treats it as public. Unset: this
+          # build cannot link a calendar.
+          SOTYWARE_GOOGLE_CLIENT_ID: ${{ vars.SOTYWARE_GOOGLE_CLIENT_ID }}
+          SOTYWARE_GOOGLE_CLIENT_SECRET: ${{ vars.SOTYWARE_GOOGLE_CLIENT_SECRET }}
         run: npm run build:release
 
       - name: Check the installers contain exactly the checked binary

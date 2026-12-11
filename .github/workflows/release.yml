@@ -316,6 +316,13 @@ jobs:
       - run: npm run check:rfd-patch
       - run: npm run check:release-binary
       - name: Build the AppImage, deb and rpm
+        env:
+          # The Google client that links Google Calendar (ADR-064), compiled
+          # in; repository variables, not secrets: a desktop client's secret
+          # ships in every copy and Google treats it as public. Unset: this
+          # build cannot link a calendar.
+          SOTYWARE_GOOGLE_CLIENT_ID: ${{ vars.SOTYWARE_GOOGLE_CLIENT_ID }}
+          SOTYWARE_GOOGLE_CLIENT_SECRET: ${{ vars.SOTYWARE_GOOGLE_CLIENT_SECRET }}
         run: npm run build:release
       - name: Collect and check the packages
         env:

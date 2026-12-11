@@ -79,7 +79,7 @@ chosen once at startup ([lifecycle.md](lifecycle.md#operating-modes)).
 
 Boundaries that hold today:
 
-- **Frontend ↔ Rust.** The frontend reaches Rust through 156 custom commands
+- **Frontend ↔ Rust.** The frontend reaches Rust through 163 custom commands
   and Tauri's window API. The commands are `operating_mode` (read-only, returns
   `"tray"` or `"dashboard-only"`), `list_features` (read-only),
   `set_feature_enabled` (switches one feature through the registry's lifecycle
@@ -166,7 +166,12 @@ Boundaries that hold today:
   [notes-overlay.md](notes-overlay.md#commands)), and the three gold
   commands of ADR-063: `gold_status`, `gold_next_coin` (Rust chooses the
   next coin and its wait), `gold_collect` (10 gold for that coin, once,
-  once it appeared; [features.md](features.md#gold-coins));
+  once it appeared; [features.md](features.md#gold-coins)), and the seven
+  calendar commands of ADR-064: `calendar_status`, `calendar_link` (Google's
+  sign-in in the browser, its answer received by Rust on 127.0.0.1),
+  `calendar_cancel_link`, `calendar_unlink`, `calendar_events` (one day),
+  `calendar_save_event` and `calendar_delete_event` (refused when the event
+  changed meanwhile; [calendar.md](calendar.md#commands));
   none returns a stored credential (a share link carries the access key
   id, never the secret), none accepts a local path, and only the folder
   sync commands return one: the sync folder the user chose, to show it. The built-in calls are Tauri's window API:

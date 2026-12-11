@@ -45,6 +45,7 @@ The app connects to other parties' servers only to do what you asked:
 | --- | --- | --- |
 | Your storage provider (Backblaze B2, Hetzner or another S3-compatible service) | when you browse, transfer, back up or sync files, and once at startup for each storage account, to check that it still connects | your IP address, your storage key's ID and the requests, under that provider's own privacy policy. sotyware sends these requests directly; they never pass through us |
 | GitHub (`github.com` and its download servers) | checks for updates, if the "update-check" feature is on, and downloads of an update you chose to install | your IP address and an ordinary download request, under GitHub's privacy policy. No identifier of your installation is sent |
+| Google (`oauth2.googleapis.com`, `www.googleapis.com`; `accounts.google.com` in your web browser) | only if you link your Google Calendar on the Overview page: when you link it, while the Overview shows your events, and when you add, change or delete an event there | Google's sign-in opens in your browser and you choose what to allow there. sotyware asks only for the list of your calendars and their events (read and change), not your Google profile, mail or contacts. Google sees your IP address, your Google account and these requests, under Google's privacy policy; sotyware sends them directly, never through us. The link (a token from Google) is kept in your operating system's credential store; unlinking asks Google to end it |
 | GitHub, in your web browser | when you click **Send feedback** or **Report a bug** in Settings › About & updates | the app only opens a page in your browser to write a GitHub issue, with sotyware's version and your operating system (for example "Windows, x86_64") filled in for a bug. Nothing is sent until you submit the issue yourself, with your GitHub account; **issues are public**, so do not put personal information, storage keys or file names you want to keep private in them |
 
 ## The sotyware account service
@@ -202,8 +203,19 @@ anyone who does not turn it on.
    amount), with that computer's name, end-to-end encrypted on your
    computer like the rest of your vault. We cannot read it. Until then
    the gold stays on each computer.
+4. **The Google Calendar link syncs.** Announced on 2026-12-11, applies
+   from 2027-01-10 for every account with sync set up; **Sync these too**
+   does not turn it on earlier. If you linked your Google Calendar in
+   sotyware, sync will also carry that link (the token Google gave, which
+   lets your other computers read and change your calendars' events, and
+   your Google address), end-to-end encrypted on your computer like the
+   rest of your vault, so your other computers show the same calendar and
+   unlinking on one unlinks it on all. We cannot read it. Until then the
+   link stays on the computer where you made it.
 
-Last changed: 2026-12-10, to announce that the gold each computer
+Last changed: 2026-12-11, to list Google among the parties the app
+connects to when you link your Google Calendar, and to announce that the
+link syncs from 2027-01-10. Before that: 2026-12-10, to announce that the gold each computer
 collected syncs from 2027-01-09 (an amount, encrypted like the rest). Before that: 2026-12-03, to announce the changes above and that
 the first can be turned on earlier;
 2026-11-25, to list the notes overlay's notes among what stays on your

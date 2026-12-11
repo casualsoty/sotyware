@@ -161,6 +161,13 @@ fn main() {
             "gold_status",
             "gold_next_coin",
             "gold_collect",
+            "calendar_status",
+            "calendar_link",
+            "calendar_cancel_link",
+            "calendar_unlink",
+            "calendar_events",
+            "calendar_save_event",
+            "calendar_delete_event",
         ]));
     if windows_msvc_target() {
         attributes = attributes

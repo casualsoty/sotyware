@@ -41,8 +41,9 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   shell (ADR-035, ADR-040), storage usage and costs (ADR-041), automatic
   account sync (ADR-042), folder sync (ADR-043), the autoclicker and macros
   (ADR-050), the gaming notes overlay with notes for each program
-  (ADR-052, ADR-053, ADR-055) and gold coins collected on the dashboard
-  (ADR-063). One line per feature, with links:
+  (ADR-052, ADR-053, ADR-055), gold coins collected on the dashboard
+  (ADR-063) and today's Google Calendar on the Overview, linked through
+  the browser and editable there (ADR-064). One line per feature, with links:
   [docs/CONTEXT.md](docs/CONTEXT.md#what-works-today). No other product
   features exist yet. What was tested where:
   [docs/status/status.md](docs/status/status.md).
@@ -87,6 +88,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
 | open note / note set (overlay) | a note with a tab in the overlay; closing the tab keeps the note / the open notes and the one shown (`NoteSet`): the general set, and one per program (ADR-055) |
 | program (overlay) / window in front | a game or other program the overlay keeps a note set for, recognised by its file name and optionally part of its window title (`Program`, in the overlay's settings) / the window that has the keyboard, as the input backend reports it (`FrontWindow`, `Backend::watch_front`); sotyware's own windows never count |
 | gold / coin / wallet | the currency collected on the dashboard, only collected, never spent (ADR-063) / one clickable gold coin worth 10 gold, chosen by Rust (`gold_next_coin`), collected once (`gold_collect`) / this computer's gold in one sotyware account: a random id and an amount that only grows, synced as a per-device record (`gold:`); gold collected signed out is *unsynced* until the next sync moves it into the wallet |
+| calendar / link (calendar) | the built-in feature `calendar` and the Overview's calendar card (ADR-064) / the refresh token Google gave for one Google account, with its address, in the OS credential store (entry `google-calendar`) and, from 2027-01-10, the vault record `calendar-link:google`; never a sotyware account or a storage account |
 | update manifest / version floor | `sotyware-update.json`, the minisign-signed description of a release (version, channel, per-platform installer URL, signature and SHA-256) / the highest version a verified manifest ever offered this installation; anything lower is refused as a replay (ADR-033) |
 
 Use these words consistently in code, UI, commits and docs. Docs use British
@@ -123,7 +125,7 @@ Declared ranges are in the manifests; resolved versions are from the lockfiles
 | `zbus` (Linux only) | through `ksni` and the single-instance plugin; also a Linux-only direct dependency `5` (no features, to name its error types) | 5.19.0 |
 | `aws-sdk-s3` (no default features; `rt-tokio`, `http-1x`; cloud storage proof of concept) | `1` | 1.102.0 (newest supporting Rust 1.90) |
 | `aws-smithy-http-client` (feature `rustls-ring`: rustls on ring, not aws-lc-rs) | `1` | 1.1.9 |
-| `tokio` (`fs`, `io-util`, `sync`, `rt`, `time`; already in the tree through Tauri) | `1` | 1.54.1 |
+| `tokio` (`fs`, `io-util`, `net`, `sync`, `rt`, `time`; already in the tree through Tauri; `net` for the calendar's loopback redirect, ADR-064, already compiled through reqwest and hyper) | `1` | 1.54.1 |
 | `http-body` (the upload request body's `Body` trait, ADR-021; already in the tree through `aws-sdk-s3` and hyper) | `1` | 1.1.0 |
 | `sha2` (already in the tree through Tauri) | `0.10` | 0.10.9 |
 | `serde_json` (already in the tree through Tauri; backup manifests and job configurations, ADR-031, and the recorder) | `1` | 1.0.154 |
@@ -400,6 +402,17 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   page side `src/goldModel.svelte.ts`, `src/GoldCoins.svelte` (the coin
   layer in `App.svelte`), `src/GoldCoin.svelte` and the amount in
   `src/Sidebar.svelte`.
+- **Calendar** (ADR-064, [calendar.md](docs/architecture/calendar.md)):
+  `src-tauri/src/calendar/` (`model.rs` pure rules: PKCE, the sign-in
+  address and its loopback answer, Google's calendars and events, what may
+  be edited, drafts; `google.rs`: HTTPS to Google's token endpoint and
+  Calendar API v3, the client compiled in from
+  `SOTYWARE_GOOGLE_CLIENT_*`; `mod.rs`: `Calendar` managed state, the
+  sign-in on a port of 127.0.0.1, seven commands), the link in the OS
+  credential store (entry `google-calendar`) and as the setting source
+  `account::settings::CalendarLink` (from 2027-01-10), the built-in
+  feature `calendar` (on by default); page side `src/calendar.ts` and
+  `src/CalendarCard.svelte` on the Overview.
 - **macOS menu bar** (ADR-037): `src-tauri/src/app_menu.rs` (Quit ⌘Q
   through `AppControl::quit`, Edit for the webview's clipboard keys,
   Window); `RunEvent::Reopen` (Dock click) shows the dashboard; credentials
@@ -418,7 +431,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/Account.svelte`, `src/Updates.svelte`, `src/Autoclicker.svelte` and
   its tabs;
   pure list logic in `src/fileList.ts`). Its only access to Rust is the
-  156 custom commands listed in
+  163 custom commands listed in
   [overview.md](docs/architecture/overview.md#components-and-boundaries)
   (one `allow-<command>` permission each in
   `src-tauri/capabilities/default.json`; the overlay's window gets its
@@ -428,8 +441,8 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   in `src/features.ts`, `src/cloud.ts`, `src/cloudFiles.ts`,
   `src/cloudRecovery.ts`, `src/cloudUsage.ts`, `src/backup.ts`,
   `src/account.ts`, `src/updates.ts`, `src/folderSync.ts`,
-  `src/githubPage.ts`, `src/automation.ts`, `src/notesOverlay.ts` and
-  `src/gold.ts`) and
+  `src/githubPage.ts`, `src/automation.ts`, `src/notesOverlay.ts`,
+  `src/gold.ts` and `src/calendar.ts`) and
   the window calls granted at runtime (tray mode: `hide()`, `setTheme()`,
   `isDecorated()`; Windows: the title bar's controls, capability
   `window-controls`, ADR-040). No other custom command, no custom events
@@ -485,11 +498,14 @@ console snapshots (no API), Windows 11 Snap Layouts on the page's maximize
 button, custom event, background (periodic) sync of the sotyware account, an
 input backend for macOS or Wayland, typing text as text, scheduled or
 conditional automation (screen content, variables), relative mouse movement
-for games, spending gold or anything to buy with it, several overlay windows, images or timers in notes, see-through
+for games, spending gold or anything to buy with it, calendars other
+than Google Calendar, a calendar view other than one day on the
+Overview, inviting guests, reminders or recurrence rules edited in
+sotyware, several overlay windows, images or timers in notes, see-through
 windows or shortcuts for the overlay on macOS, following the program in
 front on Wayland or macOS, programs recognised by anything but the
 window in front (processes running, launch commands), or custom command
-besides the 156 listed above. Never describe these as existing.
+besides the 163 listed above. Never describe these as existing.
 
 ## Coding conventions
 
@@ -608,7 +624,8 @@ Every coding agent must:
    (`Program`, `NoteSet`, `SetKey`) and `placement`, `FrontWindow`/
    `FrontEvent` with `Backend::watch_front`/`track_window`, and
    `automation::claims` (notes overlay), `Gold`/`GoldStore`/`GoldModel`
-   (gold),
+   (gold), `Calendar`/`Link`/`GoogleConfig` and the calendar `model`
+   (calendar),
    `Updates`/`release_resources` (updates), `WindowStates`/`window_state`
    and `title_bar` (placement and Windows chrome), `StorageUsage`/`usage`
    and `pricing` (usage and estimates), the frontend shell and design

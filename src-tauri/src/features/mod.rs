@@ -12,6 +12,7 @@
 
 mod autoclicker;
 mod backup;
+mod calendar;
 mod folder_sync;
 mod gold;
 mod notes_overlay;
@@ -39,6 +40,7 @@ pub fn builtin() -> Vec<Box<dyn Feature>> {
         Box::new(autoclicker::Autoclicker),
         Box::new(notes_overlay::NotesOverlay),
         Box::new(gold::GoldCoins),
+        Box::new(calendar::CalendarFeature),
     ]
 }
 

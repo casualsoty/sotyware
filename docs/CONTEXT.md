@@ -58,7 +58,7 @@ does not work is in [limitations.md](status/limitations.md).
   `FeatureRegistry` with per-feature error isolation, switched from
   Settings; each choice saved in `preferences.sqlite3`. Features:
   `backup-scheduler`, `update-check`, `folder-sync`, `autoclicker` (off by
-  default), `notes-overlay` (off by default), `gold-coins`. A corrupt or newer database
+  default), `notes-overlay` (off by default), `gold-coins`, `calendar`. A corrupt or newer database
   is left untouched and defaults are used.
 - **Cloud storage** ([cloud-storage.md](architecture/cloud-storage.md),
   [cloud-providers.md](architecture/cloud-providers.md), ADR-016 to
@@ -148,6 +148,15 @@ does not work is in [limitations.md](status/limitations.md).
   signed out, it stays on the computer until the next sync with an
   account. Syncs only from 2027-01-09 (privacy notice). Cannot be spent. Feature `gold-coins`.
   Released in `v0.1.9` (2026-12-10).
+- **Calendar** (ADR-064, [calendar.md](architecture/calendar.md)): one
+  day of the user's Google Calendar on the Overview, today first; events
+  added, changed (never over a change made elsewhere: `etag`) and deleted
+  there. Linked through Google's sign-in in the browser, answered on a
+  port of 127.0.0.1; the token in the OS credential store and, signed in,
+  in the encrypted vault from 2027-01-10 (privacy notice). Needs the
+  maintainer's Google client compiled in
+  ([google-calendar.md](development/google-calendar.md)); run against a
+  fake Google only. Feature `calendar`.
 - **Feedback links** (ADR-049): GitHub issue forms and the privacy notice
   opened in the browser from Rust.
 
@@ -185,7 +194,7 @@ Full map: [repository-map.md](architecture/repository-map.md).
   `tray::unavailable_reason()` (Linux, typed `ksni`/`zbus` errors) may
   select dashboard-only mode; every other error stays fatal. No retries or
   polling.
-- The frontend reaches Rust only through **156 custom commands** (listed in
+- The frontend reaches Rust only through **163 custom commands** (listed in
   [overview.md](architecture/overview.md#components-and-boundaries)), one
   `allow-<command>` permission each, no `dialog:`/`fs:`/`updater:`
   permission and no custom events (progress goes over per-call channels),

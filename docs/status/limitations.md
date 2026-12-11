@@ -1488,6 +1488,38 @@ server only; no real provider was asked.
   drivers' clicks by screen position are never taken by a coin. No desktop
   driver tests the coins.
 
+## Calendar (ADR-064)
+
+- **Never run against Google.** No Google client exists yet: until the
+  maintainer creates one and sets the repository variables
+  ([google-calendar.md](../development/google-calendar.md)), every build
+  says it cannot link a calendar. Tested against a fake Google only.
+- **While Google has not verified the app** (sensitive scopes), only the
+  test users listed in the Google project (at most 100) can link, Google
+  shows them an "unverified app" warning, and Google ends their link
+  after 7 days: the card then asks to link again.
+- **Google Calendar only**, one Google account at a time, one day at a
+  time on the Overview; at most 20 calendars (the primary one and those
+  shown in Google Calendar) and 250 events each.
+- **Editing is title, days and times, location and description.** No
+  guests, reminders, colours, attachments, video links or recurrence
+  rules; a change to a repeating event changes one occurrence. Events
+  the user may not change (invitations, birthdays, working locations,
+  events from Gmail, read-only calendars) open read only. An event
+  changed elsewhere since it was read is refused, not merged: reload.
+- **No reading in the background**: the day is read when the Overview
+  opens, when the dashboard becomes visible again and on **Refresh**; no
+  reminder or notification.
+- **The link syncs only from 2027-01-10** (the privacy notice's date),
+  even for accounts that turned on "Sync these too", and then only when
+  the account syncs everything (ADR-060). Until then each computer links
+  on its own. A computer that unlinks while another, not yet synced,
+  links a different Google account: the vault's link wins.
+- **The linking port and the browser.** The sign-in opens the default
+  browser; a browser that cannot reach 127.0.0.1 (some sandboxed or
+  remote browsers) never comes back, and linking ends after five minutes.
+  A test-profile build never opens a browser (it records the address).
+
 ## Dashboard (ADR-035)
 
 - **The theme's first paint uses the webview's copy:** it lives in the

@@ -47,6 +47,7 @@ pub const KNOWN_KINDS: &[&str] = &[
     "folder-sync:",
     "backup-runs:",
     "gold:",
+    "calendar-link:",
     "sync-more:",
 ];
 /// The kinds whose records refer to sync items (ADR-056).
@@ -66,6 +67,7 @@ pub const SETTING_KINDS: &[&str] = &[
     "folder-sync:",
     "backup-runs:",
     "gold:",
+    "calendar-link:",
     // Two computers turning it on at once agree; no conflict copy.
     "sync-more:",
 ];

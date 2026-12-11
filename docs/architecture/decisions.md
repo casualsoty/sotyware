@@ -3693,3 +3693,89 @@ and the sidebar's amount. Three commands: `gold_status`,
   The privacy notice announces gold as its own change, applying from
   2027-01-09; the Account page's "Sync these too" does not list it,
   because it cannot turn it on earlier.
+
+## ADR-064: Google Calendar is linked through the browser and its link synced as a setting
+
+Status: Accepted (2026-12-11). Code: `src-tauri/src/calendar/`
+(`model.rs` pure rules, `google.rs` HTTPS to Google, `mod.rs`: `Calendar`
+managed state and seven commands), `src-tauri/src/features/calendar.rs`
+(feature `calendar`), `account::settings::CalendarLink`; page side
+`src/calendar.ts` and `src/CalendarCard.svelte` on the Overview. Commands:
+`calendar_status`, `calendar_link`, `calendar_cancel_link`,
+`calendar_unlink`, `calendar_events`, `calendar_save_event`,
+`calendar_delete_event`. Details: [calendar.md](calendar.md).
+
+- **Context:** the maintainer asked for today's calendar on the Overview
+  page, from their Google Calendar, linked with sotyware and with the
+  sotyware account, and for editing events in sotyware if possible.
+  Google's API needs an OAuth 2.0 client of the maintainer's Google Cloud
+  project and the user's consent; its token gives access to the user's
+  calendars, so it is a credential.
+- **Decision:**
+  - *Linking.* OAuth 2.0 for installed apps: Rust opens Google's sign-in
+    in the default browser (as the feedback links, ADR-049) with a PKCE
+    challenge and a random `state`, and receives Google's answer on a
+    port of 127.0.0.1 opened for that sign-in only (Google's "loopback IP
+    address" redirect for desktop clients). Only a request with that
+    `state` ends it; each connection is served on its own task, so a
+    browser's idle pre-connection cannot hold it up. Five minutes at
+    most; the user can cancel. Rust exchanges the code for a refresh
+    token. The page never sees a code or a token.
+  - *Scopes:* `calendar.calendarlist.readonly` (which calendars there are
+    and which the user shows) and `calendar.events` (their events, read
+    and write). Not the Google profile (the primary calendar's id gives
+    the address shown), not the calendars' settings or sharing.
+  - *The link* (refresh token, the Google account's address, when) is
+    kept in the OS credential store as entry `google-calendar` beside the
+    account's (ADR-017, ADR-032), never in a file; access tokens stay in
+    memory. Unlinking asks Google to revoke the token, then forgets it.
+  - *With the sotyware account,* the link is a setting record
+    `calendar-link:google` (ADR-058) holding the refresh token, inside the
+    end-to-end encrypted vault: the account's other computers show the
+    same calendar without linking again, and unlinking on one (a deleted
+    record) unlinks on all. Linking or unlinking starts a sync (ADR-057).
+    It syncs from `calendar::SYNC_FROM_MS`, 2027-01-10 00:00 UTC, 30 days
+    after the privacy notice announced it on 2026-12-11, as the notice in
+    force promises; from then on only when the account syncs everything
+    (ADR-060), as gold (ADR-063).
+  - *Reading.* One day at a time (the page's local day as RFC 3339 times,
+    at most 31 days), the primary calendar and those the user shows in
+    Google Calendar, at most 20 calendars and 250 events each, recurring
+    events expanded. A calendar that cannot be read is named, the others
+    shown.
+  - *Editing.* Add, change (PATCH) and delete through Google, a change or
+    deletion with the event's `etag` in `If-Match`: an event changed
+    elsewhere meanwhile is refused (412), never overwritten, as sotyware
+    never overwrites files (ADR-021, ADR-026). Only events the user may
+    change are editable: in a calendar they own or write, organised by
+    that calendar (or whose guests may change it), of the plain kind
+    (not birthdays, working locations, events from Gmail), not locked.
+    A change to one occurrence of a repeating event changes that one only.
+  - *The client* (id and secret of a "Desktop app" client) is compiled in
+    from `SOTYWARE_GOOGLE_CLIENT_ID` and `SOTYWARE_GOOGLE_CLIENT_SECRET`
+    (repository variables in the release workflows: Google treats a
+    desktop client's secret as public, it ships in every copy; PKCE
+    protects the sign-in). Without them the card says this build cannot
+    link. Debug and test-profile builds also read them, and Google's
+    addresses, from the environment (tests, development).
+  - *Feature* `calendar` ("Calendar", on by default): reading and editing
+    only while it runs; the status, linking and unlinking always.
+- **Rejected:** a server-side link at the account service (the service
+  would hold a token to the user's calendars it could read; the vault
+  keeps it unreadable to us); a per-computer link only (the maintainer
+  asked for it with the account); a custom URL scheme redirect (needs
+  registration per platform, and any app can claim a scheme); the
+  read-only scope (no editing); `calendar` (full) scope (more than
+  needed: sharing and settings); ICS subscription URLs (read only, and a
+  secret address that cannot be revoked per app); overwriting on a
+  conflict.
+- **Consequences:** seven commands more (163), one credential store
+  entry, one vault kind (`calendar-link:`, in `KNOWN_KINDS` and
+  `SETTING_KINDS`; older versions keep it as an unknown kind), tokio's
+  `net` feature (already compiled in the tree through reqwest and hyper).
+  The app now connects to Google (`accounts.google.com` in the browser,
+  `oauth2.googleapis.com`, `www.googleapis.com`) when the user links a
+  calendar and while the card shows it: listed in the privacy notice.
+  Until the maintainer's Google project is verified by Google for these
+  scopes, at most 100 test users can link and Google ends their links
+  after 7 days ([limitations.md](../status/limitations.md#calendar-adr-064)).

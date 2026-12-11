@@ -28,6 +28,7 @@ const AUTOMATION_CMD = "automation_status"; // the autoclicker's state for the s
 const AUTOMATION_WATCH_CMD = "watch_automation"; // its live updates on a channel
 const THEME_CMD = "appearance_theme"; // the theme Rust keeps and the account syncs (ADR-058); tested in theme.test.ts
 const GOLD_CMD = "gold_status"; // the sidebar's gold (ADR-063); tested in goldModel.test.ts
+const CALENDAR_CMD = "calendar_status";
 const GOLD_NEXT_CMD = "gold_next_coin";
 const GOLD_COLLECT_CMD = "gold_collect";
 const OVERLAY_WATCH_CMD = "watch_overlay"; // the notes overlay's state for Settings and the Overview (ADR-052); tested in NotesOverlaySettings.test.ts
@@ -230,12 +231,13 @@ function hideCalls(): IpcCall[] {
 }
 
 describe("dashboard in tray mode", () => {
-  it("asks Rust for the mode, the accounts, the backups, the theme, the update and account status once each, and nothing else", async () => {
+  it("asks Rust for the mode, the accounts, the backups, the calendar, the theme, the update and account status once each, and nothing else", async () => {
     await render();
     expect(sentCommands()).toEqual([
       ACCOUNT_CMD,
       THEME_CMD,
       AUTOMATION_CMD,
+      CALENDAR_CMD,
       GOLD_CMD,
       BACKUPS_CMD,
       ACCOUNTS_CMD,
@@ -379,6 +381,7 @@ describe("dashboard in dashboard-only mode", () => {
       ACCOUNT_CMD,
       THEME_CMD,
       AUTOMATION_CMD,
+      CALENDAR_CMD,
       GOLD_CMD,
       BACKUPS_CMD,
       ACCOUNTS_CMD,

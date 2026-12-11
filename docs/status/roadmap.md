@@ -333,6 +333,20 @@ public ACLs do not).
   windows through Tauri's private API, a shortcut backend, the window in
   front), images in notes, timers.
 
+## Calendar (after ADR-064)
+
+- Create the Google client and set the repository variables
+  ([google-calendar.md](../development/google-calendar.md)), then link a
+  real Google Calendar on Windows 11 and run the card's actions against
+  Google.
+- Google's verification of the app for its two scopes (privacy notice,
+  homepage, a video of the sign-in), so links no longer end after 7 days
+  and more than 100 people can link.
+- A desktop driver that links through a fake Google (the test-profile
+  build records the sign-in address; the driver answers the redirect).
+- Possible later work, each a decision of its own: a week view, more than
+  one Google account, other calendars (CalDAV, Microsoft), reminders.
+
 ## Known follow-ups (not started, no design yet)
 
 - WebKit's web process crashes as sotyware quits, in Mesa's and libEGL's

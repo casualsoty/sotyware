@@ -121,6 +121,7 @@ struct Device {
     syncs: Arc<crate::folder_sync::FolderSyncs>,
     backups: Arc<crate::backup::Backups>,
     gold: Arc<crate::gold::Gold>,
+    calendar: Arc<crate::calendar::Calendar>,
     _dir: TempDir,
 }
 
@@ -252,6 +253,15 @@ fn device(service: &Service, name: &str) -> Device {
     // before sets it back.
     gold.set_sync_from(0);
     svc.with_settings(Arc::new(settings::GoldWallets(Arc::clone(&gold))));
+    // The calendar link (ADR-064), without Google: the tests link it
+    // themselves. It syncs, as from 2027-01-10.
+    let calendar = crate::calendar::Calendar::new(
+        None,
+        Arc::clone(&secrets) as Arc<dyn crate::cloud::keyring::SecretStore>,
+        Box::new(|_: &str| Ok(())),
+    );
+    calendar.set_sync_from(0);
+    svc.with_settings(Arc::new(settings::CalendarLink(Arc::clone(&calendar))));
     // As in `run()`: the user's changes start a sync shortly after.
     svc.set_change_delay(std::time::Duration::from_millis(300));
     // Everything syncs, as from 2027-01-02 (ADR-060); the tests of the
@@ -278,6 +288,7 @@ fn device(service: &Service, name: &str) -> Device {
         syncs,
         backups,
         gold,
+        calendar,
         _dir: dir,
     }
 }
@@ -1640,4 +1651,68 @@ async fn from_the_date_everything_syncs_without_being_turned_on() {
     b.svc.unlock(&rk).await.unwrap();
     assert_eq!(b.notes(), a.notes());
     assert!(!vault_doc(&b).records.contains_key(SYNC_MORE_KEY));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_calendar_link_is_the_accounts_and_unlinking_on_one_computer_unlinks_all() {
+    let s = service().await;
+    let (a, b) = (device(&s, "a"), device(&s, "b"));
+    signed_up(&s, &a).await;
+    let rk = a.svc.set_up_sync().await.unwrap();
+    a.calendar.set_link(Some(crate::calendar::Link {
+        refresh: zeroize::Zeroizing::new("rt-a".into()),
+        email: "a@example.com".into(),
+        linked_at_ms: 1,
+    }));
+    a.svc.sync().await.unwrap();
+    let doc = vault_doc(&a);
+    let rec = &doc.records["calendar-link:google"];
+    assert_eq!(
+        rec.data["refreshToken"], "rt-a",
+        "inside the encrypted vault"
+    );
+    // B joins the account: the same calendar, without linking.
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(b.calendar.status().email.as_deref(), Some("a@example.com"));
+    // Unlinked on B: gone on A at its next sync.
+    b.calendar.unlink().await.unwrap();
+    b.svc.sync().await.unwrap();
+    a.svc.sync().await.unwrap();
+    assert_eq!(a.calendar.status().email, None);
+    assert!(
+        vault_doc(&a)
+            .records
+            .get("calendar-link:google")
+            .is_none_or(|r| r.deleted)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_calendar_link_stays_on_its_computer_until_its_date() {
+    let s = service().await;
+    let (a, b) = (device(&s, "a"), device(&s, "b"));
+    for d in [&a, &b] {
+        d.calendar.set_sync_from(i64::MAX);
+    }
+    signed_up(&s, &a).await;
+    let rk = a.svc.set_up_sync().await.unwrap();
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+    a.calendar.set_link(Some(crate::calendar::Link {
+        refresh: zeroize::Zeroizing::new("rt-a".into()),
+        email: "a@example.com".into(),
+        linked_at_ms: 1,
+    }));
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(b.calendar.status().email, None);
+    assert!(
+        !vault_doc(&a)
+            .records
+            .keys()
+            .any(|k| k.starts_with("calendar-link:")),
+        "nothing about the calendar is sent"
+    );
 }

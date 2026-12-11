@@ -35,7 +35,11 @@ the shortcuts are unregistered and the window destroyed, the notes stay;
 at exit the window is left to the process (see
 [notes-overlay.md](notes-overlay.md#lifecycle)), and `gold-coins` ("Gold
 coins", on by default, 2026-12-10, ADR-063), which lets gold coins appear
-on the dashboard ([below](#gold-coins)).
+on the dashboard ([below](#gold-coins)), and `calendar` ("Calendar", on
+by default, 2026-12-11, ADR-064), which lets the Overview show and edit
+the linked Google Calendar's events; switched off, the card is hidden and
+no event is read or changed, the link stays
+([calendar.md](calendar.md#feature)).
 The `example` feature of sotyware 0.1.0, which did nothing visible, was
 removed on 2026-11-15: Settings › Features no longer lists it, and the
 desktop tests switch "Scheduled backups" instead (with no backup job it

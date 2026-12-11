@@ -23,6 +23,7 @@ and the [journal](../status/journal.md), not here.
 | Recovery key | Only where the user keeps it (printed, password manager) | Unlocks the vault on a device that has no enrolled key |
 | sotyware account password | User's memory/password manager; Argon2id hash on the server | Signs in; never decrypts the vault |
 | Session tokens | Refresh token in the OS credential store; access token in memory | Act as the user towards the account service |
+| Google Calendar link (ADR-064) | Refresh token in the OS credential store (entry `google-calendar`); access token in memory; inside the encrypted vault from 2027-01-10 when sync is on | Reads and changes the events of every calendar of that Google account (not its mail, contacts or profile) until revoked |
 | Update signing key | Release maintainer's secret storage / CI secret (not in the repository) | Whoever holds it can ship code to every installation |
 | Local databases | App local data folder (`%LOCALAPPDATA%\com.sotyware.desktop`, `~/.local/share/com.sotyware.desktop`) | Configuration, favorites, journal, backup history; no secrets |
 | Recorded macros (ADR-050) | `automation.sqlite3` in the same folder; export files where the user saves them | Whatever the user typed while recording, in plain text (a password typed then is in the macro) |
@@ -299,6 +300,25 @@ and the [journal](../status/journal.md), not here.
   the mode shortcut (Wayland, macOS, a chord another program holds) only
   sotyware's window switches the overlay back. On X11 the window manager
   decides which window gets the keyboard back.
+
+### The calendar's sign-in and link (ADR-064)
+
+- *Threat:* another program or a web page answers the loopback redirect
+  first, or reads the code; the token leaks; a change overwrites an edit
+  made elsewhere.
+- *Controls:* the port is on 127.0.0.1 only, open only while a sign-in
+  waits (five minutes at most), and only an answer carrying that
+  sign-in's random `state` counts; the code is useless without the PKCE
+  verifier, which never leaves Rust. The page never receives a code or a
+  token. Tokens go only to Google's fixed HTTPS addresses (no redirects
+  followed); the refresh token is in the OS credential store and, synced,
+  inside the vault (the service cannot read it). Unlinking revokes it at
+  Google. Changes and deletions carry the event's `etag`.
+- *Residual:* a local process of the same user can read the credential
+  store entry, as it can every other one (see below). Anyone who can
+  unlock the vault (an enrolled device, the recovery key) gets the
+  calendar link. The desktop client's id and secret are public by design;
+  another program could pose as sotyware at Google's consent screen.
 
 ### Another user on the same computer
 

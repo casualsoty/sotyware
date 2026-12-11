@@ -271,6 +271,12 @@ jobs:
         env:
           SIGNED: ${{ steps.sign.outputs.signed }}
           IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          # The Google client that links Google Calendar (ADR-064), compiled
+          # in; repository variables, not secrets: a desktop client's secret
+          # ships in every copy and Google treats it as public. Unset: this
+          # build cannot link a calendar.
+          SOTYWARE_GOOGLE_CLIENT_ID: ${{ vars.SOTYWARE_GOOGLE_CLIENT_ID }}
+          SOTYWARE_GOOGLE_CLIENT_SECRET: ${{ vars.SOTYWARE_GOOGLE_CLIENT_SECRET }}
         run: |
           set -eu
           if [ "$SIGNED" = "true" ]; then export APPLE_SIGNING_IDENTITY="$IDENTITY"; fi
