@@ -33,7 +33,8 @@ Where things are. Generated and ignored paths are listed in
 │   ├── App.svelte            The shell (ADR-035, docs/architecture/frontend.md): sidebar + main area, navigation state, update notification, keyboard shortcuts
 │   ├── Sidebar.svelte        Sections, storage accounts (open their bucket), the gold, Account and Settings
 │   ├── GoldCoins.svelte      The gold coin on top of the dashboard (ADR-063): one at a time, at a random spot, until clicked
-│   ├── GoldCoin.svelte       The gold coin drawn in SVG (the sidebar's and the clickable one)
+│   ├── GoldCoin.svelte       The gold coin picture from assets/gold/coin.png (the sidebar's and the clickable one)
+│   ├── assets/gold/          coin.png, the gold coin picture, and its README.md: source
 │   ├── gold.ts               Typed wrappers of the three gold commands (ADR-063)
 │   ├── calendar.ts           Typed wrappers of the seven calendar commands and the local date helpers (ADR-064)
 │   ├── CalendarCard.svelte   The Overview's calendar: link, one day's events, the event editor (ADR-064, docs/architecture/calendar.md) (+ CalendarCard.test.ts)

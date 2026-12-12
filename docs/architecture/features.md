@@ -316,7 +316,8 @@ sotyware account, and one *wallet* per account this computer collected
 for (a random id, an amount that only grows). The sidebar shows the gold
 of the account signed in (the unsynced gold plus every wallet of the
 account, each at the highest amount known) or, signed out, the unsynced
-gold, with a coin drawn in `src/GoldCoin.svelte`.
+gold, with the coin picture (`src/assets/gold/coin.png`) shown by
+`src/GoldCoin.svelte`.
 
 - **Coins.** While the feature runs, the page (`src/goldModel.svelte.ts`)
   asks `gold_next_coin`; Rust answers with a coin id and a wait drawn
