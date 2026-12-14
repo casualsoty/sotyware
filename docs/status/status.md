@@ -191,6 +191,22 @@ Not run: the app on any desktop, the backup of the maintainer's real
 folders, Backblaze, the game closing (waiting for its process was tested
 with another process only), a release build, the desktop drivers.
 
+Then, the same day: the form asks for the bucket and the folder in it
+(no bucket chosen for the user, a folder picker over the chosen bucket),
+and every backup lists the stored blobs once per run and per quick
+verification instead of a `HeadObject` per blob (ADR-065: the
+maintainer's folders, 3,942 files and 413 MB as listed on their Windows
+11 by `what_a_backup_would_keep_here`, would have needed about 15,000
+class B transactions for the first backup and 3,900 per later run).
+Tests (WSL2): clippy, the backup, Guild Wars 2 and account tests (95),
+Vitest for the Backups page (14), and
+`gw2_backup_scenario_against_the_test_server`: two runs, the second
+sending no file, at most two `HeadObject` per new file, a byte-identical
+restore and a cleanup leaving nothing. Not passed at Backblaze yet: on native Windows 11 the first
+attempt of `backblaze_b2_gw2_backup` stopped at its first request, the
+check that the run prefix is empty, because Backblaze no longer accepts
+the write key in `b2.xml` (`InvalidAccessKeyId`); nothing was written.
+
 ### Release 0.1.10 (2026-12-14)
 
 **`v0.1.10` is published**, with today's Google Calendar on the Overview

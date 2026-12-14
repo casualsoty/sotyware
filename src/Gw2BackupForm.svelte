@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { findGw2Folders, saveGw2BackupJob, type Gw2Folders, type Gw2JobInput, type JobConfig } from "./backup";
   import type { AccountInfo } from "./cloud";
+  import CloudFolderPicker from "./CloudFolderPicker.svelte";
   import { describeOperationError } from "./cloudMessages";
 
   // The Guild Wars 2 backup's form (ADR-065): the game's add-ons and their
@@ -24,7 +25,8 @@
     return {
       id: job?.id ?? null,
       name: job?.name ?? "Guild Wars 2",
-      destinationAccount: job?.destination.account ?? accounts[0]?.id ?? "",
+      // A new backup asks: no bucket is chosen for the user.
+      destinationAccount: job?.destination.account ?? "",
       destinationPrefix: job?.destination.prefix ?? "guild-wars-2/",
       keybinds: p?.keybinds ?? true,
       graphics: p?.graphics ?? true,
@@ -41,6 +43,15 @@
   let foldersError = $state<string | null>(null);
   let saving = $state(false);
   let error = $state<string | null>(null);
+  let browsing = $state(false);
+
+  const destination = $derived(accounts.find((a) => a.id === form.destinationAccount) ?? null);
+
+  /** The folder as the backup keeps it: empty, or ending in "/". */
+  function folderOf(text: string): string {
+    const t = text.trim().replace(/^\/+/, "");
+    return t === "" || t.endsWith("/") ? t : `${t}/`;
+  }
 
   // The game folder the job keeps, else the one Rust found.
   const install = $derived(job?.folders?.roots.find((r) => r.name === "install")?.path ?? folders?.install ?? null);
@@ -57,10 +68,14 @@
   });
 
   async function save(chooseInstall: boolean): Promise<void> {
+    if (form.destinationAccount === "") {
+      error = "Choose the bucket to store your Guild Wars 2 data in.";
+      return;
+    }
     saving = true;
     error = null;
     try {
-      const saved = await saveGw2BackupJob({ ...form, chooseInstall });
+      const saved = await saveGw2BackupJob({ ...form, destinationPrefix: folderOf(form.destinationPrefix), chooseInstall });
       if (saved !== null) {
         onsaved(saved);
       }
@@ -152,12 +167,24 @@
       <p class="hint">While scheduled backups are on in Settings › Features. You can always click “Back up now”.</p>
     {/if}
 
-    <label for="gw2-dest">Back up to</label>
-    <select id="gw2-dest" value={form.destinationAccount} onchange={(e) => (form.destinationAccount = e.currentTarget.value)}>
-      {#each accounts as a (a.id)}<option value={a.id}>{a.label} ({a.bucket})</option>{/each}
+    <label for="gw2-dest">Bucket to store your Guild Wars 2 data in</label>
+    <select id="gw2-dest" required value={form.destinationAccount} onchange={(e) => (form.destinationAccount = e.currentTarget.value)}>
+      <option value="" disabled>Choose a bucket…</option>
+      {#each accounts as a (a.id)}<option value={a.id}>{a.bucket} ({a.label})</option>{/each}
     </select>
-    <label for="gw2-dest-prefix">Folder for the backup</label>
-    <input id="gw2-dest-prefix" type="text" bind:value={form.destinationPrefix} spellcheck="false" />
+    <label for="gw2-dest-prefix">Folder in that bucket</label>
+    <div class="folder-row">
+      <input id="gw2-dest-prefix" type="text" bind:value={form.destinationPrefix} spellcheck="false" placeholder="empty for the bucket's top" />
+      <button type="button" disabled={destination === null} onclick={() => (browsing = true)}>Browse…</button>
+    </div>
+    <p class="hint" data-destination>
+      {#if destination}
+        Stored in <span class="path">{destination.bucket}/{folderOf(form.destinationPrefix)}</span>: the backup's snapshots and the
+        files' content, next to nothing else of yours.
+      {:else}
+        Choose the bucket first. A storage account in Cloud Storage gives one bucket each.
+      {/if}
+    </p>
 
     <fieldset class="retention">
       <legend>Keep snapshots (0 everywhere keeps all)</legend>
@@ -182,6 +209,23 @@
     </div>
   </fieldset>
 </form>
+
+{#if browsing && destination}
+  <CloudFolderPicker
+    account={destination}
+    bucket={destination.bucket ?? ""}
+    title="Store the Guild Wars 2 backup in…"
+    confirm="Use this folder"
+    start=""
+    startCrumbs={[]}
+    moving={[]}
+    onchoose={(prefix) => {
+      form.destinationPrefix = prefix;
+      browsing = false;
+    }}
+    onclose={() => (browsing = false)}
+  />
+{/if}
 
 <style>
   .gw2-form {
@@ -233,6 +277,15 @@
     font-weight: var(--weight-medium);
     margin-top: var(--space-3);
     margin-bottom: var(--space-1);
+  }
+
+  .folder-row {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .folder-row input {
+    flex: 1;
   }
 
   .gw2-form input[type="text"],

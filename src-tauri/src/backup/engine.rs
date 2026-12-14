@@ -657,6 +657,14 @@ pub async fn run(ctx: &mut Ctx<'_>, source: &Source<'_>, job: &JobConfig) -> Run
     let mut entries = plan.unchanged;
     let total = plan.transfer.len() as u64;
     let mut failed = false;
+    let mut stored = if total == 0 {
+        Stored::new()
+    } else {
+        match stored_blobs(ctx).await {
+            Ok(s) => s,
+            Err(e) => return stop(report, e),
+        }
+    };
     for (i, l) in plan.transfer.into_iter().enumerate() {
         if ctx.cancel.is_cancelled() {
             return stop(report, StorageError::Cancelled);
@@ -668,8 +676,8 @@ pub async fn run(ctx: &mut Ctx<'_>, source: &Source<'_>, job: &JobConfig) -> Run
             bytes: report.stats.transferred_bytes,
         });
         let result = match source {
-            Source::Bucket(b) => transfer_one(ctx, b, &l).await,
-            Source::Folders(f) => transfer_file(ctx, f, &l).await,
+            Source::Bucket(b) => transfer_one(ctx, &mut stored, b, &l).await,
+            Source::Folders(f) => transfer_file(ctx, &mut stored, f, &l).await,
         };
         match result {
             Ok(Some((entry, sent))) => {
@@ -767,6 +775,46 @@ pub async fn run(ctx: &mut Ctx<'_>, source: &Source<'_>, job: &JobConfig) -> Run
 /// Whether the blob for `sha256` exists at the destination with that
 /// content's size and SHA-256 metadata. A blob with the right name but
 /// other attributes is an integrity error, never reused or replaced.
+/// The blobs at the destination, key → size, listed once per run or
+/// verification: one listing per 1,000 blobs instead of a `HeadObject` per
+/// blob, which on Backblaze is a class B transaction under a daily cap
+/// (ADR-065). A blob's key is its SHA-256, so key and size are what a
+/// `HeadObject` would have confirmed short of the content, which only the
+/// full verification reads.
+pub(crate) type Stored = std::collections::HashMap<String, u64>;
+
+async fn stored_blobs(ctx: &Ctx<'_>) -> Result<Stored, StorageError> {
+    Ok(list_all(
+        ctx.dest,
+        ctx.dest_bucket,
+        &format!("{}blobs/", ctx.dest_prefix),
+        ctx.cancel,
+        MAX_OBJECTS * 2,
+    )
+    .await?
+    .into_iter()
+    .map(|o| (o.key, o.size))
+    .collect())
+}
+
+/// Whether `stored` holds the blob of `sha256` with `size` bytes; one of
+/// another size under its name is damage.
+fn listed_blob(
+    ctx: &Ctx<'_>,
+    stored: &Stored,
+    sha256: &str,
+    size: u64,
+) -> Result<bool, StorageError> {
+    let key = model::blob_key(ctx.dest_prefix, sha256);
+    match stored.get(&key) {
+        None => Ok(false),
+        Some(s) if *s == size => Ok(true),
+        Some(_) => Err(StorageError::Integrity(format!(
+            "{key}: the stored blob does not match its name"
+        ))),
+    }
+}
+
 async fn blob_ok(ctx: &Ctx<'_>, sha256: &str, size: u64) -> Result<bool, StorageError> {
     let key = model::blob_key(ctx.dest_prefix, sha256);
     match ctx.dest.object_properties(ctx.dest_bucket, &key).await? {
@@ -784,6 +832,7 @@ async fn blob_ok(ctx: &Ctx<'_>, sha256: &str, size: u64) -> Result<bool, Storage
 /// longer exists at the source.
 async fn transfer_one(
     ctx: &Ctx<'_>,
+    stored: &mut Stored,
     source: &BucketSource<'_>,
     l: &Listed,
 ) -> Result<Option<(Entry, bool)>, StorageError> {
@@ -813,7 +862,7 @@ async fn transfer_one(
     // already stored (another key, an earlier run), nothing is transferred.
     if let Some(sha) = props.sha256().map(str::to_ascii_lowercase)
         && sha.len() == 64
-        && blob_ok(ctx, &sha, props.size).await?
+        && listed_blob(ctx, stored, &sha, props.size)?
     {
         return Ok(Some((entry(sha, props.size), false)));
     }
@@ -829,7 +878,7 @@ async fn transfer_one(
                 l.key
             )));
         }
-        let sent = store_blob(ctx, &path, &report.sha256, report.size).await?;
+        let sent = store_blob(ctx, stored, &path, &report.sha256, report.size).await?;
         Ok((entry(report.sha256.clone(), report.size), sent))
     }
     .await;
@@ -841,11 +890,12 @@ async fn transfer_one(
 /// blob unless that blob exists: whether it was sent.
 async fn store_blob(
     ctx: &Ctx<'_>,
+    stored: &mut Stored,
     path: &Path,
     sha256: &str,
     size: u64,
 ) -> Result<bool, StorageError> {
-    if blob_ok(ctx, sha256, size).await? {
+    if listed_blob(ctx, stored, sha256, size)? {
         return Ok(false);
     }
     let key = model::blob_key(ctx.dest_prefix, sha256);
@@ -855,11 +905,15 @@ async fn store_blob(
         .upload(ctx.dest_bucket, &key, path, &control, &mut |_| {})
         .await
     {
-        Ok(_) => Ok(true),
-        // Stored meanwhile (another job or device): accepted only if it is
-        // exactly this content.
+        Ok(_) => {
+            stored.insert(key, size);
+            Ok(true)
+        }
+        // Stored since the listing (another job or device): accepted only
+        // if it is exactly this content.
         Err(e) if matches!(e.error, StorageError::AlreadyExists(_)) => {
             if blob_ok(ctx, sha256, size).await? {
+                stored.insert(key, size);
                 Ok(false)
             } else {
                 Err(StorageError::Integrity(format!(
@@ -878,6 +932,7 @@ async fn store_blob(
 /// so the run ends partial and the next one tries again.
 async fn transfer_file(
     ctx: &Ctx<'_>,
+    stored: &mut Stored,
     folders: &model::FolderSource,
     l: &Listed,
 ) -> Result<Option<(Entry, bool)>, StorageError> {
@@ -921,7 +976,7 @@ async fn transfer_file(
                 l.key
             )));
         }
-        let sent = store_blob(ctx, &path, &sha, size).await?;
+        let sent = store_blob(ctx, stored, &path, &sha, size).await?;
         Ok(Some((
             Entry {
                 key: l.key.clone(),
@@ -954,8 +1009,8 @@ pub struct VerifyReport {
     pub passed: bool,
 }
 
-/// Checks that every blob of the snapshot `key` exists with its size and
-/// SHA-256 metadata (`deep`: downloads and hashes each one too).
+/// Checks that every blob of the snapshot `key` is listed under its name
+/// (its SHA-256) with its size (`deep`: downloads and hashes each one too).
 pub async fn verify(
     ctx: &mut Ctx<'_>,
     key: &str,
@@ -975,6 +1030,7 @@ pub async fn verify(
         ..VerifyReport::default()
     };
     let total = blobs.len() as u64;
+    let stored = stored_blobs(ctx).await?;
     for (i, (blob, size)) in blobs.into_iter().enumerate() {
         if ctx.cancel.is_cancelled() {
             return Err(StorageError::Cancelled);
@@ -987,7 +1043,7 @@ pub async fn verify(
         });
         let sha = blob.rsplit('/').next().unwrap_or_default().to_owned();
         let full = format!("{}{blob}", ctx.dest_prefix);
-        match blob_ok(ctx, &sha, size).await {
+        match listed_blob(ctx, &stored, &sha, size) {
             Ok(true) => {}
             Ok(false) => {
                 report.missing.push(blob);

@@ -15,10 +15,23 @@ Only tested against local test servers so far
    If it found no game folder, saving asks you to choose the folder that
    holds `Gw2-64.exe`.
 3. Choose what else to keep: keybind profiles, graphics settings,
-   screenshots (all on by default), whether to back up when the game
-   closes, the account and folder to back up to, and how many snapshots to
-   keep.
-4. **Save**, then **Back up now** for the first backup.
+   screenshots (all on by default) and whether to back up when the game
+   closes.
+4. Choose where to store it: the **bucket** (one per storage account;
+   nothing is chosen for you) and the **folder in that bucket**, typed or
+   picked with **Browse…** (`guild-wars-2/` unless you change it). The form
+   shows the result, for example `my-bucket/guild-wars-2/`. Use a folder
+   that holds nothing else; then choose how many snapshots to keep.
+5. **Save**, then **Back up now** for the first backup.
+
+The first backup sends every file: about 400 MB and 4,000 files for a
+setup with some 30 add-ons. At Backblaze each new file costs two class B
+transactions; if your account keeps the free daily cap of 2,500, the first
+backup stops at the cap and ends *partial*, and each later run carries on
+where it stopped (nothing is sent twice), so it completes after a few
+days, or the same day if you raise the class B cap in Backblaze's
+**Caps & Alerts**. Later backups send only what changed and cost a
+handful of transactions.
 
 ## What is kept
 

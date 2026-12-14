@@ -1514,6 +1514,12 @@ server only; no real provider was asked.
 - **The folders are fixed when the job is saved.** A game moved later, or
   a Documents folder redirected later, is followed only after editing and
   saving the job again; a missing game folder fails the run.
+- **A first backup can pass Backblaze's free daily cap.** Each new file
+  costs two class B transactions (the upload's existence check and its
+  check afterwards, ADR-021): about 8,000 for some 4,000 add-on files,
+  against a free daily cap of 2,500. With the cap kept, the first backup
+  ends partial each day and completes after a few days; later runs cost
+  a handful.
 - **Blish HUD's own program folder and TacO** are not part of the backup
   (only Blish HUD's settings in Documents are).
 

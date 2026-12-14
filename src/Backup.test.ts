@@ -25,7 +25,7 @@ import {
   type JobStatus,
   type TaskSummary,
 } from "./backup";
-import { LIST_CLOUD_ACCOUNTS, type AccountInfo } from "./cloud";
+import { LIST_CLOUD_ACCOUNTS, LIST_CLOUD_FOLDER, type AccountInfo } from "./cloud";
 
 interface FakeChannel {
   onmessage: (message: unknown) => void;
@@ -130,6 +130,8 @@ function backend(cmd: string, p: Record<string, unknown>): unknown {
       jobs = [...jobs, job({ config: saved, health: "never-run", lastBackup: null, lastVerification: null, lastSnapshot: null })];
       return saved;
     }
+    case LIST_CLOUD_FOLDER:
+      return { accountId: p["id"], bucket: "photos", prefix: "", parent: null, breadcrumbs: [], folders: [], files: [], nextPage: null };
     case FIND_GW2_FOLDERS:
       return gw2Folders;
     case SAVE_GW2_BACKUP_JOB: {
@@ -417,12 +419,26 @@ describe("the Guild Wars 2 backup", () => {
     expect(boxes.map((b) => b.checked)).toEqual([true, true, true, true]);
     boxes[2]!.click();
     flushSync();
+    // The bucket is asked for, never chosen for the user.
+    const bucket = form.querySelector<HTMLSelectElement>("#gw2-dest")!;
+    expect(bucket.value).toBe("");
+    expect([...bucket.options].map((o) => o.textContent)).toEqual(["Choose a bucket…", "photos (Backblaze)", "vault (Hetzner)"]);
+    await submit(root);
+    expect(text(form.querySelector("[role=alert]"))).toContain("Choose the bucket");
+    expect(calls.some((c) => c.cmd === SAVE_GW2_BACKUP_JOB)).toBe(false);
+    bucket.value = "b2";
+    bucket.dispatchEvent(new Event("change", { bubbles: true }));
+    const folder = form.querySelector<HTMLInputElement>("#gw2-dest-prefix")!;
+    folder.value = "/games/gw2";
+    folder.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    expect(text(form.querySelector("[data-destination]"))).toContain("Stored in photos/games/gw2/");
     await submit(root);
     expect(calls.find((c) => c.cmd === SAVE_GW2_BACKUP_JOB)!.payload["job"]).toEqual({
       id: null,
       name: "Guild Wars 2",
       destinationAccount: "b2",
-      destinationPrefix: "guild-wars-2/",
+      destinationPrefix: "games/gw2/",
       keybinds: true,
       graphics: true,
       screenshots: false,
@@ -434,7 +450,7 @@ describe("the Guild Wars 2 backup", () => {
     expect(root.querySelector("form")).toBeNull();
     expect(text(root.querySelector("[role=status]"))).toContain('Saved backup job "Guild Wars 2"');
     const item = root.querySelector<HTMLElement>("li[data-job='guild-wars-2']")!;
-    expect(text(item.querySelector(".route"))).toContain("Guild Wars 2 add-ons and settings on this computer → Backblaze / photos/guild-wars-2/");
+    expect(text(item.querySelector(".route"))).toContain("Guild Wars 2 add-ons and settings on this computer → Backblaze / photos/games/gw2/");
     expect(text(item)).toContain("when the game closes");
   });
 
@@ -445,6 +461,10 @@ describe("the Guild Wars 2 backup", () => {
     await click(root, "New Guild Wars 2 backup");
     expect(text(root.querySelector("[data-folder=install]"))).toContain("Not found");
     expect(button(root, "Choose the game folder and save…")).toBeTruthy();
+    const bucket = root.querySelector<HTMLSelectElement>("#gw2-dest")!;
+    bucket.value = "hetzner";
+    bucket.dispatchEvent(new Event("change", { bubbles: true }));
+    flushSync();
     await submit(root);
     expect(calls.find((c) => c.cmd === SAVE_GW2_BACKUP_JOB)!.payload["job"]).toMatchObject({ chooseInstall: true });
     expect(root.querySelector("form[aria-label='New Guild Wars 2 backup']")).not.toBeNull();
@@ -467,6 +487,14 @@ describe("the Guild Wars 2 backup", () => {
     const form = root.querySelector<HTMLFormElement>("form[aria-label='Edit Guild Wars 2 backup']")!;
     expect(text(form.querySelector("[data-folder=install]"))).toBe(`${INSTALL} kept by this backup`);
     expect([...form.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].map((b) => b.checked)).toEqual([true, false, true, true]);
+    expect(root.querySelector<HTMLSelectElement>("#gw2-dest")!.value).toBe("b2");
+    await click(root, "Browse…");
+    expect(calls.some((c) => c.cmd === LIST_CLOUD_FOLDER)).toBe(true);
+    expect(text(document.body)).toContain("Store the Guild Wars 2 backup in…");
+    [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent?.trim().startsWith("Use this folder"))!.click();
+    flushSync();
+    await settle();
+    expect(root.querySelector<HTMLInputElement>("#gw2-dest-prefix")!.value).toBe("");
     await click(root, "Save with another game folder…");
     expect(calls.find((c) => c.cmd === SAVE_GW2_BACKUP_JOB)!.payload["job"]).toMatchObject({ id: "guild-wars-2", chooseInstall: true });
 

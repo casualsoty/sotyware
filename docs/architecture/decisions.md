@@ -3876,6 +3876,25 @@ the `backup-scheduler` feature; page side `src/backup.ts`,
   overwrite, ADR-031; the user copies the restored folders back with the
   game closed); a general "back up any folder" form (only Guild Wars 2 is
   asked for; the folder source is ready for another preset).
+- **The destination is asked for, and blobs are listed, not asked
+  about one by one** (2026-12-14, after a first look at the maintainer's
+  folders: 3,942 files, 413 MB). The form chooses no bucket for the user:
+  the bucket (one storage account each) and the folder in it, with a
+  folder picker over that bucket. A game folder is thousands of small
+  files, and a backup sent a `HeadObject` per new blob before uploading
+  it and one per blob of the snapshot in the quick verification after
+  every run: about 15,000 Backblaze class B transactions for the first
+  backup and 3,900 for each later one, far above the account's free daily
+  cap of 2,500, so the job would have failed every day. Every backup (not
+  only these) now lists the repository's blobs once per run and per
+  quick verification (one class C transaction per 1,000) and checks name
+  and size against the listing. The upload keeps its own existence check
+  and its check afterwards (ADR-021), so a first backup still costs two
+  class B transactions per file; a run that changes nothing costs a
+  handful. Given up: the quick verification's comparison of each blob's
+  `sotyware-sha256` metadata with its name; it caught only an object
+  written under a blob's name by something else, and the full
+  verification, which reads every blob, still catches any damage.
 - **Consequences:** two commands more (165), `Win32_System_Registry` named
   in `windows-sys` (already compiled in the tree through tao), one more
   input-backend thread on Windows while such a job asks to run when the

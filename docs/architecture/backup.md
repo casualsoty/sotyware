@@ -90,7 +90,11 @@ a local file chosen in a save dialog.
    file in the app's local data folder (SHA-256 computed while streaming;
    verified against the source's `sotyware-sha256` if it has one), then, if
    the blob is absent at the destination, `S3Store::upload` of the spool
-   file to the blob key (re-hashed while sent, verified by `HeadObject`). The
+   file to the blob key (re-hashed while sent, verified by `HeadObject`).
+   Which blobs exist is listed once before the first transfer (one
+   `ListObjectsV2` per 1,000 blobs, ADR-065), not asked with a `HeadObject`
+   per object; a blob stored since the listing is caught by the upload's
+   own existence check and accepted only with the same SHA-256. The
    spool file is removed after each object. Errors that stop every further
    request (credentials, access, network, timeouts, 5xx) stop the run; an
    object-level error (object vanished, changed while read) is recorded and
@@ -114,9 +118,13 @@ operations). Cancel stops after the request in flight; the run is
 ## Verification
 
 - **Quick** (after every run, and on request): read the manifest back from
-  the destination and parse it; for each distinct blob, `HeadObject`: it
-  exists, its size equals the manifest's, its `sotyware-sha256` equals the
-  name. Missing or mismatching blobs fail verification with their count.
+  the destination and parse it; list the repository's blobs (one
+  `ListObjectsV2` per 1,000 blobs); each distinct blob of the snapshot
+  must be listed under its name (its SHA-256) with the manifest's size.
+  Missing or mismatching blobs fail verification with their count. Until
+  ADR-065 this was a `HeadObject` per blob that also compared the
+  `sotyware-sha256` metadata: a Backblaze class B transaction each, under
+  a daily cap, after every run.
 - **Full** (on request): download every blob of the snapshot and hash it.
   Proves the bytes, not only the metadata.
 
@@ -324,7 +332,8 @@ restore and recovery-file actions, and the protection summary.
   each task): it needs free space for the largest object.
 - At most 200,000 objects per job and 2,000 manifests per repository
   (retention refuses to run above that).
-- Quick verification checks size and SHA-256 metadata, not the bytes; only
+- Quick verification checks that each blob is listed under its name with
+  its size, not the bytes; only
   "Verify content" reads every blob (a same-size corruption at the provider
   is caught only then).
 - No desktop notification on failure: the health on the Backups page is the

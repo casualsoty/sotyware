@@ -1407,6 +1407,39 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\desktop\windows-cloud-
 The layout checks against the release settings, the run prefix, the
 scope and the final-state check are unit-tested in `lifecycle.rs`.
 
+### Guild Wars 2 backups at Backblaze
+
+`cloud::integration::gw2_backup::backblaze_b2_gw2_backup` (ADR-065,
+Windows, Guild Wars 2 installed) backs up the computer's real
+`Documents\Guild Wars 2` and `%APPDATA%\Guild Wars 2` with every option on,
+and a game folder made of copies of `d3d11.dll` and up to 40 top-level
+files of the real `addons\` (the whole game folder would pass the daily
+class B cap), through the backup engine into the new run prefix
+`sotyware-it/gw2-validation/<run id>/` of the test bucket. It checks the
+quick verification, a second run that sends no file and no `HeadObject`
+per file, and a restore into a temporary folder compared byte for byte
+with the originals; then, also after a failed check, it deletes every
+version under the run prefix by version id and lists it again (nothing
+may be left). Files are only read. It prints file counts, megabytes and
+requests per method, never a name. One attempt per request.
+
+Needs the write key's variables (as for the round trip above, from
+`b2.xml` or `b2.env`) and `SOTYWARE_IT_B2_GW2_CONFIRM=gw2-backup`:
+
+```bash
+cargo test --lib cloud::integration::gw2_backup::backblaze_b2_gw2_backup -- --ignored --nocapture
+```
+
+About 200 files from a typical `Documents\Guild Wars 2`: about 450
+class B transactions for the first run, a few for the second, one
+`GetObject` per file for the restore, and a few listings (class C).
+`gw2_backup_scenario_against_the_test_server` runs the same scenario
+against the in-process server in every `cargo test`, and checks that a
+backup sends at most two `HeadObject` per new file. What a backup of this
+computer would hold, without sending anything:
+`cargo test --lib gw2::on_this_computer::what_a_backup_would_keep_here --
+--ignored --nocapture` (Windows).
+
 ## File management tests
 
 ADR-026 ([cloud-storage.md](../architecture/cloud-storage.md#file-management)).

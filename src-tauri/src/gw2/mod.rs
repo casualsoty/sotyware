@@ -397,4 +397,73 @@ mod on_this_computer {
         assert_eq!(how, "registry");
         assert!(super::has_game(std::path::Path::new(&dir.unwrap())));
     }
+
+    /// The folders of this computer as a Guild Wars 2 backup would read
+    /// them (`%USERPROFILE%\Documents`, `%APPDATA%`), every option on.
+    pub(crate) fn folders() -> crate::backup::model::FolderSource {
+        let env = |k: &str| std::env::var(k).unwrap_or_default();
+        let documents = std::env::var("SOTYWARE_IT_GW2_DOCUMENTS")
+            .unwrap_or_else(|_| format!(r"{}\Documents\Guild Wars 2", env("USERPROFILE")));
+        let job = super::job_from_input(
+            super::Gw2JobInput {
+                id: None,
+                name: "Guild Wars 2".into(),
+                destination_account: String::new(),
+                destination_prefix: String::new(),
+                keybinds: true,
+                graphics: true,
+                screenshots: true,
+                after_game_closes: false,
+                retention: Default::default(),
+                suspicious_percent: 30,
+                choose_install: false,
+            },
+            "guild-wars-2".into(),
+            String::new(),
+            super::find_install().0.expect("guild wars 2 is installed"),
+            Some(documents),
+            Some(format!(r"{}\Guild Wars 2", env("APPDATA"))),
+        );
+        job.folders.expect("folders")
+    }
+
+    /// Reads only: what a backup of this computer's folders would hold.
+    #[test]
+    #[ignore = "needs Guild Wars 2 installed"]
+    fn what_a_backup_would_keep_here() {
+        let f = folders();
+        let listed = crate::backup::engine::list_folders(
+            &f,
+            &crate::backup::engine::Cancel::default(),
+            crate::backup::engine::MAX_OBJECTS,
+        )
+        .unwrap();
+        let mut by: std::collections::BTreeMap<String, (u64, u64)> = Default::default();
+        for l in &listed {
+            let mut parts = l.key.splitn(3, '/');
+            let head = format!(
+                "{}/{}",
+                parts.next().unwrap_or(""),
+                parts.next().unwrap_or("")
+            );
+            let e = by.entry(head).or_default();
+            e.0 += 1;
+            e.1 += l.size;
+        }
+        for (k, (n, b)) in &by {
+            eprintln!("{k}: {n} files, {:.1} MB", *b as f64 / 1e6);
+        }
+        let total: u64 = listed.iter().map(|l| l.size).sum();
+        eprintln!(
+            "total: {} files, {:.1} MB",
+            listed.len(),
+            total as f64 / 1e6
+        );
+        assert!(listed.iter().any(|l| l.key == "install/d3d11.dll"));
+        assert!(
+            !listed
+                .iter()
+                .any(|l| l.key.contains("cbtlogs") || l.key.ends_with("Gw2.dat"))
+        );
+    }
 }
