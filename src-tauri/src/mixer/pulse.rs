@@ -80,17 +80,28 @@ fn pactl(args: &[&str]) -> Result<String, AudioError> {
         .args(args)
         .env("LC_ALL", "C")
         .output()
-        .map_err(|e| match e.kind() {
-            IoErrorKind::NotFound => AudioError::Unavailable(
-                "the volume mixer needs pactl, PulseAudio's command-line client (package pulseaudio-utils), with PulseAudio or PipeWire".to_owned(),
-            ),
-            _ => AudioError::Failed(format!("pactl could not be started: {e}")),
-        })?;
+        .map_err(spawn_error)?;
     if out.status.success() {
         return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
     }
     Err(failure(&String::from_utf8_lossy(&out.stderr)))
 }
+
+/// Why `pactl` could not be started. A search of `PATH` that meets a
+/// folder it may not read ends in "permission denied" rather than "not
+/// found" when no `pactl` exists (seen on WSL2): both mean there is no
+/// `pactl` to use here.
+fn spawn_error(e: std::io::Error) -> AudioError {
+    match e.kind() {
+        IoErrorKind::NotFound => AudioError::Unavailable(NO_PACTL.to_owned()),
+        IoErrorKind::PermissionDenied => {
+            AudioError::Unavailable(format!("{NO_PACTL} (pactl could not be run: {e})"))
+        }
+        _ => AudioError::Failed(format!("pactl could not be started: {e}")),
+    }
+}
+
+const NO_PACTL: &str = "the volume mixer needs pactl, PulseAudio's command-line client (package pulseaudio-utils), with PulseAudio or PipeWire";
 
 /// What a failed `pactl` said, sorted into "nothing to use here" and
 /// other failures.
@@ -321,6 +332,21 @@ mod tests {
             AudioError::Failed("pactl: Failure: Access denied".to_owned())
         );
         assert!(matches!(failure(""), AudioError::Failed(_)));
+    }
+
+    #[test]
+    fn no_pactl_to_run_is_unavailable() {
+        use std::io::Error;
+        for kind in [IoErrorKind::NotFound, IoErrorKind::PermissionDenied] {
+            assert!(
+                matches!(spawn_error(Error::from(kind)), AudioError::Unavailable(_)),
+                "{kind:?}"
+            );
+        }
+        assert!(matches!(
+            spawn_error(Error::from(IoErrorKind::Interrupted)),
+            AudioError::Failed(_)
+        ));
     }
 
     #[test]

@@ -1525,11 +1525,12 @@ server only; no real provider was asked.
 
 ## Volume mixer (ADR-066)
 
-- **Run against fakes only.** The Rust side ran with a fake backend and
-  `pactl` output shaped like PulseAudio 16's; the page with Tauri's IPC
-  mock. Neither backend has set a real volume yet: the Windows code was
-  only compiled, the Linux one was never run against a sound server (the
-  development machine has no `pactl`).
+- **Partly run for real.** The Windows backend set, muted and restored
+  the output and a program's volume on the maintainer's Windows 11
+  (2026-12-14, opt-in test); the page ran only against Tauri's IPC mock,
+  not in the app with a real mouse wheel. The Linux backend ran against
+  `pactl` output shaped like PulseAudio 16's only, never against a sound
+  server (the development machine has no `pactl`).
 - **Not live.** A volume changed outside sotyware (keyboard keys, the
   system's own mixer, a program) shows when the page reads again: on
   opening, window focus or **Refresh**. A program that starts playing

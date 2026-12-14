@@ -173,7 +173,8 @@ does not work is in [limitations.md](status/limitations.md).
   changed by dragging, the arrow keys or the mouse wheel (2 % a notch) and
   muted; read and set by Rust through Core Audio (Windows) or `pactl`
   (Linux, PulseAudio or PipeWire); none on macOS. Read when the page opens
-  or gets focus, never in the background. Run against fakes only. Feature
+  or gets focus, never in the background. Windows backend run on real audio
+  once; Linux and the page in the app only against fakes. Feature
   `volume-mixer`. Not released.
 - **Feedback links** (ADR-049): GitHub issue forms and the privacy notice
   opened in the browser from Rust.

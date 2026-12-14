@@ -383,4 +383,71 @@ mod tests {
         assert_eq!(status.unavailable.as_deref(), Some("no sound server"));
         assert!(status.output.is_none());
     }
+    /// The platform's own backend on this computer's real audio: each
+    /// change is read back through the service, then undone. Changes the
+    /// volumes for a moment, so it runs only when asked for.
+    #[test]
+    #[ignore = "opt-in: changes this computer's real volumes for a moment, then restores them"]
+    fn the_native_backend_sets_real_volumes_and_restores_them() {
+        let mixer = VolumeMixer::new(native());
+        mixer.set_enabled(true);
+        let status = mixer.status().expect("the volumes are read");
+        if let Some(why) = &status.unavailable {
+            eprintln!("volume mixer unavailable here: {why}");
+            return;
+        }
+        let output = status.output.clone().expect("an output device");
+        eprintln!(
+            "output: {} at {}%, muted {}",
+            output.name, output.level, output.muted
+        );
+        for app in &status.apps {
+            eprintln!(
+                "program: {} ({}) at {}%, muted {}, active {}",
+                app.name, app.id, app.level, app.muted, app.active
+            );
+        }
+
+        let mut checked = vec![output.clone()];
+        checked.extend(status.apps.first().cloned());
+        let mut failures = Vec::new();
+        for before in &checked {
+            let target = if before.level >= 50 {
+                before.level - 10
+            } else {
+                before.level + 10
+            };
+            let changed = mixer.set_level(&before.id, u32::from(target));
+            let muted = mixer.set_muted(&before.id, !before.muted);
+            // Undone before anything is asserted, so a failure leaves the
+            // computer as it was.
+            let restored_level = mixer.set_level(&before.id, u32::from(before.level));
+            let restored_mute = mixer.set_muted(&before.id, before.muted);
+            eprintln!(
+                "{}: set {target}% -> {:?}; mute {} -> {:?}; restored {:?} / {:?}",
+                before.id,
+                changed.as_ref().map(|c| c.level),
+                !before.muted,
+                muted.as_ref().map(|c| c.muted),
+                restored_level.as_ref().map(|c| c.level),
+                restored_mute.as_ref().map(|c| c.muted),
+            );
+            match changed {
+                Ok(c) if c.level == target => {}
+                other => failures.push(format!(
+                    "{}: level {target} read back as {other:?}",
+                    before.id
+                )),
+            }
+            match muted {
+                Ok(c) if c.muted != before.muted => {}
+                other => failures.push(format!("{}: mute read back as {other:?}", before.id)),
+            }
+            match (restored_level, restored_mute) {
+                (Ok(l), Ok(m)) if l.level == before.level && m.muted == before.muted => {}
+                other => failures.push(format!("{}: not restored: {other:?}", before.id)),
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+    }
 }

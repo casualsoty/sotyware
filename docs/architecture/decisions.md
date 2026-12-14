@@ -3969,7 +3969,8 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   device at once (only the default one is asked for; Windows' own Settings
   switch it).
 - **Consequences:** three commands more (168); `windows` 0.62 a direct
-  Windows dependency. The mixer was run against fakes only (unit tests in
-  Rust and in the page); a change made outside sotyware shows at the next
+  Windows dependency. The Windows backend set and restored real volumes
+  once (an opt-in test); the Linux one and the page in the app ran
+  against fakes only; a change made outside sotyware shows at the next
   read; on Linux each read runs `pactl` three times
   ([limitations.md](../status/limitations.md#volume-mixer-adr-066)).

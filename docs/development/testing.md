@@ -441,6 +441,15 @@ layers, the first two in every `cargo test`:
 - **Real providers**, opt-in only: [below](#cloud-storage-integration-tests).
 - **The real OS credential store**, opt-in only:
   [below](#os-credential-store-test).
+- **The real audio system**, opt-in only: the volume mixer's
+  `mixer::tests::the_native_backend_sets_real_volumes_and_restores_them`
+  (ADR-066) reads the output and the programs through the platform's
+  backend, lowers or raises the output and the first program by 10 % and
+  toggles their mute, reads each change back, and restores both before it
+  asserts anything. Sound playing dips for a moment; ask before running it
+  on a computer someone uses. Where the backend is unavailable (no
+  `pactl`, no output device) it says so and passes.
+  `cd src-tauri && cargo test --lib mixer:: -- --include-ignored --nocapture`
 
 ## OS credential store test
 
