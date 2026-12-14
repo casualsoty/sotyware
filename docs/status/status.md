@@ -110,6 +110,7 @@ verified byte for byte; the object was deleted again by its version id
 | Autoclicker and macros (ADR-050): the clicker, recorder, editor, playback, macro library and profiles, from global shortcuts with an emergency stop, sent and recorded by Rust through native APIs on Windows and Linux X11 (`autoclicker` feature, off by default; refused on Wayland, none on macOS) — X11 with real input on private displays only; the Windows backend with real input by its opt-in test on the maintainer's Windows 11 (the page not driven there) ([validation](#autoclicker-and-macros-2026-11-17), [Windows](#the-autoclickers-windows-backend-with-real-input-2026-11-18)) | `src-tauri/src/automation/`, `storage/automation.rs`, `features/autoclicker.rs`; `src/Autoclicker*.svelte`, `src/automation.ts`, `src/automationFormat.ts`, `src/automationModel.svelte.ts` ([automation.md](../architecture/automation.md)) |
 | Gaming notes overlay (ADR-052): a second window created at runtime, frameless, transparent, always on top, interactive or passive (click-through), several Markdown notes with checklists autosaved in `notes.sqlite3`, its own global shortcuts (Ctrl+Shift+F1 to F5), Settings › Notes overlay (`notes-overlay` feature, off by default; on `main` since `fe816d1`, 2026-11-24) — Linux with real input on a private display only; native Windows 11 on a private desktop without input and with real input on the maintainer's desktop ([validation](#gaming-notes-overlay-2026-11-23)); notes for each program (ADR-055: open notes, a note set per program brought back by its window in front; on `main` since `3adbaa3`, 2026-12-02) — headless, the X11 backend on a private Xvfb, the app with real input on the private display of `cloud-ui.sh overlay`, native Windows 11 without the real desktop ([validation](#notes-for-each-program-2026-12-02)) | `src-tauri/src/overlay/`, `storage/notes.rs`, `features/notes_overlay.rs`, `automation/claims.rs`, `capabilities/overlay.json`; `overlay.html`, `src/NotesOverlay.svelte`, `src/NoteView.svelte`, `src/NotesOverlaySettings.svelte`, `src/noteMarkdown.ts`, `src/noteAutosave.ts` |
 | Gold (ADR-063): coins at random spots of the dashboard every 1 to 60 s, chosen by Rust, 10 gold each, collected once; the amount in the sidebar; signed in it is the sotyware account's (one grow-only wallet per computer, synced as per-device `gold:` records), signed out this computer's; feature `gold-coins` (on by default, off in test-profile builds) | `src-tauri/src/gold.rs`, `src-tauri/src/storage/gold.rs`, `src-tauri/src/features/gold.rs`, `account::settings::GoldWallets`; `src/gold.ts`, `src/goldModel.svelte.ts`, `src/GoldCoins.svelte`, `src/GoldCoin.svelte`, `src/Sidebar.svelte` ([features.md](../architecture/features.md#gold-coins)) |
+| Volume mixer (ADR-066): the default output's volume and each program's, read and set (and muted) from the Volume Mixer page through Core Audio on Windows and `pactl` on Linux; sliders follow the mouse wheel (2 % a notch) — against fakes only ([validation](#volume-mixer-2026-12-14)) | `src-tauri/src/mixer/`, `features/volume_mixer.rs`; `src/VolumeMixer.svelte`, `src/volumeMixer.ts` ([features.md](../architecture/features.md#volume-mixer)) |
 | Guild Wars 2 backups (ADR-065): a backup job whose source is folders on this computer (the game folder, `Documents/Guild Wars 2`, `%APPDATA%/Guild Wars 2`) with the Guild Wars 2 preset (add-ons, loader and their settings; keybinds, graphics settings and screenshots if chosen), the game folder found through the registry, run by hand or 30 s after the game closes (Windows), never synced — local test servers only ([validation](#guild-wars-2-backups-2026-12-14)) | `src-tauri/src/gw2/`, `backup/model.rs`, `backup/engine.rs`, `features/backup.rs`; `src/Gw2BackupForm.svelte`, `src/Backup.svelte`, `src/backup.ts` ([backup.md](../architecture/backup.md#backups-of-folders-on-this-computer-guild-wars-2)) |
 
 Automated tests per platform: the "Hide dashboard" button with a real mouse
@@ -127,7 +128,7 @@ snapshots tab of ADR-041, folder sync of ADR-043; the autoclicker and
 macros of ADR-050; the gaming notes overlay of ADR-052, with its
 notes for each program of ADR-055; the gold of ADR-063; and the
 Google Calendar on the Overview of ADR-064; the Guild Wars 2 backups of
-ADR-065;
+ADR-065; the volume mixer of ADR-066;
 the example feature was removed 2026-11-15), no
 settings, no persistence other than the feature choices, the cloud storage
 accounts and their favorites and recent items, the operation journal,
@@ -138,7 +139,7 @@ state and the gold, no overwriting
 uploads (other than folder sync replacing the version it synced), ZIP downloads, permanent deletion of versions, content search, transfer queue UI or download history, no
 online-only (on-demand) files, selective folder sync, bandwidth limits or exclusion
 patterns, no background (periodic) sync of the sotyware account, no billing data from a provider, no custom Tauri events, no feature-management UI, no third-party
-plugins, and no custom command other than the 165 listed in
+plugins, and no custom command other than the 168 listed in
 [overview.md](../architecture/overview.md#components-and-boundaries).
 
 ## Validation matrix
@@ -157,6 +158,27 @@ about another.
 "Native Windows 2026-11-10" means it ran on the Windows 11 machine described below.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
+
+### Volume mixer (2026-12-14)
+
+At the maintainer's request (ADR-066): the output's and each program's
+volume on a Volume Mixer page, its sliders following the mouse wheel. Not
+released. Tests (WSL2 on Windows 11, Rust 1.99.1, Node 24.22.0): `cargo
+fmt`, `cargo clippy --all-targets -- -D warnings`, `npm run check`, `npm
+run build`, `npm run test:headless` (Rust: 976 passed, 34 ignored; new:
+channel ids and levels, one channel per program, `pactl`'s JSON for sinks
+and sink inputs and its failures, the service against a fake backend
+switched off and on; frontend: 524 passed, new: the wheel's steps and a
+touchpad's, one level at a time per channel, the page against Tauri's IPC
+mock: wheel up and down over the slider and its number but not elsewhere,
+stops at 0 and 100, a fast wheel ending at its last level, dragging,
+muting, a program gone, the feature off, the mixer unavailable, a read on
+focus). Native Windows 11, a copy of the tree (`C:\dev\sotyware-mixer`):
+`cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` passed,
+so the Core Audio backend compiles; it was not run. The page was looked at
+in headless Edge with sample answers (not the app in WebView2). **Not
+run:** either backend against a real system (no `pactl` on the
+development machine), the page in the app, macOS (compiled only by CI).
 
 ### Guild Wars 2 backups (2026-12-14)
 

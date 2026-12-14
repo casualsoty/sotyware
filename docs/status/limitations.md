@@ -1523,6 +1523,29 @@ server only; no real provider was asked.
 - **Blish HUD's own program folder and TacO** are not part of the backup
   (only Blish HUD's settings in Documents are).
 
+## Volume mixer (ADR-066)
+
+- **Run against fakes only.** The Rust side ran with a fake backend and
+  `pactl` output shaped like PulseAudio 16's; the page with Tauri's IPC
+  mock. Neither backend has set a real volume yet: the Windows code was
+  only compiled, the Linux one was never run against a sound server (the
+  development machine has no `pactl`).
+- **Not live.** A volume changed outside sotyware (keyboard keys, the
+  system's own mixer, a program) shows when the page reads again: on
+  opening, window focus or **Refresh**. A program that starts playing
+  appears the same way.
+- **The default output device only.** Other devices, and choosing which
+  one is the default, are not offered; on Windows a program playing on a
+  device other than the default one is not listed.
+- **Levels 0–100 %.** A PulseAudio or PipeWire level above 100 % reads as
+  100, and setting a program's or the output's level sets every channel
+  of it alike (left/right balance is lost).
+- **Linux needs `pactl`** from PulseAudio 16 or later (or PipeWire's
+  `pipewire-pulse` with `pactl`); without it the page says why. Each read
+  runs `pactl` three times, each change once per stream and three times
+  to read back.
+- **No macOS backend**: the feature fails to start there.
+
 ## Calendar (ADR-064)
 
 - **Never run against Google.** No Google client exists yet: until the

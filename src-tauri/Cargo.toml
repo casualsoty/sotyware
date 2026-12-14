@@ -180,6 +180,22 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+# Already in the tree through webview2-com and tao (same version): the
+# volume mixer's Core Audio interfaces (`IAudioEndpointVolume`,
+# `IAudioSessionManager2`, `ISimpleAudioVolume`), which windows-sys does not
+# bind because they are COM interfaces, ADR-066. The audio, device property
+# and process-name modules are compiled for this crate only.
+windows = { version = "0.62", features = [
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
 
 [target.'cfg(unix)'.dependencies]
 # Already in the tree (through async-io and others): folder sync's free

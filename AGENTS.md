@@ -44,7 +44,8 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   (ADR-052, ADR-053, ADR-055), gold coins collected on the dashboard
   (ADR-063), today's Google Calendar on the Overview, linked through
   the browser and editable there (ADR-064), and Guild Wars 2 add-on
-  backups, a backup job that reads folders on this computer (ADR-065).
+  backups, a backup job that reads folders on this computer (ADR-065),
+  and a volume mixer for the output's and each program's volume (ADR-066).
   One line per feature, with links:
   [docs/CONTEXT.md](docs/CONTEXT.md#what-works-today). No other product
   features exist yet. What was tested where:
@@ -91,6 +92,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
 | program (overlay) / window in front | a game or other program the overlay keeps a note set for, recognised by its file name and optionally part of its window title (`Program`, in the overlay's settings) / the window that has the keyboard, as the input backend reports it (`FrontWindow`, `Backend::watch_front`); sotyware's own windows never count |
 | gold / coin / wallet | the currency collected on the dashboard, only collected, never spent (ADR-063) / one clickable gold coin worth 10 gold, chosen by Rust (`gold_next_coin`), collected once (`gold_collect`) / this computer's gold in one sotyware account: a random id and an amount that only grows, synced as a per-device record (`gold:`); gold collected signed out is *unsynced* until the next sync moves it into the wallet |
 | calendar / link (calendar) | the built-in feature `calendar` and the Overview's calendar card (ADR-064) / the refresh token Google gave for one Google account, with its address, in the OS credential store (entry `google-calendar`) and, from 2027-01-10, the vault record `calendar-link:google`; never a sotyware account or a storage account |
+| volume mixer / channel | the built-in feature `volume-mixer` and its **Volume Mixer** page (ADR-066) / one volume in it: the default output device's (`output`) or one program's, all its audio streams together (`app:<key>`) |
 | update manifest / version floor | `sotyware-update.json`, the minisign-signed description of a release (version, channel, per-platform installer URL, signature and SHA-256) / the highest version a verified manifest ever offered this installation; anything lower is refused as a replay (ADR-033) |
 
 Use these words consistently in code, UI, commits and docs. Docs use British
@@ -140,6 +142,7 @@ Declared ranges are in the manifests; resolved versions are from the lockfiles
 | `notify` (desktop targets only, no default features but `macos_fsevent`: folder sync's file watcher, ADR-043; adds `notify-types`, `inotify`, `inotify-sys`, `kqueue`, `kqueue-sys`, `objc2-core-services`) | `8` | 8.2.2 |
 | `tauri-plugin-opener` (desktop targets only: folder sync's "Open folder" through its `open_path` and the feedback buttons through its `open_url` (feedback, bug reports, privacy notice: ADR-049), called from Rust; not registered, no `opener:` permission, ADR-043; adds `open`, `is-wsl`, `is-docker`) | `2` | 2.7.3 |
 | `rustix` (Unix only, `fs`, `std`: folder sync's free space, `statvfs`; Linux only also `event`, `pipe`: the autoclicker's X11 shortcut thread, ADR-050, and `process`: the pidfds an exit waits on, ADR-062; already in the tree with all five) / `windows-sys` (Windows only, `Win32_Storage_FileSystem`: free space and the hidden attribute; `Win32_Foundation`, `Win32_Graphics_Gdi`, `Win32_System_LibraryLoader`, `Win32_System_Threading`, `Win32_UI_Input_KeyboardAndMouse`, `Win32_UI_WindowsAndMessaging`: the autoclicker's input backend, ADR-050; `Win32_UI_Accessibility`: its WinEvent hooks for the window in front, ADR-055; every feature already compiled in the tree) | `1` / `0.61` | 1.1.6 / 0.61.2 |
+| `windows` (Windows only: the volume mixer's Core Audio COM interfaces, ADR-066; features `Win32_Devices_FunctionDiscovery`, `Win32_Foundation`, `Win32_Media_Audio`, `Win32_Media_Audio_Endpoints`, `Win32_System_Com`, `Win32_System_Com_StructuredStorage`, `Win32_System_Threading`, `Win32_System_Variant`, `Win32_UI_Shell_PropertiesSystem`; already in the tree through webview2-com and tao) | `0.62` | 0.62.2 |
 | `x11-dl` (Linux only: the autoclicker's X11 backend, ADR-050; loads libX11, libXtst, libXrandr at runtime; already in the tree through tao and wry) | `2` | 2.21.0 |
 | `semver` (update versions and the version floor, ADR-033; already in the tree through Tauri) | `1` | 1.0.28 |
 | `minisign` (dev only: signs test manifests and packages with keys generated in the tests) and `tauri` feature `test` (dev only: the mock runtime that drives the updater plugin in tests) | `0.7`, `2` | 0.7.9, 2.12.5 |
@@ -426,6 +429,15 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   through a third automation `Backend`, `native::wait_for_exit`); such a
   job is never synced through the sotyware account; page side
   `src/backup.ts`, `src/Gw2BackupForm.svelte` in `src/Backup.svelte`.
+- **Volume mixer** (ADR-066): `src-tauri/src/mixer/` (`model.rs` pure
+  rules: channel ids, levels 0–100, one channel per program;
+  `wasapi.rs`: Core Audio on Windows; `pulse.rs`: `pactl` with PulseAudio
+  or PipeWire on Linux; `mod.rs`: `VolumeMixer` managed state, the
+  `AudioBackend` trait, three commands), the built-in feature
+  `volume-mixer` (on by default on Windows and Linux, fails to start on
+  macOS); nothing runs in the background or is stored; page
+  `src/VolumeMixer.svelte` (sliders that follow the mouse wheel) with
+  `src/volumeMixer.ts`.
 - **macOS menu bar** (ADR-037): `src-tauri/src/app_menu.rs` (Quit ⌘Q
   through `AppControl::quit`, Edit for the webview's clipboard keys,
   Window); `RunEvent::Reopen` (Dock click) shows the dashboard; credentials
@@ -442,9 +454,9 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/CloudBulkDownload.svelte`, `src/CloudDeleted.svelte`,
   `src/CloudRecovery.svelte`, `src/Modal.svelte`, `src/Backup.svelte`,
   `src/Gw2BackupForm.svelte`, `src/Account.svelte`, `src/Updates.svelte`, `src/Autoclicker.svelte` and
-  its tabs;
+  its tabs, `src/VolumeMixer.svelte`;
   pure list logic in `src/fileList.ts`). Its only access to Rust is the
-  165 custom commands listed in
+  168 custom commands listed in
   [overview.md](docs/architecture/overview.md#components-and-boundaries)
   (one `allow-<command>` permission each in
   `src-tauri/capabilities/default.json`; the overlay's window gets its
@@ -455,7 +467,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/cloudRecovery.ts`, `src/cloudUsage.ts`, `src/backup.ts`,
   `src/account.ts`, `src/updates.ts`, `src/folderSync.ts`,
   `src/githubPage.ts`, `src/automation.ts`, `src/notesOverlay.ts`,
-  `src/gold.ts` and `src/calendar.ts`) and
+  `src/gold.ts`, `src/calendar.ts` and `src/volumeMixer.ts`) and
   the window calls granted at runtime (tray mode: `hide()`, `setTheme()`,
   `isDecorated()`; Windows: the title bar's controls, capability
   `window-controls`, ADR-040). No other custom command, no custom events
@@ -496,7 +508,8 @@ storage accounts and their favorites and recent items, the operation
 journal, the backup jobs, the account state, the update state, the window
 placement, the storage usage measurements, the folder syncs with their
 synced state, the autoclicker's settings, profiles and macros and the
-notes overlay's notes, settings and state and the gold, no
+notes overlay's notes, settings and state and the gold (the volume
+mixer stores nothing), no
 settings, autostart,
 third-party plugin system, feature-management UI, a second account service instance or failover, XEmbed
 tray fallback, overwriting uploads (other than folder sync replacing the
@@ -522,7 +535,8 @@ front on Wayland or macOS, programs recognised by anything but the
 window in front (processes running, launch commands), backups of
 folders other than Guild Wars 2's, a backup when the game closes on Linux
 or macOS, restoring a Guild Wars 2 backup into the game's folders in
-place, or custom command besides the 165 listed above. Never describe these as existing.
+place, a volume mixer on macOS, for an output device other than the
+default one or that follows changes made elsewhere while it is open, or custom command besides the 168 listed above. Never describe these as existing.
 
 ## Coding conventions
 
@@ -643,7 +657,8 @@ Every coding agent must:
    `automation::claims` (notes overlay), `Gold`/`GoldStore`/`GoldModel`
    (gold), `Calendar`/`Link`/`GoogleConfig` and the calendar `model`
    (calendar), `FolderSource`/`Preset`/`engine::Source` and the `gw2`
-   `model` and `watch` (Guild Wars 2 backups),
+   `model` and `watch` (Guild Wars 2 backups), `VolumeMixer`/
+   `AudioBackend` and the mixer `model` (volume mixer),
    `Updates`/`release_resources` (updates), `WindowStates`/`window_state`
    and `title_bar` (placement and Windows chrome), `StorageUsage`/`usage`
    and `pricing` (usage and estimates), the frontend shell and design

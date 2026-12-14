@@ -170,6 +170,9 @@ fn main() {
             "calendar_events",
             "calendar_save_event",
             "calendar_delete_event",
+            "volume_mixer",
+            "set_mixer_level",
+            "set_mixer_muted",
         ]));
     if windows_msvc_target() {
         attributes = attributes

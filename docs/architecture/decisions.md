@@ -3901,3 +3901,75 @@ the `backup-scheduler` feature; page side `src/backup.ts`,
   game closes. Waiting for the game was not run against the real game,
   and the job has not been run on the maintainer's folders
   ([limitations.md](../status/limitations.md#guild-wars-2-backups-adr-065)).
+
+## ADR-066: The volume mixer sets volumes through the platform's audio API, asked only by its page
+
+Status: Accepted (2026-12-14). Code: `src-tauri/src/mixer/` (`model.rs`
+pure rules: channel ids, levels, one channel per program; `wasapi.rs`:
+Windows; `pulse.rs`: Linux; `mod.rs`: `VolumeMixer` managed state, the
+`AudioBackend` trait, three commands), the built-in feature
+`volume-mixer` (`features/volume_mixer.rs`); page side
+`src/volumeMixer.ts` and `src/VolumeMixer.svelte`, the sidebar's **Volume
+Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
+`set_mixer_muted`. Details:
+[features.md](features.md#volume-mixer).
+
+- **Context:** the maintainer asked for a volume mixer in sotyware: the
+  computer's volume and each program's, changed from the dashboard, the
+  sliders following the mouse wheel.
+- **Decision:**
+  - *What is shown:* the default output device's own volume (the master
+    volume) and one channel per program with an audio stream on it (on
+    Linux, on any sink). A program's sessions or streams are one channel,
+    grouped by process (Windows' "System sounds" first): its level is the
+    highest of them, it is muted only if all are, and setting it sets every
+    one, so they agree again. Levels are whole percent from 0 to 100; a
+    PulseAudio or PipeWire level above 100 % reads as 100, and sotyware
+    never sets one above.
+  - *Windows:* the Core Audio interfaces Windows' own mixer uses, on the
+    default render endpoint (`eConsole`): `IAudioEndpointVolume` for the
+    output (`SetMasterVolumeLevelScalar`, `SetMute`) and
+    `IAudioSessionManager2`'s sessions (`ISimpleAudioVolume`), expired ones
+    left out. A program is named by its session's display name, else its
+    executable's file name (`QueryFullProcessImageNameW`). These are COM
+    interfaces, which `windows-sys` does not bind, so the `windows` crate
+    is a direct dependency now; the same version (0.62) is already in the
+    tree through webview2-com and tao, and only its audio, device-property
+    and process modules are compiled in addition. Each call enters the
+    multithreaded apartment for its duration on its blocking thread and
+    asks for the default device again.
+  - *Linux:* `pactl`, the command-line client of PulseAudio that
+    PipeWire's `pipewire-pulse` serves too, with its JSON output (`-f
+    json`, PulseAudio 16 or later): `info` (the default sink), `list sinks`
+    and `list sink-inputs`; `set-sink-volume`/`set-sink-mute` on
+    `@DEFAULT_SINK@` and `set-sink-input-volume`/`set-sink-input-mute` for
+    each stream of a program. No client library is linked; parsing is
+    plain code with unit tests. Without `pactl`, a sound server or a new
+    enough `pactl`, the page says why instead of showing the mixer.
+  - *macOS:* no backend; the feature fails to start there with the reason,
+    and is off by default (on by default on Windows and Linux).
+  - *Asked only by its page:* nothing runs in the background and no level
+    is stored; the system keeps them. The page reads the volumes when it
+    opens, when the window gets focus or becomes visible, and on
+    **Refresh**; switched off, the commands refuse and nothing is read.
+  - *The wheel:* over a slider (its track and the number next to it), the
+    page takes the wheel from scrolling: one notch up raises by 2 %, down
+    lowers by 2 % (as Windows' own volume flyout), a touchpad's small
+    movements add up to a notch (`wheelSteps`). Levels go to Rust one
+    request at a time per channel, only the latest waiting
+    (`LevelSender`), so a fast wheel or a dragged slider ends at the last
+    level asked for.
+- **Rejected:** a timer that reads the volumes again (polling; AGENTS'
+  rules), and Core Audio's change notifications (`IAudioSessionEvents`,
+  `IAudioEndpointVolumeCallback`) for now: implementing COM callbacks and
+  a channel to the page for a page open now and then; `libpulse-binding`
+  (a C library linked into every Linux build, where `pactl` is installed
+  with the sound server); `amixer`/ALSA (no per-program volume, and the
+  default device is PipeWire's or PulseAudio's anyway); every output
+  device at once (only the default one is asked for; Windows' own Settings
+  switch it).
+- **Consequences:** three commands more (168); `windows` 0.62 a direct
+  Windows dependency. The mixer was run against fakes only (unit tests in
+  Rust and in the page); a change made outside sotyware shows at the next
+  read; on Linux each read runs `pactl` three times
+  ([limitations.md](../status/limitations.md#volume-mixer-adr-066)).

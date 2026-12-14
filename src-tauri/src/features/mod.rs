@@ -19,6 +19,7 @@ mod notes_overlay;
 mod preferences;
 mod registry;
 mod updates;
+mod volume_mixer;
 
 use std::fmt;
 
@@ -41,6 +42,7 @@ pub fn builtin() -> Vec<Box<dyn Feature>> {
         Box::new(notes_overlay::NotesOverlay),
         Box::new(gold::GoldCoins),
         Box::new(calendar::CalendarFeature),
+        Box::new(volume_mixer::VolumeMixerFeature),
     ]
 }
 
