@@ -205,7 +205,9 @@ sending no file, at most two `HeadObject` per new file, a byte-identical
 restore and a cleanup leaving nothing. Not passed at Backblaze yet: on native Windows 11 the first
 attempt of `backblaze_b2_gw2_backup` stopped at its first request, the
 check that the run prefix is empty, because Backblaze no longer accepts
-the write key in `b2.xml` (`InvalidAccessKeyId`); nothing was written.
+the write key in `b2.xml` (`InvalidAccessKeyId`); a second attempt with
+`b2-upload.xml` (created 2026-11-13 with a short expiry) was refused the
+same way. Nothing was written; the test waits for a new test key.
 
 ### Release 0.1.10 (2026-12-14)
 
