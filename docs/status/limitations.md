@@ -1493,7 +1493,8 @@ server only; no real provider was asked.
 - **Never run against Google.** No Google client exists yet: until the
   maintainer creates one and sets the repository variables
   ([google-calendar.md](../development/google-calendar.md)), every build
-  says it cannot link a calendar. Tested against a fake Google only.
+  says it cannot link a calendar, `v0.1.10` included (released
+  2026-12-14 without one). Tested against a fake Google only.
 - **While Google has not verified the app** (sensitive scopes), only the
   test users listed in the Google project (at most 100) can link, Google
   shows them an "unverified app" warning, and Google ends their link

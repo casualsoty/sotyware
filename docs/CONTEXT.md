@@ -12,9 +12,9 @@ a dashboard window on demand. On Linux without a tray host it runs as a plain
 window (dashboard-only mode). Built with Tauri 2 (Rust) and Svelte 5 +
 TypeScript.
 
-- **Version 0.1.9**, released on 2026-12-10 as `v0.1.9`
-  ([status](status/status.md#release-019-2026-12-10)). Earlier releases:
-  `v0.1.8` 2026-12-03, `v0.1.7` 2026-12-02, `v0.1.6` 2026-11-26, `v0.1.5` and `v0.1.4` 2026-11-25, `v0.1.3`
+- **Version 0.1.10**, released on 2026-12-14 as `v0.1.10`
+  ([status](status/status.md#release-0110-2026-12-14)). Earlier releases:
+  `v0.1.9` 2026-12-10, `v0.1.8` 2026-12-03, `v0.1.7` 2026-12-02, `v0.1.6` 2026-11-26, `v0.1.5` and `v0.1.4` 2026-11-25, `v0.1.3`
   2026-11-19, `v0.1.2` 2026-11-17 (the first with sotyware accounts),
   `v0.1.1` 2026-11-16, `v0.1.0` 2026-11-15
   ([first release](status/status.md#first-release-v010-2026-11-15)).
@@ -156,7 +156,8 @@ does not work is in [limitations.md](status/limitations.md).
   in the encrypted vault from 2027-01-10 (privacy notice). Needs the
   maintainer's Google client compiled in
   ([google-calendar.md](development/google-calendar.md)); run against a
-  fake Google only. Feature `calendar`.
+  fake Google only. Feature `calendar`. Released in `v0.1.10`
+  (2026-12-14), without a Google client: it cannot be linked there yet.
 - **Feedback links** (ADR-049): GitHub issue forms and the privacy notice
   opened in the browser from Rust.
 

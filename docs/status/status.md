@@ -156,6 +156,50 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Release 0.1.10 (2026-12-14)
+
+**`v0.1.10` is published**, with today's Google Calendar on the Overview
+(no Google client compiled in: the card says it cannot be linked in this
+build) and the gold coin's new picture. The version commit `520411d`,
+pushed with `7fca1a3` with the maintainer's approval, passed `ci.yml`
+([49245077823](https://github.com/casualsoty/sotyware/actions/runs/49245077823)),
+`macos.yml`
+([49245077863](https://github.com/casualsoty/sotyware/actions/runs/49245077863))
+and a release dry run
+([49245193815](https://github.com/casualsoty/sotyware/actions/runs/49245193815),
+23 min, no warning; run because the three release workflows changed) at
+the first attempt. The annotated tag `v0.1.10` on `520411d`, its message
+the release notes the maintainer approved (not GPG-signed, as `v0.1.9`),
+was pushed with the maintainer's approval.
+
+`release.yml` run
+[49249231074](https://github.com/casualsoty/sotyware/actions/runs/49249231074)
+passed at the first attempt, no job re-run. `server` built
+`sotyware-server 0.1.0` with the SHA-256 already installed
+(`d4c9a8c3…`; `server/` unchanged since `v0.1.9`), so `sotyware-deploy`
+changed nothing; `https://accounts.sotyware.com/healthz` answers
+`{"api":"v1","database":"ok","items":true,"status":"ok"}` and
+`/v1/items` 401 without a session. `publish` waited in the `release`
+environment until the maintainer approved it on GitHub and passed in
+38 s (09:25:25 to 09:26:03 UTC); published at 09:25:55 UTC.
+
+GitHub's latest release is `v0.1.10`, not a draft or pre-release,
+immutable, with 13 assets (no macOS package: nothing is signed and
+notarized yet).
+
+Checked on WSL2 without a token: every asset equals GitHub's SHA-256
+digest, `SHA256SUMS` matches all 12 files,
+`releases/latest/download/latest.json` and its `.sig` are this release's
+own, byte for byte, and `update-manifest.mjs verify` passed with the
+committed key against the assets (`--current 0.1.9`; Windows NSIS and
+MSI, Linux AppImage, deb and rpm, every package signed for 0.1.10); the
+notes in `latest.json` are the tag's message.
+
+Not done: the installation test of the installers, an update to 0.1.10
+seen on any computer, the calendar card or the new coin in the release
+build on any desktop, linking a calendar with Google itself (no client
+exists yet).
+
 ### Release 0.1.10 prepared (2026-12-14)
 
 The maintainer asked to release `v0.1.10` (`/release 0.1.10`) with what
