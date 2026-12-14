@@ -156,6 +156,42 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Release 0.1.10 prepared (2026-12-14)
+
+The maintainer asked to release `v0.1.10` (`/release 0.1.10`) with what
+`main` holds since `v0.1.9`: today's Google Calendar on the Overview
+([the change](#google-calendar-on-the-overview-2026-12-11), ADR-064) and
+the gold coin drawn with the maintainer's picture
+(`src/assets/gold/coin.png`). No branch but `main` existed, locally or on
+GitHub, so none was merged; `main` was one commit ahead of `origin/main`
+(`7fca1a3`, the coin picture, not pushed before). The repository
+variables `SOTYWARE_GOOGLE_CLIENT_ID` and `SOTYWARE_GOOGLE_CLIENT_SECRET`
+are not set (no Google client has been created yet), so this release's
+builds have no Google client and its calendar card says it cannot be
+linked; the maintainer chose to release without one. The version is
+0.1.10 in the five files `release.yml` compares (they agree, checked with
+its own commands for the tag `v0.1.10`); the account service keeps 0.1.0
+and did not change. No locked dependency changed since `v0.1.9`;
+`release.yml`, `release-build.yml` and `macos.yml` did (the Google
+client's variables passed to the release builds).
+
+Run on WSL2 on Windows 11 (Rust 1.99.1, Node 24.22.0) at `7fca1a3`, its
+version files still at 0.1.9: `npm ci`, `npm run check` (934 files, 0
+errors, 0 warnings), `npm run build`, `cargo fmt --check`, `cargo clippy
+--all-targets -- -D warnings` and the same for the test-profile build in
+`target/test-profile`, every `test:headless` guard, Vitest 503/503,
+`cargo test` (949 passed, 0 failed, 33 ignored), `npm run
+test:update-manifest` (21/21), `npm run test:release-assemble` (5/5),
+`update-manifest.mjs check-key` (`3A6E8F2D58D68E0D`) and
+`release-repository --expect casualsoty/sotyware`, actionlint 1.7.12 with
+ShellCheck 0.11.0 on the three changed workflows (no finding), `npm run
+build:release -- --bundles deb` (no test build, no local path, `.deb`
+bundled). Not run: `server/`'s checks (unchanged since `v0.1.9`),
+Windows and macOS (left to the hosted runs). Not done when this was
+written: the push, which waits for the maintainer's approval, the hosted
+runs of this commit, the tag and its release notes, the installation
+test.
+
 ### Google Calendar on the Overview (2026-12-11)
 
 At the maintainer's request (ADR-064): one day of the linked Google
