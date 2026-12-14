@@ -3779,3 +3779,106 @@ managed state and seven commands), `src-tauri/src/features/calendar.rs`
   Until the maintainer's Google project is verified by Google for these
   scopes, at most 100 test users can link and Google ends their links
   after 7 days ([limitations.md](../status/limitations.md#calendar-adr-064)).
+
+## ADR-065: A backup job can back up folders on this computer; Guild Wars 2's add-ons are the first preset
+
+Status: Accepted (2026-12-14). Code: `src-tauri/src/backup/` (`model.rs`:
+`FolderSource`, `FolderRoot`, `Preset`; `engine.rs`: `Source::Folders`,
+`list_folders`, `transfer_file`), `src-tauri/src/gw2/` (`model.rs` pure
+rules: which files are kept, the registry's install path; `mod.rs`: the
+game's folders and two commands; `watch.rs`: a backup when the game
+closes), `automation::native::{window_process, wait_for_exit}` (Windows),
+the `backup-scheduler` feature; page side `src/backup.ts`,
+`src/Gw2BackupForm.svelte` and `src/Backup.svelte`. Commands:
+`find_gw2_folders`, `save_gw2_backup_job`. Details:
+[backup.md](backup.md#backups-of-folders-on-this-computer-guild-wars-2).
+
+- **Context:** the maintainer wants their Guild Wars 2 add-ons and add-on
+  settings backed up by sotyware rather than by a script. On their
+  computer that is the game folder's `addons/` (about 330 MB, the Nexus
+  loader's ~30 add-ons and their settings) and `d3d11.dll`, Blish HUD's
+  settings and arcdps' mechanics under `Documents/Guild Wars 2/addons/`,
+  keybind profiles, graphics settings and screenshots; never the 92 GB
+  game archive, 21 GB of arcdps combat logs, update leftovers, caches or
+  `Local.dat` (the saved login). Backups (ADR-031) only read a bucket;
+  folder sync (ADR-043) keeps one folder and a bucket the same both ways,
+  and these files are in three folders.
+- **Decision:**
+  - A backup job's source is a bucket or, new, a **folder source**: named
+    folders on this computer (`install`, `documents`, `appdata`) and a
+    **preset** that says which files in them are kept. Each file is the key
+    `<folder name>/<relative path>`; everything after the listing is the
+    run of ADR-031: blobs by SHA-256, one manifest per run, verification,
+    retention, health, the change check and restores that never overwrite.
+  - *Listing:* the folders are walked without following links; a missing
+    required folder (the game folder) stops the run, a missing optional one
+    adds nothing. A file is unchanged when its size and modification time
+    (RFC 3339 with the file system's precision, in the entry's
+    `lastModified`; `etag` stays empty) equal the previous snapshot's, and
+    is then neither read nor sent.
+  - *Reading:* a file is copied into a spool file while it is hashed; when
+    its size or modification time changed meanwhile (the game or an add-on
+    writing it), that file fails and the run ends partial, so no manifest
+    describes a half-written state.
+  - *Manifest:* `source.provider` is `local-folders`; endpoint, bucket and
+    prefix stay empty. A manifest still holds no local path; the keys say
+    which folder a file came from. The standalone restore tool needs no
+    change.
+  - *The Guild Wars 2 preset* (`gw2::model::included`): at the game
+    folder's top the loaders and ReShade files (`d3d11.dll`, `dxgi.dll`,
+    `d3d9.dll`, `*_chainload.dll`, `addonLoader.dll`, `*.ini`),
+    `addons/` without `common/` (shared download cache) and `Nexus/Temp/`,
+    `reshade-shaders/`, and `bin64/d3d9.dll` and `bin64/arcdps.ini` (very
+    old arcdps); in Documents `addons/` and, as chosen, `InputBinds/` and
+    `Screens/`; in `%APPDATA%` the `GFXSettings.*.xml` files when chosen.
+    Never anywhere: `*.dll_*`, `*.old_*`, `*.tmp`, `*.log`, `*.dmp`,
+    `logs/`, `arcdps.cbtlogs/`, `Local.dat`. Names compare without case.
+    The three choices default to on.
+  - *Finding the folders:* the game folder from the registry
+    (`HKLM\SOFTWARE\ArenaNet\Guild Wars 2`, value `Path`, the full path
+    of `Gw2-64.exe`, checked on the maintainer's computer), else four
+    usual places (Program Files, Steam), else a folder the user chooses in
+    a dialog Rust opens (it must hold `Gw2-64.exe`). Documents and
+    `%APPDATA%` through Tauri's path resolver (so a Documents folder moved
+    to OneDrive is followed), each plus `Guild Wars 2`. The paths are fixed
+    in the job when it is saved and found again when it is edited.
+  - *When the game closes* (Windows): while the `backup-scheduler`
+    feature runs and a Guild Wars 2 job asks for it, a third instance of
+    the automation input backend reports the window in front (ADR-055's
+    WinEvent hook, no polling). When a `Gw2-64.exe` window comes to the
+    front, a thread waits for its process (`OpenProcess(SYNCHRONIZE)`,
+    `WaitForSingleObject`). 30 seconds after the last game process ended,
+    if none started meanwhile, each such job runs as an unattended
+    "Back up now" (it waits up to 30 minutes for another backup task to
+    end; one that cannot start is recorded as a failed run). The pause lets
+    the add-ons finish writing and a launcher hand over to a new process.
+    Elsewhere the option is off with a note.
+  - *Not synced:* a job with a folder source names this computer's paths,
+    so the sotyware account never exports it or its runs; a synced job
+    with the same id neither replaces nor deletes it, and is left in the
+    vault as it was (no opinion). The bucket form refuses to change it.
+  - *Commands:* `find_gw2_folders` (where the folders are, how the game
+    folder was found, whether "when the game closes" works here) and
+    `save_gw2_backup_job` (create or change; `chooseInstall` opens the
+    folder dialog first, `null` when cancelled). They and `list_backups`
+    return the game's folders, a new exception to "only the folder sync
+    commands return a local path" (ADR-043): the page shows the folders
+    the backup reads. The page still never sends a path.
+- **Rejected:** a PowerShell script or scheduled task (outside sotyware,
+  no verification or health); folder sync of each folder (two-way: a
+  deletion in the bucket would delete add-on files, and three syncs for
+  one game); a plain dated copy to a local folder (the maintainer chose
+  the bucket: no deduplication, verification or retention, and on the
+  same disk); a timer that looks for the game's process (polling; AGENTS'
+  rules); following the window's destruction (the launcher shares
+  `Gw2-64.exe` and the game hides a window at exit, ADR-055's roadmap
+  note); restoring into the game's folders in place (restores never
+  overwrite, ADR-031; the user copies the restored folders back with the
+  game closed); a general "back up any folder" form (only Guild Wars 2 is
+  asked for; the folder source is ready for another preset).
+- **Consequences:** two commands more (165), `Win32_System_Registry` named
+  in `windows-sys` (already compiled in the tree through tao), one more
+  input-backend thread on Windows while such a job asks to run when the
+  game closes. Waiting for the game was not run against the real game,
+  and the job has not been run on the maintainer's folders
+  ([limitations.md](../status/limitations.md#guild-wars-2-backups-adr-065)).

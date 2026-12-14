@@ -3472,6 +3472,17 @@ Any mode:
     now, twice): both show the sum. Sign out on one: it shows only what it
     collected since; sign in again: the account's sum, nothing counted
     twice.
+16. Guild Wars 2 backup (ADR-065; Windows with the game installed, a
+    storage account). Backups › New Guild Wars 2 backup: the game folder
+    shown is the one the game runs from ("found in the Windows registry"),
+    Documents and `%APPDATA%` point at `Guild Wars 2`. Save, close the game,
+    Back up now: completed and verified; the file count is the add-ons and
+    settings, not the game (no `Gw2.dat`, no `arcdps.cbtlogs`). Back up now
+    again: 0 transferred. Start the game, play a minute, close it: about
+    30 s later a backup runs by itself (the job's last backup), also when
+    the game was started through its launcher. Restore the snapshot into an
+    empty folder: `install`, `documents`, `appdata` with the expected
+    files.
 
 ## Rules
 

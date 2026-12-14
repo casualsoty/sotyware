@@ -64,6 +64,8 @@ fn main() {
             "check_backup_protection",
             "backup_snapshot_details",
             "delete_backup_snapshot",
+            "find_gw2_folders",
+            "save_gw2_backup_job",
             "account_status",
             "account_register",
             "account_verify",

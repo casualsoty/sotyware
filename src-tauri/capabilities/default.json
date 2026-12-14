@@ -65,6 +65,8 @@
     "allow-check-backup-protection",
     "allow-backup-snapshot-details",
     "allow-delete-backup-snapshot",
+    "allow-find-gw2-folders",
+    "allow-save-gw2-backup-job",
     "allow-account-status",
     "allow-account-register",
     "allow-account-verify",

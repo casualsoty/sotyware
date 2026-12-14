@@ -800,6 +800,7 @@ fn health_follows_the_order_runs_were_recorded_in_not_their_times() {
             bucket: PRIMARY.into(),
             prefix: String::new(),
         },
+        folders: None,
         destination: Location {
             account: "vault".into(),
             bucket: VAULT.into(),
@@ -1386,4 +1387,185 @@ fn the_spool_cleanup_removes_only_spool_files() {
     );
     #[cfg(unix)]
     assert!(spool.join("linked").symlink_metadata().is_ok());
+}
+
+/// Writes `data` at `rel` under `root`, creating its folders.
+fn write_at(root: &std::path::Path, rel: &str, data: &[u8]) {
+    let p = root.join(rel);
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(p, data).unwrap();
+}
+
+/// A Guild Wars 2 backup (ADR-065): folders on this computer, kept by the
+/// preset's rules, into the vault account.
+fn gw2_job(e: &Env, install: &std::path::Path, documents: &std::path::Path) -> JobConfig {
+    let input = crate::gw2::Gw2JobInput {
+        id: None,
+        name: "Guild Wars 2".into(),
+        destination_account: "vault".into(),
+        destination_prefix: "gw2/".into(),
+        keybinds: true,
+        graphics: true,
+        screenshots: false,
+        after_game_closes: true,
+        retention: Retention::default(),
+        suspicious_percent: model::DEFAULT_SUSPICIOUS_PERCENT,
+        choose_install: false,
+    };
+    let job = crate::gw2::job_from_input(
+        input,
+        "guild-wars-2".into(),
+        VAULT.into(),
+        install.to_string_lossy().into_owned(),
+        Some(documents.to_string_lossy().into_owned()),
+        // An optional folder that does not exist adds nothing.
+        Some(e.files.path("no-roaming").to_string_lossy().into_owned()),
+    );
+    e.backups.save(&job).unwrap();
+    job
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backup_of_folders_keeps_what_its_preset_keeps_and_restores_it() {
+    let e = env().await;
+    let install = e.files.path("Guild Wars 2");
+    let documents = e.files.path("Documents/Guild Wars 2");
+    for (rel, data) in [
+        ("Gw2.dat", b"the game".as_slice()),
+        ("Gw2-64.exe", b"the program"),
+        ("d3d11.dll", b"nexus"),
+        ("addons/arcdps.dll", b"arcdps"),
+        ("addons/arcdps/arcdps.ini", b"[session]"),
+        ("addons/Nexus/Settings.json", b"{}"),
+        ("addons/Nexus/Temp/download.zip", b"temp"),
+        ("addons/Pin_Point.dll_0", b"leftover"),
+        ("addons/common/cache.bin", b"cache"),
+        ("bin64/CoherentUI64.dll", b"game"),
+    ] {
+        write_at(&install, rel, data);
+    }
+    for (rel, data) in [
+        ("addons/blishhud/settings.json", b"{\"a\":1}".as_slice()),
+        ("addons/arcdps/arcdps.cbtlogs/boss.zevtc", b"log"),
+        ("InputBinds/soty.xml", b"<binds/>"),
+        ("Screens/gw001.jpg", b"jpeg"),
+    ] {
+        write_at(&documents, rel, data);
+    }
+    let job = gw2_job(&e, &install, &documents);
+    assert!(e.backups.synced_runs().unwrap().is_empty());
+
+    let first = e.task(&job.id, TaskKind::Backup).await;
+    assert_eq!(first.state, "completed", "{first:?}");
+    assert_eq!(first.verification.as_ref().map(|v| v.passed), Some(true));
+    let stats = first.stats.unwrap();
+    assert_eq!((stats.objects, stats.transferred), (6, 6), "{stats:?}");
+    let snapshot = first.snapshot.clone().unwrap();
+    assert!(snapshot.starts_with("gw2/snapshots/guild-wars-2/"));
+    assert!(
+        e.backups.synced_runs().unwrap().is_empty(),
+        "the runs of a backup of folders stay here"
+    );
+
+    // Nothing changed: nothing read or sent again.
+    let second = e.task(&job.id, TaskKind::Backup).await;
+    assert_eq!(second.state, "completed");
+    let stats = second.stats.unwrap();
+    assert_eq!(
+        (stats.objects, stats.transferred, stats.new, stats.changed),
+        (6, 0, 0, 0)
+    );
+
+    // A changed setting is sent; a removed file is deleted from the next
+    // snapshot only.
+    write_at(&install, "addons/arcdps/arcdps.ini", b"[session] changed");
+    fs::remove_file(documents.join("InputBinds/soty.xml")).unwrap();
+    let third = e.task(&job.id, TaskKind::Backup).await;
+    let stats = third.stats.unwrap();
+    assert_eq!(
+        (
+            stats.objects,
+            stats.transferred,
+            stats.changed,
+            stats.deleted
+        ),
+        (5, 1, 1, 1),
+        "{stats:?}"
+    );
+
+    let details = {
+        let runs = e.backups.runs(&job.id).unwrap();
+        let mut nothing = |_: Progress| {};
+        let cancel = Cancel::default();
+        let store = e.store(&e.vault, VAULT);
+        let ctx = Ctx {
+            dest: &store,
+            dest_bucket: VAULT,
+            dest_prefix: "gw2/",
+            spool: std::path::Path::new("."),
+            cancel: &cancel,
+            journal: None,
+            progress: &mut nothing,
+        };
+        let m = engine::read_manifest(&ctx, &snapshot).await.unwrap();
+        assert!(
+            m.entries
+                .iter()
+                .all(|x| x.etag.is_none() && x.last_modified.is_some()),
+            "files have a modification time and no ETag"
+        );
+        snapshot_details(&snapshot, &m, &runs)
+    };
+    assert_eq!(details.source_provider, engine::FOLDERS_PROVIDER);
+    assert_eq!(details.source_bucket, "", "a manifest holds no local path");
+
+    let target = e.dir.path("restored");
+    let r = e
+        .restore(&job.id, &snapshot, "", RestoreTo::Local(target.clone()))
+        .await;
+    assert_eq!(r.state, "completed", "{r:?}");
+    assert_eq!(
+        tree(&target),
+        BTreeMap::from([
+            ("documents/InputBinds/soty.xml".into(), b"<binds/>".to_vec()),
+            (
+                "documents/addons/blishhud/settings.json".into(),
+                b"{\"a\":1}".to_vec()
+            ),
+            ("install/addons/Nexus/Settings.json".into(), b"{}".to_vec()),
+            ("install/addons/arcdps.dll".into(), b"arcdps".to_vec()),
+            (
+                "install/addons/arcdps/arcdps.ini".into(),
+                b"[session]".to_vec()
+            ),
+            ("install/d3d11.dll".into(), b"nexus".to_vec()),
+        ])
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backup_of_folders_without_its_install_folder_fails_and_writes_nothing() {
+    let e = env().await;
+    let job = gw2_job(&e, &e.files.path("missing"), &e.files.path("docs"));
+    let s = e.task(&job.id, TaskKind::Backup).await;
+    assert_eq!(s.state, "failed", "{s:?}");
+    assert!(s.snapshot.is_none());
+    assert!(
+        s.error
+            .as_ref()
+            .is_some_and(|x| x.message.contains("cannot be read")),
+        "{s:?}"
+    );
+}
+
+#[test]
+fn a_bucket_backup_form_cannot_change_a_backup_of_folders() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let e = rt.block_on(env());
+    let job = gw2_job(&e, &e.files.path("gw2"), &e.files.path("docs"));
+    let existing = e.backups.jobs().unwrap();
+    let mut i = input(Retention::default());
+    i.id = Some(job.id.clone());
+    let err = job_from_input(i, &e.accounts, &existing).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::InvalidInput);
 }

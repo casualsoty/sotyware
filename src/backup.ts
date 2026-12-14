@@ -1,7 +1,9 @@
-// Typed access to the backup commands (ADR-031; src-tauri/src/backup/mod.rs).
-// The page never sends or receives a local path: restores into a folder and
-// recovery exports go through dialogs Rust opens. Every response is checked
-// so a Rust / TypeScript mismatch fails loudly.
+// Typed access to the backup commands (ADR-031; src-tauri/src/backup/mod.rs)
+// and the Guild Wars 2 backup's (ADR-065; src-tauri/src/gw2/mod.rs).
+// The page never sends a local path: restores into a folder, recovery
+// exports and the game's folder go through dialogs Rust opens. The only
+// local paths it receives are the Guild Wars 2 folders it shows. Every
+// response is checked so a Rust / TypeScript mismatch fails loudly.
 import { Channel } from "@tauri-apps/api/core";
 import { call, type CancelOutcome } from "./cloud";
 
@@ -16,6 +18,8 @@ export const EXPORT_BACKUP_MANIFEST = "export_backup_manifest";
 export const CHECK_BACKUP_PROTECTION = "check_backup_protection";
 export const BACKUP_SNAPSHOT_DETAILS = "backup_snapshot_details";
 export const DELETE_BACKUP_SNAPSHOT = "delete_backup_snapshot";
+export const FIND_GW2_FOLDERS = "find_gw2_folders";
+export const SAVE_GW2_BACKUP_JOB = "save_gw2_backup_job";
 
 export const HEALTHS = [
   "healthy",
@@ -80,10 +84,33 @@ export interface Retention {
   keepWeekly: number;
 }
 
+/** One folder of a backup of folders (ADR-065). */
+export interface FolderRoot {
+  name: string;
+  path: string;
+  required: boolean;
+}
+
+export interface Gw2Preset {
+  kind: "guild-wars-2";
+  keybinds: boolean;
+  graphics: boolean;
+  screenshots: boolean;
+  afterGameCloses: boolean;
+}
+
+/** Folders on this computer backed up instead of a bucket (ADR-065). */
+export interface FolderSource {
+  preset: Gw2Preset;
+  roots: FolderRoot[];
+}
+
 export interface JobConfig {
   id: string;
   name: string;
+  /** Empty (no account) for a backup of folders. */
   source: Location;
+  folders: FolderSource | null;
   destination: Location;
   intervalHours: number;
   retention: Retention;
@@ -291,12 +318,35 @@ function retention(value: unknown): Retention {
   return { keepLast: n("retention", v, "keepLast"), keepDaily: n("retention", v, "keepDaily"), keepWeekly: n("retention", v, "keepWeekly") };
 }
 
+function folderSource(value: unknown): FolderSource {
+  const w = "backup folders";
+  const v = rec(w, value);
+  const p = rec(w, v["preset"]);
+  if (p["kind"] !== "guild-wars-2" || !Array.isArray(v["roots"])) {
+    throw invalid(w, value);
+  }
+  return {
+    preset: {
+      kind: "guild-wars-2",
+      keybinds: b(w, p, "keybinds"),
+      graphics: b(w, p, "graphics"),
+      screenshots: b(w, p, "screenshots"),
+      afterGameCloses: b(w, p, "afterGameCloses"),
+    },
+    roots: v["roots"].map((r: unknown) => {
+      const x = rec(w, r);
+      return { name: s(w, x, "name"), path: s(w, x, "path"), required: b(w, x, "required") };
+    }),
+  };
+}
+
 export function parseJob(value: unknown): JobConfig {
   const v = rec("backup job", value);
   return {
     id: s("backup job", v, "id"),
     name: s("backup job", v, "name"),
     source: location(v["source"]),
+    folders: v["folders"] === undefined || v["folders"] === null ? null : folderSource(v["folders"]),
     destination: location(v["destination"]),
     intervalHours: n("backup job", v, "intervalHours"),
     retention: retention(v["retention"]),
@@ -542,6 +592,71 @@ export async function deleteBackupSnapshot(job: string, snapshot: string, onEven
     throw invalid("task id", v);
   }
   return v;
+}
+
+// ------------------------------------------- Guild Wars 2 backups (ADR-065)
+
+export interface GameFolder {
+  path: string;
+  exists: boolean;
+}
+
+/** Where the game's folders are on this computer. */
+export interface Gw2Folders {
+  install: string | null;
+  installFound: "registry" | "usual-place" | "none";
+  documents: GameFolder | null;
+  appdata: GameFolder | null;
+  afterCloseUnavailable: string | null;
+}
+
+export interface Gw2JobInput {
+  id: string | null;
+  name: string;
+  destinationAccount: string;
+  destinationPrefix: string;
+  keybinds: boolean;
+  graphics: boolean;
+  screenshots: boolean;
+  afterGameCloses: boolean;
+  retention: Retention;
+  suspiciousPercent: number;
+  /** Rust opens a folder dialog for the game's folder first. */
+  chooseInstall: boolean;
+}
+
+function gameFolder(value: unknown): GameFolder | null {
+  if (value === null) {
+    return null;
+  }
+  const v = rec("game folder", value);
+  return { path: s("game folder", v, "path"), exists: b("game folder", v, "exists") };
+}
+
+export function parseGw2Folders(value: unknown): Gw2Folders {
+  const w = "guild wars 2 folders";
+  const v = rec(w, value);
+  const found = v["installFound"];
+  if (found !== "registry" && found !== "usual-place" && found !== "none") {
+    throw invalid(w, value);
+  }
+  return {
+    install: optS(w, v, "install"),
+    installFound: found,
+    documents: gameFolder(v["documents"]),
+    appdata: gameFolder(v["appdata"]),
+    afterCloseUnavailable: optS(w, v, "afterCloseUnavailable"),
+  };
+}
+
+export async function findGw2Folders(): Promise<Gw2Folders> {
+  return parseGw2Folders(await call(FIND_GW2_FOLDERS));
+}
+
+/** `null` when the user cancelled the folder dialog. */
+export async function saveGw2BackupJob(job: Gw2JobInput): Promise<JobConfig | null> {
+  const r = await call(SAVE_GW2_BACKUP_JOB, { job });
+  return r === null ? null : parseJob(r);
 }
 
 export { strings as parseStrings };

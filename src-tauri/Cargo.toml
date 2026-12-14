@@ -166,13 +166,16 @@ windows-native-keyring-store = { version = "1", default-features = false }
 # check (`GetDiskFreeSpaceExW`) and hiding its own folder in a sync folder
 # (`SetFileAttributesW`), ADR-043; the autoclicker's input backend
 # (`SendInput`, low-level hooks, `RegisterHotKey`, monitors, the active
-# window), ADR-050. Every feature listed is compiled in the tree already
+# window), ADR-050; the Guild Wars 2 install folder in the registry
+# (`RegGetValueW`) and waiting for the game to end, ADR-065. Every feature
+# listed is compiled in the tree already
 # (through tao, tray-icon and others).
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Storage_FileSystem",
     "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",

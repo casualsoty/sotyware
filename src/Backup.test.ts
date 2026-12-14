@@ -10,14 +10,18 @@ import {
   CANCEL_BACKUP_TASK,
   CHECK_BACKUP_PROTECTION,
   EXPORT_BACKUP_MANIFEST,
+  FIND_GW2_FOLDERS,
   LIST_BACKUP_SNAPSHOTS,
   LIST_BACKUPS,
   REMOVE_BACKUP_JOB,
   RESTORE_BACKUP,
   SAVE_BACKUP_JOB,
+  SAVE_GW2_BACKUP_JOB,
   START_BACKUP_TASK,
   parseBackupEvent,
   parseBackupList,
+  type Gw2Folders,
+  type JobConfig,
   type JobStatus,
   type TaskSummary,
 } from "./backup";
@@ -48,6 +52,7 @@ function job(overrides: Partial<JobStatus> = {}): JobStatus {
       id: "photos",
       name: "Photos",
       source: { account: "b2", bucket: "photos", prefix: "" },
+      folders: null,
       destination: { account: "hetzner", bucket: "vault", prefix: "sotyware/" },
       intervalHours: 24,
       retention: { keepLast: 7, keepDaily: 14, keepWeekly: 8 },
@@ -83,7 +88,31 @@ function summary(overrides: Partial<TaskSummary> = {}): TaskSummary {
   };
 }
 
+const INSTALL = "D:\\Program Files\\Guild Wars 2";
+
+function gw2Config(overrides: Partial<JobConfig> = {}): JobConfig {
+  return {
+    id: "guild-wars-2",
+    name: "Guild Wars 2",
+    source: { account: "", bucket: "", prefix: "" },
+    folders: {
+      preset: { kind: "guild-wars-2", keybinds: true, graphics: false, screenshots: true, afterGameCloses: true },
+      roots: [
+        { name: "install", path: INSTALL, required: true },
+        { name: "documents", path: "C:\\Users\\me\\Documents\\Guild Wars 2", required: false },
+      ],
+    },
+    destination: { account: "b2", bucket: "photos", prefix: "guild-wars-2/" },
+    intervalHours: 0,
+    retention: { keepLast: 10, keepDaily: 14, keepWeekly: 8 },
+    suspiciousPercent: 30,
+    ...overrides,
+  };
+}
+
 let calls: { cmd: string; payload: Record<string, unknown> }[];
+let gw2Folders: Gw2Folders;
+let gw2Result: "saved" | "cancelled";
 let jobs: JobStatus[];
 let accounts: AccountInfo[];
 let channels: FakeChannel[];
@@ -99,6 +128,17 @@ function backend(cmd: string, p: Record<string, unknown>): unknown {
       const input = p["job"] as { name: string };
       const saved = { ...job().config, id: "new-job", name: input.name };
       jobs = [...jobs, job({ config: saved, health: "never-run", lastBackup: null, lastVerification: null, lastSnapshot: null })];
+      return saved;
+    }
+    case FIND_GW2_FOLDERS:
+      return gw2Folders;
+    case SAVE_GW2_BACKUP_JOB: {
+      if (gw2Result === "cancelled") {
+        return null;
+      }
+      const input = p["job"] as { name: string; destinationPrefix: string };
+      const saved = gw2Config({ name: input.name, destination: { account: "b2", bucket: "photos", prefix: input.destinationPrefix } });
+      jobs = [...jobs.filter((j) => j.config.id !== saved.id), job({ config: saved, health: "never-run", lastBackup: null, lastVerification: null, lastSnapshot: null, nextDueMs: null })];
       return saved;
     }
     case REMOVE_BACKUP_JOB:
@@ -136,6 +176,14 @@ beforeEach(() => {
   calls = [];
   channels = [];
   jobs = [job()];
+  gw2Result = "saved";
+  gw2Folders = {
+    install: INSTALL,
+    installFound: "registry",
+    documents: { path: "C:\\Users\\me\\Documents\\Guild Wars 2", exists: true },
+    appdata: { path: "C:\\Users\\me\\AppData\\Roaming\\Guild Wars 2", exists: false },
+    afterCloseUnavailable: null,
+  };
   accounts = [account("b2", "Backblaze", "photos"), account("hetzner", "Hetzner", "vault")];
   mockWindows("main");
   mockIPC((cmd, payload) => {
@@ -352,6 +400,84 @@ describe("the Backup page", () => {
   });
 });
 
+describe("the Guild Wars 2 backup", () => {
+  function submit(root: HTMLElement): Promise<void> {
+    root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    flushSync();
+    return settle();
+  }
+
+  it("shows the folders Rust found and saves the chosen parts", async () => {
+    const root = await render();
+    await click(root, "New Guild Wars 2 backup");
+    const form = root.querySelector<HTMLFormElement>("form[aria-label='New Guild Wars 2 backup']")!;
+    expect(text(form.querySelector("[data-folder=install]"))).toBe(`${INSTALL} found in the Windows registry`);
+    expect(text(form.querySelector("[data-folder=appdata]"))).toContain("(not there yet)");
+    const boxes = [...form.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+    expect(boxes.map((b) => b.checked)).toEqual([true, true, true, true]);
+    boxes[2]!.click();
+    flushSync();
+    await submit(root);
+    expect(calls.find((c) => c.cmd === SAVE_GW2_BACKUP_JOB)!.payload["job"]).toEqual({
+      id: null,
+      name: "Guild Wars 2",
+      destinationAccount: "b2",
+      destinationPrefix: "guild-wars-2/",
+      keybinds: true,
+      graphics: true,
+      screenshots: false,
+      afterGameCloses: true,
+      retention: { keepLast: 10, keepDaily: 14, keepWeekly: 8 },
+      suspiciousPercent: 30,
+      chooseInstall: false,
+    });
+    expect(root.querySelector("form")).toBeNull();
+    expect(text(root.querySelector("[role=status]"))).toContain('Saved backup job "Guild Wars 2"');
+    const item = root.querySelector<HTMLElement>("li[data-job='guild-wars-2']")!;
+    expect(text(item.querySelector(".route"))).toContain("Guild Wars 2 add-ons and settings on this computer → Backblaze / photos/guild-wars-2/");
+    expect(text(item)).toContain("when the game closes");
+  });
+
+  it("asks for the game folder when none was found and stays open if the dialog is cancelled", async () => {
+    gw2Folders = { ...gw2Folders, install: null, installFound: "none" };
+    gw2Result = "cancelled";
+    const root = await render();
+    await click(root, "New Guild Wars 2 backup");
+    expect(text(root.querySelector("[data-folder=install]"))).toContain("Not found");
+    expect(button(root, "Choose the game folder and save…")).toBeTruthy();
+    await submit(root);
+    expect(calls.find((c) => c.cmd === SAVE_GW2_BACKUP_JOB)!.payload["job"]).toMatchObject({ chooseInstall: true });
+    expect(root.querySelector("form[aria-label='New Guild Wars 2 backup']")).not.toBeNull();
+    expect(root.querySelector("[role=alert]")).toBeNull();
+  });
+
+  it("cannot be set to run when the game closes where that does not work", async () => {
+    gw2Folders = { ...gw2Folders, afterCloseUnavailable: "Backing up when the game closes works on Windows only." };
+    const root = await render();
+    await click(root, "New Guild Wars 2 backup");
+    const after = [...root.querySelectorAll<HTMLInputElement>("form input[type=checkbox]")][3]!;
+    expect(after.disabled).toBe(true);
+    expect(text(root.querySelector("form"))).toContain("works on Windows only");
+  });
+
+  it("is edited in its own form and restored only into a folder", async () => {
+    jobs = [job({ config: gw2Config(), nextDueMs: null })];
+    const root = await render();
+    await click(root, "Edit");
+    const form = root.querySelector<HTMLFormElement>("form[aria-label='Edit Guild Wars 2 backup']")!;
+    expect(text(form.querySelector("[data-folder=install]"))).toBe(`${INSTALL} kept by this backup`);
+    expect([...form.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].map((b) => b.checked)).toEqual([true, false, true, true]);
+    await click(root, "Save with another game folder…");
+    expect(calls.find((c) => c.cmd === SAVE_GW2_BACKUP_JOB)!.payload["job"]).toMatchObject({ id: "guild-wars-2", chooseInstall: true });
+
+    await click(root, "Snapshots…");
+    const snap = root.querySelector<HTMLElement>("li[data-snapshot]")!;
+    expect(() => button(snap, "Restore to the bucket")).toThrow();
+    expect(button(snap, "Restore to a folder…")).toBeTruthy();
+    expect(text(root.querySelector(".snapshots"))).toContain("copy the content of install into the game folder");
+  });
+});
+
 describe("the backup wrappers", () => {
   it("parse the Rust shapes and refuse anything else", () => {
     expect(parseBackupList({ storageError: null, jobs: [job()], active: null }).jobs[0]!.health).toBe("healthy");
@@ -359,5 +485,9 @@ describe("the backup wrappers", () => {
     expect(() => parseBackupList({ storageError: null, jobs: [], active: { task: "t", job: "j", kind: "dance" } })).toThrow("invalid active task");
     expect(parseBackupEvent({ task: "t", seq: 1, type: "progress", progress: { phase: "listing", done: 0, total: 0, bytes: 0 } }).type).toBe("progress");
     expect(() => parseBackupEvent({ task: "t", seq: 1, type: "other" })).toThrow("invalid backup event");
+    const gw2 = parseBackupList({ storageError: null, jobs: [job({ config: gw2Config() })], active: null }).jobs[0]!.config;
+    expect(gw2.folders?.preset.afterGameCloses).toBe(true);
+    const bad = { ...gw2Config(), folders: { preset: { kind: "other" }, roots: [] } };
+    expect(() => parseBackupList({ storageError: null, jobs: [job({ config: bad as unknown as JobConfig })], active: null })).toThrow("invalid backup folders");
   });
 });

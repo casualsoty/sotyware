@@ -1442,6 +1442,7 @@ fn backup_job(source: &str, destination: &str) -> crate::backup::model::JobConfi
             bucket: "my-photos".into(),
             prefix: String::new(),
         },
+        folders: None,
         destination: Location {
             account: destination.into(),
             bucket: "my-photos".into(),
@@ -1561,6 +1562,54 @@ async fn a_backup_job_is_kept_until_its_accounts_are_here_never_deleted() {
     a.svc.sync().await.unwrap();
     b.svc.sync().await.unwrap();
     assert_eq!(b.backups.jobs().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backup_of_folders_stays_on_its_computer_and_no_synced_job_replaces_it() {
+    use crate::backup::model::{FolderRoot, FolderSource, Location, Preset};
+    let s = service().await;
+    let (a, b) = two_devices(&s).await;
+    let src = a.add_storage_account("Source");
+    let dst = a.add_storage_account("Destination");
+    // A's bucket backup "photos"; B's Guild Wars 2 backup with the same id.
+    a.backups.save(&backup_job(&src, &dst)).unwrap();
+    let path = if cfg!(windows) {
+        r"C:\Games\GW2"
+    } else {
+        "/games/gw2"
+    };
+    let folders = crate::backup::model::JobConfig {
+        source: Location::default(),
+        folders: Some(FolderSource {
+            preset: Preset::GuildWars2 {
+                keybinds: true,
+                graphics: true,
+                screenshots: false,
+                after_game_closes: true,
+            },
+            roots: vec![FolderRoot {
+                name: "install".into(),
+                path: path.into(),
+                required: true,
+            }],
+        }),
+        interval_hours: 0,
+        ..backup_job(&src, &dst)
+    };
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    b.backups.save(&folders).unwrap();
+    for _ in 0..2 {
+        b.svc.sync().await.unwrap();
+        a.svc.sync().await.unwrap();
+    }
+    assert_eq!(b.backups.job("photos").unwrap(), folders, "kept on B");
+    let on_a = a.backups.job("photos").unwrap();
+    assert!(on_a.folders.is_none(), "A's job is not replaced by B's");
+    assert!(
+        !format!("{:?}", vault_doc(&a)).contains(path),
+        "no path in the vault"
+    );
 }
 
 // ------------------------------------- before 2027-01-02 (ADR-060)

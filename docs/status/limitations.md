@@ -1488,6 +1488,35 @@ server only; no real provider was asked.
   drivers' clicks by screen position are never taken by a coin. No desktop
   driver tests the coins.
 
+## Guild Wars 2 backups (ADR-065)
+
+- **Local test servers only.** The backup of folders ran in the Rust
+  tests (temporary folders into an in-process S3 server) and the form with
+  mocked commands. Never run: on the maintainer's real Guild Wars 2
+  folders, at Backblaze, in the app on any desktop.
+- **"When the game closes" never ran against the game.** It waits for
+  the process of a `Gw2-64.exe` window that came to the front; it is
+  untested whether the launcher hands over to a new process (the 30 s
+  pause and the check for another game process are there for it) and
+  whether a game started before sotyware is noticed (only once its window
+  comes to the front). It runs only while "Scheduled backups" is on, and
+  only on Windows: Linux (Wine, Proton) and macOS have no such option.
+- **A busy file fails the run.** A file the game or an add-on is writing
+  (or holds open without sharing) while it is read is an error of that
+  file and the run ends partial; "Back up now" while the game runs may
+  therefore not complete. The next run retries.
+- **Restore is by hand.** Restores never overwrite, so a snapshot is
+  restored into an empty folder and the user copies `install/`,
+  `documents/` and `appdata/` back with the game closed.
+- **This computer only.** Such a job and its runs are never synced
+  through the sotyware account; on another computer it is set up again
+  (it may use the same destination folder and repository).
+- **The folders are fixed when the job is saved.** A game moved later, or
+  a Documents folder redirected later, is followed only after editing and
+  saving the job again; a missing game folder fails the run.
+- **Blish HUD's own program folder and TacO** are not part of the backup
+  (only Blish HUD's settings in Documents are).
+
 ## Calendar (ADR-064)
 
 - **Never run against Google.** No Google client exists yet: until the

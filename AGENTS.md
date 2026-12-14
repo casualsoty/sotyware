@@ -42,8 +42,10 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   account sync (ADR-042), folder sync (ADR-043), the autoclicker and macros
   (ADR-050), the gaming notes overlay with notes for each program
   (ADR-052, ADR-053, ADR-055), gold coins collected on the dashboard
-  (ADR-063) and today's Google Calendar on the Overview, linked through
-  the browser and editable there (ADR-064). One line per feature, with links:
+  (ADR-063), today's Google Calendar on the Overview, linked through
+  the browser and editable there (ADR-064), and Guild Wars 2 add-on
+  backups, a backup job that reads folders on this computer (ADR-065).
+  One line per feature, with links:
   [docs/CONTEXT.md](docs/CONTEXT.md#what-works-today). No other product
   features exist yet. What was tested where:
   [docs/status/status.md](docs/status/status.md).
@@ -413,6 +415,17 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `account::settings::CalendarLink` (from 2027-01-10), the built-in
   feature `calendar` (on by default); page side `src/calendar.ts` and
   `src/CalendarCard.svelte` on the Overview.
+- **Guild Wars 2 backups** (ADR-065, [backup.md](docs/architecture/backup.md#backups-of-folders-on-this-computer-guild-wars-2)):
+  a backup job's folder source (`backup::model::FolderSource`, `Preset`;
+  `engine::Source::Folders`: folders walked, files copied while hashed,
+  keys `<folder>/<path>`, manifests with `source.provider`
+  `local-folders`), `src-tauri/src/gw2/` (`model.rs` pure rules: which
+  files are kept, the registry's install path; `mod.rs`: the game's
+  folders, two commands; `watch.rs`: a backup 30 s after `Gw2-64.exe`
+  ends, Windows only, while `backup-scheduler` runs: the window in front
+  through a third automation `Backend`, `native::wait_for_exit`); such a
+  job is never synced through the sotyware account; page side
+  `src/backup.ts`, `src/Gw2BackupForm.svelte` in `src/Backup.svelte`.
 - **macOS menu bar** (ADR-037): `src-tauri/src/app_menu.rs` (Quit ⌘Q
   through `AppControl::quit`, Edit for the webview's clipboard keys,
   Window); `RunEvent::Reopen` (Dock click) shows the dashboard; credentials
@@ -428,10 +441,10 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/CloudFolderPicker.svelte`, `src/CloudProperties.svelte`,
   `src/CloudBulkDownload.svelte`, `src/CloudDeleted.svelte`,
   `src/CloudRecovery.svelte`, `src/Modal.svelte`, `src/Backup.svelte`,
-  `src/Account.svelte`, `src/Updates.svelte`, `src/Autoclicker.svelte` and
+  `src/Gw2BackupForm.svelte`, `src/Account.svelte`, `src/Updates.svelte`, `src/Autoclicker.svelte` and
   its tabs;
   pure list logic in `src/fileList.ts`). Its only access to Rust is the
-  163 custom commands listed in
+  165 custom commands listed in
   [overview.md](docs/architecture/overview.md#components-and-boundaries)
   (one `allow-<command>` permission each in
   `src-tauri/capabilities/default.json`; the overlay's window gets its
@@ -448,7 +461,9 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `window-controls`, ADR-040). No other custom command, no custom events
   (progress and notices use per-call Tauri channels), no `dialog:`, `fs:`
   or `updater:` permission. Only the folder sync commands return a local
-  path (the folder the user chose). CSP: `img-src 'self' data:` for
+  path (the folder the user chose), and the Guild Wars 2 backup's
+  (`find_gw2_folders`, `save_gw2_backup_job`, and `list_backups` for such a
+  job): the game's folders it reads (ADR-065). CSP: `img-src 'self' data:` for
   previews (ADR-026).
 
 - **Account service (`server/`, ADR-032):** a separate Rust crate (not
@@ -504,8 +519,10 @@ Overview, inviting guests, reminders or recurrence rules edited in
 sotyware, several overlay windows, images or timers in notes, see-through
 windows or shortcuts for the overlay on macOS, following the program in
 front on Wayland or macOS, programs recognised by anything but the
-window in front (processes running, launch commands), or custom command
-besides the 163 listed above. Never describe these as existing.
+window in front (processes running, launch commands), backups of
+folders other than Guild Wars 2's, a backup when the game closes on Linux
+or macOS, restoring a Guild Wars 2 backup into the game's folders in
+place, or custom command besides the 165 listed above. Never describe these as existing.
 
 ## Coding conventions
 
@@ -625,7 +642,8 @@ Every coding agent must:
    `FrontEvent` with `Backend::watch_front`/`track_window`, and
    `automation::claims` (notes overlay), `Gold`/`GoldStore`/`GoldModel`
    (gold), `Calendar`/`Link`/`GoogleConfig` and the calendar `model`
-   (calendar),
+   (calendar), `FolderSource`/`Preset`/`engine::Source` and the `gw2`
+   `model` and `watch` (Guild Wars 2 backups),
    `Updates`/`release_resources` (updates), `WindowStates`/`window_state`
    and `title_bar` (placement and Windows chrome), `StorageUsage`/`usage`
    and `pricing` (usage and estimates), the frontend shell and design

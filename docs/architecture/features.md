@@ -12,7 +12,10 @@ Third-party plugins, WASM and a management UI do not exist
 
 Today there are five features: `backup-scheduler` ("Scheduled backups",
 on by default, 2026-11-15, ADR-031), which starts and stops the backup
-scheduler of `crate::backup` (see [backup.md](backup.md#scheduling)),
+scheduler of `crate::backup` (see [backup.md](backup.md#scheduling)) and,
+since 2026-12-14, the watch that runs Guild Wars 2 backups when the game
+closes (ADR-065, Windows; see
+[backup.md](backup.md#backups-of-folders-on-this-computer-guild-wars-2)),
 `update-check` ("Automatic update checks", on by default, 2026-11-15,
 ADR-033), which starts and stops the automatic update checks of
 `crate::updates` (one minute after startup, then daily; nothing when no

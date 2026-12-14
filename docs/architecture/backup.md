@@ -252,6 +252,51 @@ running, nothing runs. One backup task at a time (its own slot beside
 uploads, downloads and file operations); a due job waits while another
 backup task runs.
 
+## Backups of folders on this computer (Guild Wars 2)
+
+Since 2026-12-14 (ADR-065) a job's source can be folders on this
+computer instead of a bucket: a **folder source** names folders
+(`install`, `documents`, `appdata`, each a path fixed when the job is
+saved, required or optional) and a **preset** that says which files in
+them are kept. The only preset is Guild Wars 2's (`src-tauri/src/gw2/`).
+
+- **Keys and manifest.** Each kept file is the key `<folder>/<relative
+  path>` (`install/addons/arcdps/arcdps.ini`). The manifest's
+  `source.provider` is `local-folders`, its other source fields empty: no
+  local path. Entries have no `etag`; `lastModified` is the file's
+  modification time with the file system's precision.
+- **A run** lists the folders (no links followed; a missing required
+  folder fails the run, a missing optional one adds nothing), treats a file
+  with the previous snapshot's size and modification time as unchanged,
+  and copies every other file into a spool file while hashing it. If its
+  size or modification time changed meanwhile, that file is an error of the
+  run, which ends partial. Everything else (blobs, verification, retention,
+  health, the change check) is as above.
+- **What Guild Wars 2's preset keeps:** in the game folder the loaders and
+  ReShade files at its top (`d3d11.dll`, `dxgi.dll`, `d3d9.dll`,
+  `*_chainload.dll`, `addonLoader.dll`, `*.ini`), `addons/` without
+  `common/` and `Nexus/Temp/`, `reshade-shaders/`, `bin64/d3d9.dll` and
+  `bin64/arcdps.ini`; in `Documents/Guild Wars 2` the `addons/` folder (Blish
+  HUD, arcdps' mechanics) and, as chosen, `InputBinds/` and `Screens/`;
+  in `%APPDATA%/Guild Wars 2` the `GFXSettings.*.xml` files when chosen.
+  Never: the game (`Gw2.dat`, `Gw2-64.exe`, `bin64/`'s other files), `*.dll_*`,
+  `*.old_*`, `*.tmp`, `*.log`, `*.dmp`, `logs/`, `arcdps.cbtlogs/`,
+  `Local.dat`.
+- **Finding the folders:** the registry's
+  `HKLM\SOFTWARE\ArenaNet\Guild Wars 2` `Path`, else the usual install
+  places, else a folder the user picks in a dialog Rust opens (it must
+  hold `Gw2-64.exe`); Documents and `%APPDATA%` from Tauri's path resolver.
+- **When the game closes** (Windows only), while the `backup-scheduler`
+  feature runs and a job asks for it: the window in front is watched
+  (WinEvent hook); for each `Gw2-64.exe` window's process a thread waits
+  for its end; 30 seconds after the last one ended, with none started
+  since, each such job runs unattended (`Backups::run_unattended`).
+- **Stays on this computer:** the sotyware account never syncs such a job
+  or its runs, and a synced job with the same id never replaces it.
+- **Restore** goes into an empty folder (the snapshot's `install/`,
+  `documents/`, `appdata/`); the user copies them back with the game
+  closed. "Restore to the bucket" is not offered for it.
+
 ## Commands and page
 
 `list_backups`, `save_backup_job` (buckets taken from the accounts'
@@ -264,7 +309,10 @@ dialog Rust opens: the manifest, the destination's provider, endpoint,
 region, bucket and prefix, and instructions; never a key),
 `check_backup_protection` (versioning and Object Lock read from the
 destination bucket), `backup_snapshot_details` and `delete_backup_snapshot`
-(ADR-041, [above](#deleting-a-snapshot)). The Backups page (third navigation link) shows each
+(ADR-041, [above](#deleting-a-snapshot)), and for Guild Wars 2 backups
+`find_gw2_folders` and `save_gw2_backup_job` (ADR-065,
+[above](#backups-of-folders-on-this-computer-guild-wars-2); the form is
+`src/Gw2BackupForm.svelte`). The Backups page (third navigation link) shows each
 job's health, last backup and verification, next run, a same-account
 warning, the running task with Cancel, the last result, snapshots with
 restore and recovery-file actions, and the protection summary.

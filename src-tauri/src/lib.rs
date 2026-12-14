@@ -51,6 +51,7 @@ mod features;
 pub(crate) mod folder_sync;
 mod github_page;
 pub(crate) mod gold;
+pub(crate) mod gw2;
 pub(crate) mod journal;
 pub(crate) mod overlay;
 mod storage;
@@ -515,6 +516,8 @@ pub fn run() {
             backup::check_backup_protection,
             backup::backup_snapshot_details,
             backup::delete_backup_snapshot,
+            gw2::find_gw2_folders,
+            gw2::save_gw2_backup_job,
             account::account_status,
             account::account_register,
             account::account_verify,
@@ -1630,6 +1633,8 @@ mod tests {
                 "allow-check-backup-protection",
                 "allow-backup-snapshot-details",
                 "allow-delete-backup-snapshot",
+                "allow-find-gw2-folders",
+                "allow-save-gw2-backup-job",
                 "allow-account-status",
                 "allow-account-register",
                 "allow-account-verify",

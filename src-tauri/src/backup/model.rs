@@ -48,6 +48,80 @@ impl Retention {
     }
 }
 
+/// One folder of a [`FolderSource`]: its name, the first component of
+/// every key backed up from it, and where it is on this computer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderRoot {
+    /// Lowercase kebab-case (`install`, `documents`, `appdata`).
+    pub name: String,
+    pub path: String,
+    /// A required folder that is missing stops the run; an optional one
+    /// that is missing adds nothing.
+    pub required: bool,
+}
+
+/// Which files of a [`FolderSource`] are backed up (ADR-065).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Preset {
+    /// Guild Wars 2 add-ons and their settings: the rules in
+    /// [`crate::gw2::model`].
+    #[serde(rename_all = "camelCase")]
+    GuildWars2 {
+        keybinds: bool,
+        graphics: bool,
+        screenshots: bool,
+        /// Run when the game's process ends (Windows).
+        after_game_closes: bool,
+    },
+}
+
+/// A source of folders on this computer instead of a bucket (ADR-065).
+/// A job with one is never synced through the sotyware account: its paths
+/// are this computer's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderSource {
+    pub preset: Preset,
+    pub roots: Vec<FolderRoot>,
+}
+
+impl FolderSource {
+    /// Whether the file or folder `rel` (`/`-separated, relative to the
+    /// root named `root`) is backed up; for a folder, whether it is
+    /// entered.
+    pub fn includes(&self, root: &str, rel: &str, is_dir: bool) -> bool {
+        match self.preset {
+            Preset::GuildWars2 {
+                keybinds,
+                graphics,
+                screenshots,
+                ..
+            } => crate::gw2::model::included(
+                crate::gw2::model::Options {
+                    keybinds,
+                    graphics,
+                    screenshots,
+                },
+                root,
+                rel,
+                is_dir,
+            ),
+        }
+    }
+
+    /// Whether the job runs when the game closes.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn after_game_closes(&self) -> bool {
+        match self.preset {
+            Preset::GuildWars2 {
+                after_game_closes, ..
+            } => after_game_closes,
+        }
+    }
+}
+
 /// One backup job, as configured by the user.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,7 +129,11 @@ pub struct JobConfig {
     /// Lowercase kebab-case, at most 64 characters (a key component).
     pub id: String,
     pub name: String,
+    /// The bucket backed up; empty (no account) when `folders` is set.
     pub source: Location,
+    /// Folders on this computer backed up instead of a bucket (ADR-065).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folders: Option<FolderSource>,
     pub destination: Location,
     /// 0 = manual only.
     pub interval_hours: u32,
@@ -74,7 +152,18 @@ pub fn validate(job: &JobConfig) -> Result<(), String> {
     if name.is_empty() || name.chars().count() > 100 || name.chars().any(char::is_control) {
         return Err("the name must be 1 to 100 characters, without control characters".into());
     }
-    for (what, l) in [("source", &job.source), ("destination", &job.destination)] {
+    if let Some(f) = &job.folders {
+        validate_folders(f)?;
+        if !job.source.account.is_empty() || !job.source.bucket.is_empty() {
+            return Err("a backup of folders has no source bucket".into());
+        }
+    }
+    let sides: &[(&str, &Location)] = if job.folders.is_some() {
+        &[("destination", &job.destination)]
+    } else {
+        &[("source", &job.source), ("destination", &job.destination)]
+    };
+    for &(what, l) in sides {
         if l.account.is_empty() || l.bucket.is_empty() {
             return Err(format!("the {what} needs an account and a bucket"));
         }
@@ -90,7 +179,8 @@ pub fn validate(job: &JobConfig) -> Result<(), String> {
     let (s, d) = (&job.source, &job.destination);
     // A destination inside the source would back itself up; a source inside
     // the destination would back up the backup.
-    if s.account == d.account
+    if job.folders.is_none()
+        && s.account == d.account
         && s.bucket == d.bucket
         && (d.prefix.starts_with(&s.prefix) || s.prefix.starts_with(&d.prefix))
     {
@@ -112,10 +202,29 @@ pub fn validate(job: &JobConfig) -> Result<(), String> {
     Ok(())
 }
 
+/// Why a folder source cannot be saved.
+fn validate_folders(f: &FolderSource) -> Result<(), String> {
+    if f.roots.is_empty() || f.roots.len() > 16 {
+        return Err("a backup of folders needs 1 to 16 folders".into());
+    }
+    let mut names = BTreeSet::new();
+    for r in &f.roots {
+        if !crate::cloud::account::is_kebab_case(&r.name) || !names.insert(r.name.as_str()) {
+            return Err("each folder needs its own lowercase name".into());
+        }
+        let p = std::path::Path::new(&r.path);
+        if r.path.is_empty() || !p.is_absolute() || r.path.chars().any(char::is_control) {
+            return Err(format!("the folder '{}' is not an absolute path", r.name));
+        }
+    }
+    Ok(())
+}
+
 /// Whether source and destination are in the same account: such a backup
-/// does not survive a compromised key or a closed account.
+/// does not survive a compromised key or a closed account. A backup of
+/// folders never is.
 pub fn same_account(job: &JobConfig) -> bool {
-    job.source.account == job.destination.account
+    job.folders.is_none() && job.source.account == job.destination.account
 }
 
 /// The blob key of `sha256` under the destination prefix.
@@ -263,6 +372,10 @@ pub struct Listed {
     pub size: u64,
     pub etag: Option<String>,
     pub last_modified: Option<String>,
+    /// A file on this computer: it has no ETag, and its size and
+    /// modification time (to the nanosecond where the file system keeps
+    /// it) decide whether it changed.
+    pub local: bool,
 }
 
 /// What a run must do with each listed object.
@@ -295,7 +408,7 @@ pub fn plan(listed: Vec<Listed>, previous: Option<&Manifest>) -> Plan {
         match before.get(l.key.as_str()) {
             Some(e)
                 if e.size == l.size
-                    && e.etag.is_some()
+                    && (e.etag.is_some() || (l.local && e.last_modified.is_some()))
                     && e.etag == l.etag
                     && e.last_modified == l.last_modified =>
             {
@@ -511,6 +624,7 @@ mod tests {
                 bucket: "photos".into(),
                 prefix: String::new(),
             },
+            folders: None,
             destination: Location {
                 account: "hetzner".into(),
                 bucket: "backup".into(),
@@ -614,6 +728,7 @@ mod tests {
             size,
             etag: Some(etag.into()),
             last_modified: Some("2026-11-01T00:00:00Z".into()),
+            local: false,
         }
     }
 

@@ -92,6 +92,14 @@ does not work is in [limitations.md](status/limitations.md).
   independent destination as content-addressed blobs plus one manifest per
   run; verification gates health; retention; restores that never
   overwrite; standalone `scripts/recovery/sotyware-restore.py`.
+- **Guild Wars 2 backups** (ADR-065,
+  [backup.md](architecture/backup.md#backups-of-folders-on-this-computer-guild-wars-2),
+  [user guide](user/guild-wars-2-backup.md)): a backup job whose source is
+  the game's add-ons, add-on loader and their settings (plus keybinds,
+  graphics settings and screenshots if chosen) in three folders on this
+  computer, kept in a bucket like any backup; run by hand or 30 s after
+  the game closes (Windows). Stays on this computer (never synced). Run
+  against local test servers only.
 - **sotyware accounts and encrypted sync** (ADR-032, ADR-042, ADR-044,
   ADR-045, [accounts.md](architecture/accounts.md),
   [privacy notice](user/privacy.md)): optional account; storage accounts
@@ -195,14 +203,15 @@ Full map: [repository-map.md](architecture/repository-map.md).
   `tray::unavailable_reason()` (Linux, typed `ksni`/`zbus` errors) may
   select dashboard-only mode; every other error stays fatal. No retries or
   polling.
-- The frontend reaches Rust only through **163 custom commands** (listed in
+- The frontend reaches Rust only through **165 custom commands** (listed in
   [overview.md](architecture/overview.md#components-and-boundaries)), one
   `allow-<command>` permission each, no `dialog:`/`fs:`/`updater:`
   permission and no custom events (progress goes over per-call channels),
   plus a few window calls granted at runtime (hide and theme in tray mode,
   the Windows title bar's controls, the overlay's drag and resize). No
   command returns a stored credential or accepts a local path; only the
-  folder sync commands return one, the folder the user chose.
+  folder sync commands return one, the folder the user chose, and the
+  Guild Wars 2 backup's, the game's folders (ADR-065).
 - A new built-in feature is a module in `src-tauri/src/features/` plus one
   line in `builtin()`
   ([how](architecture/features.md#adding-a-built-in-feature)).
