@@ -159,6 +159,52 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Release 0.1.11 (2026-12-15)
+
+**`v0.1.11` is published**, with the volume mixer, Guild Wars 2 add-on
+backups and backups that list the stored blobs once per run. The version
+commit `0754433`, pushed with `6ece36d` with the maintainer's approval,
+passed `ci.yml` but failed `macos.yml` on both Macs, as `6107d79` already
+had: two fixes followed, each pushed with the maintainer's approval
+([below](#release-0111-prepared-2026-12-15)). At `93a3518` `ci.yml`
+([49499075368](https://github.com/casualsoty/sotyware/actions/runs/49499075368))
+and `macos.yml`
+([49499075326](https://github.com/casualsoty/sotyware/actions/runs/49499075326))
+passed at the first attempt. No release dry run: no workflow changed
+since `v0.1.10`, and the maintainer chose to skip it. The annotated tag
+`v0.1.11` on `93a3518`, its message the release notes the maintainer
+approved (not GPG-signed, as `v0.1.10`), was pushed with the maintainer's
+approval.
+
+`release.yml` run
+[49509505048](https://github.com/casualsoty/sotyware/actions/runs/49509505048)
+passed at the first attempt, no job re-run. `server` built
+`sotyware-server 0.1.0` with the SHA-256 already installed
+(`d4c9a8c3…`; `server/` unchanged since `v0.1.10`), so `sotyware-deploy`
+changed nothing; `https://accounts.sotyware.com/healthz` answers
+`{"api":"v1","database":"ok","items":true,"status":"ok"}` and
+`/v1/items` 401 without a session. `publish` waited in the `release`
+environment until the maintainer approved it on GitHub and passed in
+59 s (10:25:56 to 10:26:55 UTC); published at 10:26:20 UTC.
+
+GitHub's latest release is `v0.1.11`, not a draft or pre-release,
+immutable, with 13 assets (no macOS package: nothing is signed and
+notarized yet).
+
+Checked on WSL2 without a token: every asset equals GitHub's SHA-256
+digest, `SHA256SUMS` matches all 12 files,
+`releases/latest/download/latest.json` and its `.sig` are this release's
+own, byte for byte, and `update-manifest.mjs verify` passed with the
+committed key against the assets (`--current 0.1.10`; Windows NSIS and
+MSI, Linux AppImage, deb and rpm, every package signed for 0.1.11); the
+notes in `latest.json` are the tag's message.
+
+Not done: the installation test of the installers, an update to 0.1.11
+seen on any computer, the volume mixer or a Guild Wars 2 backup in the
+release build on any desktop, a Guild Wars 2 backup at Backblaze (no
+accepted test key), the volume mixer's Linux backend against a sound
+server.
+
 ### Release 0.1.11 prepared (2026-12-15)
 
 The maintainer asked to release `v0.1.11` (`/release 0.1.11`) with what

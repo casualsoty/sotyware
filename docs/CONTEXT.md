@@ -12,9 +12,9 @@ a dashboard window on demand. On Linux without a tray host it runs as a plain
 window (dashboard-only mode). Built with Tauri 2 (Rust) and Svelte 5 +
 TypeScript.
 
-- **Version 0.1.10**, released on 2026-12-14 as `v0.1.10`
-  ([status](status/status.md#release-0110-2026-12-14)). Earlier releases:
-  `v0.1.9` 2026-12-10, `v0.1.8` 2026-12-03, `v0.1.7` 2026-12-02, `v0.1.6` 2026-11-26, `v0.1.5` and `v0.1.4` 2026-11-25, `v0.1.3`
+- **Version 0.1.11**, released on 2026-12-15 as `v0.1.11`
+  ([status](status/status.md#release-0111-2026-12-15)). Earlier releases:
+  `v0.1.10` 2026-12-14, `v0.1.9` 2026-12-10, `v0.1.8` 2026-12-03, `v0.1.7` 2026-12-02, `v0.1.6` 2026-11-26, `v0.1.5` and `v0.1.4` 2026-11-25, `v0.1.3`
   2026-11-19, `v0.1.2` 2026-11-17 (the first with sotyware accounts),
   `v0.1.1` 2026-11-16, `v0.1.0` 2026-11-15
   ([first release](status/status.md#first-release-v010-2026-11-15)).
@@ -100,7 +100,7 @@ does not work is in [limitations.md](status/limitations.md).
   graphics settings and screenshots if chosen) in three folders on this
   computer, kept in a bucket like any backup; run by hand or 30 s after
   the game closes (Windows). Stays on this computer (never synced). Run
-  against local test servers only.
+  against local test servers only. Released in `v0.1.11` (2026-12-15).
 - **sotyware accounts and encrypted sync** (ADR-032, ADR-042, ADR-044,
   ADR-045, [accounts.md](architecture/accounts.md),
   [privacy notice](user/privacy.md)): optional account; storage accounts
@@ -176,7 +176,7 @@ does not work is in [limitations.md](status/limitations.md).
   or gets focus, never in the background. Windows backend run on real audio
   once and the page tried in the app with a real wheel (Windows 11);
   Linux only against fakes. Feature
-  `volume-mixer`. Not released.
+  `volume-mixer`. Released in `v0.1.11` (2026-12-15).
 - **Feedback links** (ADR-049): GitHub issue forms and the privacy notice
   opened in the browser from Rust.
 
