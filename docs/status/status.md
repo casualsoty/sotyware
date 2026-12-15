@@ -203,7 +203,14 @@ neither the Windows nor the Linux backend is compiled, as `gw2::model` and
 clippy builds, the mixer tests (15 passed, 1 ignored), and the model alone
 in a scratch crate type-checked for `aarch64-apple-darwin` and
 `x86_64-apple-darwin`, where those four items are no longer reported; the
-whole crate compiles for macOS only on the hosted runners.
+whole crate compiles for macOS only on the hosted runners. Pushed
+(`da18ba3`), clippy passed on both Macs (run 49484759051) but one test
+failed there: `builtin_features_all_start_and_stop_cleanly` expected every
+built-in feature to start, while the volume mixer fails to start on macOS
+by design (ADR-066). The test now expects exactly that there (failed, with
+the `UNSUPPORTED` reason, also after `stop_all`) and keeps every other
+feature's checks; on WSL2 it passed as it is and with `mixer::SUPPORTED`
+set to false for one run (reverted).
 
 ### Volume mixer (2026-12-14)
 
