@@ -1527,8 +1527,9 @@ server only; no real provider was asked.
 
 - **Partly run for real.** The Windows backend set, muted and restored
   the output and a program's volume on the maintainer's Windows 11
-  (2026-12-14, opt-in test); the page ran only against Tauri's IPC mock,
-  not in the app with a real mouse wheel. The Linux backend ran against
+  (2026-12-14, opt-in test), and the maintainer tried the page in the app
+  there with a real mouse wheel (2026-12-15); no desktop driver checks the
+  page. The Linux backend ran against
   `pactl` output shaped like PulseAudio 16's only, never against a sound
   server (the development machine has no `pactl`).
 - **Not live.** A volume changed outside sotyware (keyboard keys, the
