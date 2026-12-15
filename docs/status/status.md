@@ -192,6 +192,19 @@ this was written: the push, which waits for the maintainer's approval,
 the hosted runs of this commit, the tag and its release notes, the
 installation test.
 
+Once pushed (`0754433`, with the maintainer's approval), `ci.yml` passed
+(run 49482947253) but `macos.yml` failed on both Macs (run 49482948160),
+as it already had at `6107d79` (run of the volume mixer's last push):
+`cargo clippy -D warnings` found the volume mixer's `Session`,
+`SYSTEM_KEY`, `group_sessions` and `AudioError::Failed` unused on macOS,
+where no backend uses them. They are now allowed as dead code where
+neither the Windows nor the Linux backend is compiled, as `gw2::model` and
+`automation::keys` already do. Checked on WSL2: `cargo fmt --check`, both
+clippy builds, the mixer tests (15 passed, 1 ignored), and the model alone
+in a scratch crate type-checked for `aarch64-apple-darwin` and
+`x86_64-apple-darwin`, where those four items are no longer reported; the
+whole crate compiles for macOS only on the hosted runners.
+
 ### Volume mixer (2026-12-14)
 
 At the maintainer's request (ADR-066): the output's and each program's

@@ -102,6 +102,7 @@ pub struct Channel {
 
 /// One audio session as a backend found it: a stream of one program
 /// (Windows: an audio session; PulseAudio: a sink input).
+#[cfg_attr(not(any(windows, target_os = "linux", test)), allow(dead_code))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Session {
     /// The program it belongs to; sessions with the same key are one
@@ -114,12 +115,14 @@ pub struct Session {
 }
 
 /// The group key of the system's own sounds (Windows), listed first.
+#[cfg_attr(not(any(windows, target_os = "linux", test)), allow(dead_code))]
 pub const SYSTEM_KEY: &str = "system";
 
 /// One channel per program: its sessions' highest level, muted only if all
 /// of them are, active if any is. The system's sounds come first, then the
 /// programs by name. Setting a channel later sets every session of it, so
 /// the levels agree again.
+#[cfg_attr(not(any(windows, target_os = "linux", test)), allow(dead_code))]
 pub fn group_sessions(sessions: &[Session]) -> Vec<Channel> {
     let mut channels: Vec<Channel> = Vec::new();
     for s in sessions.iter().filter(|s| valid_key(&s.key)) {
@@ -195,6 +198,7 @@ pub enum AudioError {
     /// The channel is gone (the program ended, the device was removed).
     Gone,
     /// Anything else, with the system's own words.
+    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
     Failed(String),
 }
 
