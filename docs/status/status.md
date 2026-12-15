@@ -159,6 +159,39 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Release 0.1.11 prepared (2026-12-15)
+
+The maintainer asked to release `v0.1.11` (`/release 0.1.11`) with what
+`main` holds since `v0.1.10`: Guild Wars 2 add-on backups
+([the change](#guild-wars-2-backups-2026-12-14), ADR-065), every backup
+listing the stored blobs once per run, and the volume mixer
+([the change](#volume-mixer-2026-12-14), ADR-066). No branch but `main`
+existed, locally or on GitHub, so none was merged; `main` equalled
+`origin/main` at `6107d79`. AGENTS.md's stack table now names
+`windows-sys`'s `Win32_System_Registry` feature, which the Guild Wars 2
+backup added (`6ece36d`). The version is 0.1.11 in the five files
+`release.yml` compares (they agree, checked with its own commands for the
+tag `v0.1.11`); the account service keeps 0.1.0 and did not change. Since
+`v0.1.10` the locked dependencies changed only by `windows` 0.62.2, already
+in the tree, becoming a direct Windows dependency of sotyware (and
+`windows-sys` gaining a feature); no workflow changed.
+
+Run on WSL2 on Windows 11 (Rust 1.99.1, Node 24.22.0) at `6107d79`, its
+version files still at 0.1.10: `npm ci`, `npm run check` (938 files, 0
+errors, 0 warnings), `npm run build`, `cargo fmt --check`, `cargo clippy
+--all-targets -- -D warnings` and the same for the test-profile build in
+`target/test-profile`, every `test:headless` guard, Vitest 524/524,
+`cargo test` (977 passed, 0 failed, 35 ignored), `npm run
+test:update-manifest` (21/21), `npm run test:release-assemble` (5/5),
+`update-manifest.mjs check-key` (`3A6E8F2D58D68E0D`) and
+`release-repository --expect casualsoty/sotyware`, `npm run build:release
+-- --bundles deb` (no test build, no local path, `.deb` bundled). Not run:
+actionlint (no workflow changed), `server/`'s checks (unchanged since
+`v0.1.10`), Windows and macOS (left to the hosted runs). Not done when
+this was written: the push, which waits for the maintainer's approval,
+the hosted runs of this commit, the tag and its release notes, the
+installation test.
+
 ### Volume mixer (2026-12-14)
 
 At the maintainer's request (ADR-066): the output's and each program's
