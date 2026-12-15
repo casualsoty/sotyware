@@ -3953,8 +3953,9 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
     opens, when the window gets focus or becomes visible, and on
     **Refresh**; switched off, the commands refuse and nothing is read.
   - *The wheel:* over a slider (its track and the number next to it), the
-    page takes the wheel from scrolling: one notch up raises by 2 %, down
-    lowers by 2 % (as Windows' own volume flyout), a touchpad's small
+    page takes the wheel from scrolling: one notch up raises by 1 %, down
+    lowers by 1 % (the finest step a level has; Windows' own volume flyout
+    moves 2 %, which the maintainer found too coarse), a touchpad's small
     movements add up to a notch (`wheelSteps`). Levels go to Rust one
     request at a time per channel, only the latest waiting
     (`LevelSender`), so a fast wheel or a dragged slider ends at the last

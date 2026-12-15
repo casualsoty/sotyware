@@ -218,8 +218,8 @@ describe("the Volume Mixer page", () => {
     await settle();
     expect(current.output?.level).toBe(40 - WHEEL_STEP);
     expect(levelsSet()).toEqual([
-      { channel: "app:pid-1", level: 52 },
-      { channel: OUTPUT_ID, level: 38 },
+      { channel: "app:pid-1", level: 50 + WHEEL_STEP },
+      { channel: OUTPUT_ID, level: 40 - WHEEL_STEP },
     ]);
   });
 

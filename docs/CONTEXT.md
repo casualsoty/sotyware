@@ -170,7 +170,7 @@ does not work is in [limitations.md](status/limitations.md).
 - **Volume mixer** (ADR-066,
   [features.md](architecture/features.md#volume-mixer)): the default output
   device's volume and each program's on the **Volume Mixer** page (Ctrl+6),
-  changed by dragging, the arrow keys or the mouse wheel (2 % a notch) and
+  changed by dragging, the arrow keys or the mouse wheel (1 % a notch) and
   muted; read and set by Rust through Core Audio (Windows) or `pactl`
   (Linux, PulseAudio or PipeWire); none on macOS. Read when the page opens
   or gets focus, never in the background. Windows backend run on real audio

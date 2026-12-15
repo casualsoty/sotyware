@@ -367,7 +367,7 @@ Nothing is stored and nothing runs in the background.
 - **The page** (`src/VolumeMixer.svelte`, Ctrl+6) reads the volumes when
   it opens, on window focus, when the window becomes visible and on
   **Refresh**. A slider follows dragging, the arrow keys and the mouse
-  wheel: over the track or its number, one notch changes it by 2 %
+  wheel: over the track or its number, one notch changes it by 1 %
   (`WHEEL_STEP`) and the page does not scroll; elsewhere the wheel
   scrolls the page. Levels reach Rust one at a time per channel, only the
   latest waiting (`LevelSender` in `src/volumeMixer.ts`).

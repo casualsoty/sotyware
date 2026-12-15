@@ -10,9 +10,10 @@ export const SET_MIXER_MUTED = "set_mixer_muted";
 
 /** The highest level (`MAX_LEVEL` in src-tauri/src/mixer/model.rs). */
 export const MAX_LEVEL = 100;
-/** How much one notch of the mouse wheel changes a volume, in percent
- * (as Windows' own volume flyout). */
-export const WHEEL_STEP = 2;
+/** How much one notch of the mouse wheel changes a volume, in percent:
+ * one, the finest a level can change (the maintainer's choice, finer than
+ * Windows' own volume flyout's 2). */
+export const WHEEL_STEP = 1;
 /** The channel id of the output device (`OUTPUT_ID`). */
 export const OUTPUT_ID = "output";
 
