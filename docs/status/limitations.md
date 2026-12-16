@@ -1535,7 +1535,8 @@ server only; no real provider was asked.
   `pactl` output shaped like PulseAudio 16's only, never against a sound
   server; the `wpctl` backend (ADR-068) set, muted and restored the
   output and a program's volume on real PipeWire once (Ubuntu 26.04,
-  2026-12-16, opt-in test), and the page was not tried in the app there.
+  2026-12-16, opt-in test), and the page showed both in the app there
+(read through AT-SPI, no slider moved).
 - **Not live.** A volume changed outside sotyware (keyboard keys, the
   system's own mixer, a program) shows when the page reads again: on
   opening, window focus or **Refresh**. A program that starts playing

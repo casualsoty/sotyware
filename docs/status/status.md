@@ -174,9 +174,13 @@ opt-in test `the_native_backend_sets_real_volumes_and_restores_them`,
 built in the container and run on the host against its real PipeWire,
 passed: it read the output (a Bluetooth headset, whose default sink is a
 loopback, at 5 %) and a silent `pw-play` stream, set each 10 % higher and
-toggled its mute, read every change back and restored both. Not run: the
-page in the app on Linux, the `pactl` backend on a sound server, Fedora
-or another distribution, Windows (the change is Linux-only code).
+toggled its mute, read every change back and restored both. A
+test-profile build (`npm run build:test-profile` in the container),
+started on the host in a fresh test profile, showed the Volume Mixer page,
+opened through AT-SPI and read back the same way: the output "Clam ELITE"
+at 5 % and the program "pw-play" with its level and mute. Not run: moving
+a slider in the app (no input was sent), the `pactl` backend on a sound
+server, Fedora or another distribution, Windows (Linux-only code).
 
 ### "Sync these too" also turns on gold and the calendar link (2026-12-16)
 
