@@ -16,8 +16,9 @@ name: uptime
 
 on:
   schedule:
-    # Off the hour, when GitHub's scheduler is busiest.
-    - cron: "7,22,37,52 * * * *"
+    # On the quarter hours, as the maintainer asked; GitHub's scheduler is
+    # busiest at :00, so those runs may start a few minutes late.
+    - cron: "0,15,30,45 * * * *"
   workflow_dispatch:
 
 permissions: {}
