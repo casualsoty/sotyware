@@ -54,8 +54,9 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::{
-    GetCurrentThreadId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-    QueryFullProcessImageNameW,
+    GetCurrentThreadId, INFINITE, OpenProcess, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, QueryFullProcessImageNameW,
+    WaitForSingleObject,
 };
 use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -754,6 +755,27 @@ fn window_pid(w: HWND) -> u32 {
     // SAFETY: a window handle (any) and an out pointer.
     unsafe { GetWindowThreadProcessId(w, &mut pid) };
     pid
+}
+
+/// The process id of the window `id` (a [`FrontWindow`]'s), 0 if gone.
+pub fn window_process(id: u64) -> u32 {
+    window_pid(id_hwnd(id))
+}
+
+/// Blocks until process `pid` ends (ADR-065: a Guild Wars 2 backup after
+/// the game closes). An error when it cannot be waited for (already gone,
+/// or not allowed).
+pub fn wait_for_exit(pid: u32) -> Result<(), String> {
+    // SAFETY: a handle that only allows waiting, closed below.
+    unsafe {
+        let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if h.is_null() {
+            return Err(last_error());
+        }
+        let r = WaitForSingleObject(h, INFINITE);
+        CloseHandle(h);
+        if r == 0 { Ok(()) } else { Err(last_error()) }
+    }
 }
 
 fn process_name(pid: u32) -> String {

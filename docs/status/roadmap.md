@@ -333,6 +333,17 @@ public ACLs do not).
   windows through Tauri's private API, a shortcut backend, the window in
   front), images in notes, timers.
 
+## Guild Wars 2 backups (after ADR-065)
+
+- Run a Guild Wars 2 backup on the maintainer's Windows 11 into a
+  Backblaze bucket, restore it into an empty folder and compare; play and
+  close the game to see the backup start 30 s later (launcher included).
+- A desktop driver for the form (test-profile build, a fake game folder).
+- Possible later work, each a decision of its own: Blish HUD's and TacO's
+  program folders, restoring into the game's folders with the game
+  closed, other games or a general "back up a folder" job, the backup
+  when the game closes on Linux (Wine, Proton).
+
 ## Calendar (after ADR-064)
 
 - Create the Google client and set the repository variables

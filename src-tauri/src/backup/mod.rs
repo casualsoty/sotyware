@@ -44,6 +44,10 @@ pub const SHUTDOWN_WAIT: Duration = Duration::from_secs(10);
 /// The scheduler's first look after startup (so starting the app is not
 /// slowed down by an overdue backup).
 pub const SCHEDULER_DELAY: Duration = Duration::from_secs(120);
+/// How long a backup after the game closed waits for another backup task
+/// to end before it gives up (and is recorded as failed).
+#[cfg_attr(not(windows), allow(dead_code))]
+const UNATTENDED_WAIT: Duration = Duration::from_secs(30 * 60);
 /// Runs kept per job in the history shown.
 const HISTORY: usize = 50;
 
@@ -342,7 +346,8 @@ impl Backups {
     /// computer, oldest first.
     pub fn synced_runs(&self) -> Result<Vec<(String, Vec<SyncedRun>)>, CommandError> {
         let mut out = Vec::new();
-        for job in self.jobs()? {
+        // A backup of folders stays on this computer (ADR-065).
+        for job in self.jobs()?.into_iter().filter(|j| j.folders.is_none()) {
             let foreign: HashSet<i64> = self
                 .with_store(|s| s.run_origins(&job.id))?
                 .into_iter()
@@ -383,7 +388,14 @@ impl Backups {
         &self,
         others: &[(String, String, String, Vec<SyncedRun>)],
     ) -> Result<(), CommandError> {
-        let jobs: HashSet<String> = self.jobs()?.into_iter().map(|j| j.id).collect();
+        // Another computer's runs of a job with this id are never those of
+        // a backup of folders here (ADR-065).
+        let jobs: HashSet<String> = self
+            .jobs()?
+            .into_iter()
+            .filter(|j| j.folders.is_none())
+            .map(|j| j.id)
+            .collect();
         let mut recorded_any = false;
         for job in &jobs {
             let runs = self.runs(job)?;
@@ -845,14 +857,28 @@ impl Backups {
         let started = now_ms();
         match kind {
             TaskKind::Backup => {
-                let source = engine::Source {
-                    store: &stores.source,
-                    bucket: &job.source.bucket,
-                    prefix: &job.source.prefix,
-                    provider: &stores.source_provider,
-                    endpoint: &stores.source_endpoint,
+                let source = match (&job.folders, &stores.source) {
+                    (Some(f), _) => Some(engine::Source::Folders(f)),
+                    (None, Some(store)) => Some(engine::Source::Bucket(engine::BucketSource {
+                        store,
+                        bucket: &job.source.bucket,
+                        prefix: &job.source.prefix,
+                        provider: &stores.source_provider,
+                        endpoint: &stores.source_endpoint,
+                    })),
+                    (None, None) => None,
                 };
-                let r = engine::run(&mut ctx, &source, job).await;
+                let r = match source {
+                    Some(source) => engine::run(&mut ctx, &source, job).await,
+                    None => engine::RunReport {
+                        state: RunState::Failed,
+                        snapshot: None,
+                        stats: Stats::default(),
+                        suspicious: false,
+                        object_errors: Vec::new(),
+                        error: Some(StorageError::Refused("the backup has no source".into())),
+                    },
+                };
                 s.state = r.state.as_str().into();
                 s.snapshot = r.snapshot.clone();
                 s.stats = Some(r.stats);
@@ -1291,6 +1317,43 @@ impl Backups {
         }
     }
 
+    /// Runs a backup of `job` with no page watching (ADR-065: after the
+    /// game closed): waits, bounded, for another task to end, then for this
+    /// one. A backup that cannot start is recorded as a failed run.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub async fn run_unattended(self: &Arc<Self>, accounts: Arc<CloudAccounts>, job: &str) {
+        let started = now_ms();
+        let deadline = std::time::Instant::now() + UNATTENDED_WAIT;
+        while self.busy() && std::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+        match self
+            .start(accounts, job, TaskKind::Backup, Arc::new(Nowhere))
+            .await
+        {
+            Ok(_) => {
+                while self.busy() {
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                }
+            }
+            Err(e) => {
+                eprintln!(
+                    "sotyware: a backup of '{job}' after the game closed could not start: {}",
+                    e.message
+                );
+                self.record(RunRow {
+                    job_id: job.to_owned(),
+                    kind: "backup".into(),
+                    state: "failed".into(),
+                    started_ms: started,
+                    finished_ms: Some(now_ms()),
+                    error: Some(e.message),
+                    ..RunRow::default()
+                });
+            }
+        }
+    }
+
     pub fn stop_scheduler(&self) {
         if let Some(h) = self
             .scheduler
@@ -1328,7 +1391,8 @@ pub fn next_due(job: &JobConfig, last: Option<&RunRow>, now: i64) -> Option<i64>
 
 /// The two stores of a job, ready to send requests.
 pub struct Stores {
-    pub source: Arc<S3Store>,
+    /// `None` for a backup of folders (ADR-065).
+    pub source: Option<Arc<S3Store>>,
     pub dest: Arc<S3Store>,
     pub source_provider: String,
     pub source_endpoint: String,
@@ -1338,8 +1402,16 @@ async fn prepare(accounts: &Arc<CloudAccounts>, job: &JobConfig) -> Result<Store
     let acc = Arc::clone(accounts);
     let job = job.clone();
     crate::cloud::dashboard::blocking_pub(move || {
-        let source = acc.prepare_download(&job.source.account, &job.source.bucket)?;
         let dest = acc.prepare_download(&job.destination.account, &job.destination.bucket)?;
+        if job.folders.is_some() {
+            return Ok(Stores {
+                source: None,
+                dest,
+                source_provider: engine::FOLDERS_PROVIDER.into(),
+                source_endpoint: String::new(),
+            });
+        }
+        let source = Some(acc.prepare_download(&job.source.account, &job.source.bucket)?);
         let (provider, endpoint) = acc.provider_and_endpoint(&job.source.account)?;
         Ok(Stores {
             source,
@@ -1377,52 +1449,67 @@ pub struct JobInput {
     pub suspicious_percent: u8,
 }
 
+/// The configured bucket of storage account `account`.
+pub fn account_bucket(accounts: &CloudAccounts, account: &str) -> Result<String, CommandError> {
+    accounts
+        .list()
+        .accounts
+        .into_iter()
+        .find(|a| a.id == account)
+        .and_then(|a| a.bucket)
+        .ok_or_else(|| {
+            CommandError::new(
+                ErrorKind::UnknownAccount,
+                format!("no account '{account}' with a bucket"),
+            )
+        })
+}
+
+/// The id of a job: `id` when it names an existing job (an edit), else a
+/// new one made from `name`, unique among `existing`.
+pub fn job_id(
+    id: Option<String>,
+    name: &str,
+    existing: &[JobConfig],
+) -> Result<String, CommandError> {
+    if let Some(id) = id {
+        if !existing.iter().any(|j| j.id == id) {
+            return Err(CommandError::new(
+                ErrorKind::InvalidInput,
+                "no such backup job",
+            ));
+        }
+        return Ok(id);
+    }
+    let base = crate::cloud::dashboard::id_from_label(name);
+    let base = if base.is_empty() {
+        "backup".to_owned()
+    } else {
+        base
+    };
+    let mut id = base.clone();
+    let mut n = 2;
+    while existing.iter().any(|j| j.id == id) {
+        id = format!("{base}-{n}");
+        n += 1;
+    }
+    Ok(id)
+}
+
 /// The job a [`JobInput`] describes, with the accounts' buckets.
 pub fn job_from_input(
     input: JobInput,
     accounts: &CloudAccounts,
     existing: &[JobConfig],
 ) -> Result<JobConfig, CommandError> {
-    let bucket = |account: &str| -> Result<String, CommandError> {
-        accounts
-            .list()
-            .accounts
-            .into_iter()
-            .find(|a| a.id == account)
-            .and_then(|a| a.bucket)
-            .ok_or_else(|| {
-                CommandError::new(
-                    ErrorKind::UnknownAccount,
-                    format!("no account '{account}' with a bucket"),
-                )
-            })
-    };
-    let id = match input.id {
-        Some(id) => {
-            if !existing.iter().any(|j| j.id == id) {
-                return Err(CommandError::new(
-                    ErrorKind::InvalidInput,
-                    "no such backup job",
-                ));
-            }
-            id
-        }
-        None => {
-            let base = crate::cloud::dashboard::id_from_label(&input.name);
-            let base = if base.is_empty() {
-                "backup".to_owned()
-            } else {
-                base
-            };
-            let mut id = base.clone();
-            let mut n = 2;
-            while existing.iter().any(|j| j.id == id) {
-                id = format!("{base}-{n}");
-                n += 1;
-            }
-            id
-        }
-    };
+    let bucket = |account: &str| account_bucket(accounts, account);
+    let id = job_id(input.id, &input.name, existing)?;
+    if existing.iter().any(|j| j.id == id && j.folders.is_some()) {
+        return Err(CommandError::new(
+            ErrorKind::InvalidInput,
+            "this backup is changed in its own form",
+        ));
+    }
     Ok(JobConfig {
         id,
         name: input.name.trim().to_owned(),
@@ -1431,6 +1518,7 @@ pub fn job_from_input(
             account: input.source_account,
             prefix: input.source_prefix,
         },
+        folders: None,
         destination: Location {
             bucket: bucket(&input.destination_account)?,
             account: input.destination_account,

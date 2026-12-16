@@ -51,7 +51,9 @@ mod features;
 pub(crate) mod folder_sync;
 mod github_page;
 pub(crate) mod gold;
+pub(crate) mod gw2;
 pub(crate) mod journal;
+pub(crate) mod mixer;
 pub(crate) mod overlay;
 mod storage;
 #[cfg(any(test, feature = "test-profile"))]
@@ -515,6 +517,8 @@ pub fn run() {
             backup::check_backup_protection,
             backup::backup_snapshot_details,
             backup::delete_backup_snapshot,
+            gw2::find_gw2_folders,
+            gw2::save_gw2_backup_job,
             account::account_status,
             account::account_register,
             account::account_verify,
@@ -619,6 +623,9 @@ pub fn run() {
             calendar::calendar_events,
             calendar::calendar_save_event,
             calendar::calendar_delete_event,
+            mixer::volume_mixer,
+            mixer::set_mixer_level,
+            mixer::set_mixer_muted,
         ])
         // `setup` runs exactly once, so the tray and its handlers are registered once,
         // and the mode is chosen once. Without a tray host the tray is not retried.
@@ -1038,6 +1045,11 @@ pub fn run() {
     account_link.with_settings(Arc::new(synced::CalendarLink(Arc::clone(&calendar))));
     let _ = calendar::LINK.set(Arc::clone(&calendar));
     app.manage(calendar);
+    // The volume mixer (ADR-066): reads and sets volumes only when the
+    // page asks; the `volume-mixer` feature turns it on through this link.
+    let mixer = mixer::VolumeMixer::new(mixer::native());
+    let _ = mixer::LINK.set(Arc::clone(&mixer));
+    app.manage(mixer);
     app.manage(notes);
     app.manage(automation);
     // Where the dashboard was last (ADR-040): read now, applied in `setup`
@@ -1632,6 +1644,8 @@ mod tests {
                 "allow-check-backup-protection",
                 "allow-backup-snapshot-details",
                 "allow-delete-backup-snapshot",
+                "allow-find-gw2-folders",
+                "allow-save-gw2-backup-job",
                 "allow-account-status",
                 "allow-account-register",
                 "allow-account-verify",
@@ -1730,6 +1744,9 @@ mod tests {
                 "allow-calendar-events",
                 "allow-calendar-save-event",
                 "allow-calendar-delete-event",
+                "allow-volume-mixer",
+                "allow-set-mixer-level",
+                "allow-set-mixer-muted",
                 "core:window:allow-set-theme",
                 "core:window:allow-is-decorated",
             ])

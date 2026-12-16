@@ -10,6 +10,11 @@
 //! only when its size and `sotyware-sha256` match its name. Nothing here
 //! ever deletes a source object; retention deletes only manifests the policy
 //! drops and blobs no remaining manifest references.
+//!
+//! A job may back up folders on this computer instead of a bucket (ADR-065):
+//! they are walked (never following links), each file kept by the job's
+//! preset is copied into a spool file while it is hashed, and the copy is
+//! uploaded only if its size and modification time did not change meanwhile.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -390,13 +395,171 @@ pub struct RunReport {
     pub error: Option<StorageError>,
 }
 
-/// A source: an account's store, its bucket and the job's prefix.
-pub struct Source<'a> {
+/// A bucket source: an account's store, its bucket and the job's prefix.
+pub struct BucketSource<'a> {
     pub store: &'a S3Store,
     pub bucket: &'a str,
     pub prefix: &'a str,
     pub provider: &'a str,
     pub endpoint: &'a str,
+}
+
+/// What a run backs up.
+pub enum Source<'a> {
+    Bucket(BucketSource<'a>),
+    /// Folders on this computer (ADR-065).
+    Folders(&'a model::FolderSource),
+}
+
+/// The manifest's `source.provider` of a backup of folders. Its other
+/// fields stay empty: a manifest never holds a local path.
+pub const FOLDERS_PROVIDER: &str = "local-folders";
+
+/// A file's modification time as a backup of folders records it: RFC 3339
+/// with the file system's precision, compared as text with the previous
+/// snapshot's.
+fn file_time(t: SystemTime) -> Option<String> {
+    aws_sdk_s3::primitives::DateTime::from(t)
+        .fmt(aws_sdk_s3::primitives::DateTimeFormat::DateTime)
+        .ok()
+}
+
+/// Every file of `folders` its preset keeps, as `<root>/<relative path>`
+/// keys. A required folder that is missing, or more than `max` files,
+/// stops the listing; symbolic links and other special files are skipped
+/// (a link could lead outside the folder, or around in a circle).
+pub fn list_folders(
+    folders: &model::FolderSource,
+    cancel: &Cancel,
+    max: usize,
+) -> Result<Vec<Listed>, StorageError> {
+    let mut out = Vec::new();
+    for root in &folders.roots {
+        let base = Path::new(&root.path);
+        match std::fs::symlink_metadata(base) {
+            Ok(m) if m.is_dir() => {}
+            Ok(_) | Err(_) if !root.required => continue,
+            Ok(_) => {
+                return Err(StorageError::Refused(format!(
+                    "the folder '{}' is not a folder",
+                    root.path
+                )));
+            }
+            Err(e) => {
+                return Err(StorageError::Refused(format!(
+                    "the folder '{}' cannot be read: {e}",
+                    root.path
+                )));
+            }
+        }
+        // Folders still to read, relative to the root ("" is the root).
+        let mut pending = vec![String::new()];
+        while let Some(rel) = pending.pop() {
+            if cancel.is_cancelled() {
+                return Err(StorageError::Cancelled);
+            }
+            let dir = if rel.is_empty() {
+                base.to_path_buf()
+            } else {
+                base.join(&rel)
+            };
+            let entries = match std::fs::read_dir(&dir) {
+                Ok(e) => e,
+                Err(e) if rel.is_empty() => {
+                    return Err(StorageError::Refused(format!(
+                        "the folder '{}' cannot be read: {e}",
+                        root.path
+                    )));
+                }
+                Err(e) => {
+                    eprintln!("sotyware: a backed-up folder cannot be read, skipped: {e}");
+                    continue;
+                }
+            };
+            for entry in entries.flatten() {
+                let Ok(name) = entry.file_name().into_string() else {
+                    eprintln!("sotyware: a file name that is not unicode is skipped");
+                    continue;
+                };
+                let child = if rel.is_empty() {
+                    name
+                } else {
+                    format!("{rel}/{name}")
+                };
+                let Ok(meta) = entry.metadata() else { continue };
+                let kind = meta.file_type();
+                if kind.is_dir() {
+                    if folders.includes(&root.name, &child, true) {
+                        pending.push(child);
+                    }
+                } else if kind.is_file() && folders.includes(&root.name, &child, false) {
+                    out.push(Listed {
+                        key: format!("{}/{child}", root.name),
+                        size: meta.len(),
+                        etag: None,
+                        last_modified: meta.modified().ok().and_then(file_time),
+                        local: true,
+                    });
+                    if out.len() > max {
+                        return Err(StorageError::Refused(format!(
+                            "more than {max} files in the backed-up folders"
+                        )));
+                    }
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| a.key.cmp(&b.key));
+    Ok(out)
+}
+
+/// The file of `folders` that `key` names.
+fn folder_file(folders: &model::FolderSource, key: &str) -> Option<PathBuf> {
+    let (name, rel) = key.split_once('/')?;
+    let root = folders.roots.iter().find(|r| r.name == name)?;
+    let mut path = PathBuf::from(&root.path);
+    for part in rel.split('/') {
+        if part.is_empty() || part == "." || part == ".." {
+            return None;
+        }
+        path.push(part);
+    }
+    Some(path)
+}
+
+/// Copies `from` into `to` while hashing it: `(sha256, size)`.
+fn copy_hashing(from: &Path, to: &Path) -> Result<(String, u64), StorageError> {
+    use std::io::{Read, Write};
+    let mut input = std::fs::File::open(from).map_err(|e| StorageError::Io(e.to_string()))?;
+    let mut output = std::fs::File::create(to).map_err(|e| StorageError::LocalWrite {
+        kind: e.kind(),
+        message: format!("spool file: {e}"),
+    })?;
+    let mut hash = Sha256::new();
+    let mut size = 0u64;
+    let mut buf = vec![0u8; 256 * 1024];
+    loop {
+        let n = input
+            .read(&mut buf)
+            .map_err(|e| StorageError::Io(e.to_string()))?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+        output
+            .write_all(&buf[..n])
+            .map_err(|e| StorageError::LocalWrite {
+                kind: e.kind(),
+                message: format!("spool file: {e}"),
+            })?;
+        size += n as u64;
+    }
+    output.sync_all().map_err(|e| StorageError::LocalWrite {
+        kind: e.kind(),
+        message: format!("spool file: {e}"),
+    })?;
+    let sha = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Ok((sha, size))
 }
 
 /// Runs one backup of `job`: lists the source, reuses unchanged entries of
@@ -443,30 +606,40 @@ pub async fn run(ctx: &mut Ctx<'_>, source: &Source<'_>, job: &JobConfig) -> Run
         },
         Err(e) => return stop(report, e),
     };
-    let listed = match list_all(
-        source.store,
-        source.bucket,
-        source.prefix,
-        ctx.cancel,
-        MAX_OBJECTS,
-    )
-    .await
-    {
-        Ok(l) => l,
-        Err(e) => return stop(report, e),
-    };
-    let plan = model::plan(
-        listed
-            .into_iter()
-            .map(|o| Listed {
-                key: o.key,
-                size: o.size,
-                etag: o.e_tag,
-                last_modified: o.last_modified,
+    let listed = match source {
+        Source::Bucket(b) => {
+            match list_all(b.store, b.bucket, b.prefix, ctx.cancel, MAX_OBJECTS).await {
+                Ok(l) => l
+                    .into_iter()
+                    .map(|o| Listed {
+                        key: o.key,
+                        size: o.size,
+                        etag: o.e_tag,
+                        last_modified: o.last_modified,
+                        local: false,
+                    })
+                    .collect(),
+                Err(e) => return stop(report, e),
+            }
+        }
+        Source::Folders(f) => {
+            // A few thousand files: read in one go, cancelled only after.
+            let f = (*f).clone();
+            let walk = tokio::task::spawn_blocking(move || {
+                list_folders(&f, &Cancel::default(), MAX_OBJECTS)
             })
-            .collect(),
-        previous.as_ref(),
-    );
+            .await
+            .unwrap_or_else(|e| Err(StorageError::Io(format!("the listing did not finish: {e}"))));
+            if ctx.cancel.is_cancelled() {
+                return stop(report, StorageError::Cancelled);
+            }
+            match walk {
+                Ok(l) => l,
+                Err(e) => return stop(report, e),
+            }
+        }
+    };
+    let plan = model::plan(listed, previous.as_ref());
     let previous_objects = previous.as_ref().map_or(0, |m| m.entries.len());
     // New and changed are counted by content once it is known: a listing
     // without ETags (some services) makes every object a candidate, but
@@ -484,6 +657,14 @@ pub async fn run(ctx: &mut Ctx<'_>, source: &Source<'_>, job: &JobConfig) -> Run
     let mut entries = plan.unchanged;
     let total = plan.transfer.len() as u64;
     let mut failed = false;
+    let mut stored = if total == 0 {
+        Stored::new()
+    } else {
+        match stored_blobs(ctx).await {
+            Ok(s) => s,
+            Err(e) => return stop(report, e),
+        }
+    };
     for (i, l) in plan.transfer.into_iter().enumerate() {
         if ctx.cancel.is_cancelled() {
             return stop(report, StorageError::Cancelled);
@@ -494,7 +675,11 @@ pub async fn run(ctx: &mut Ctx<'_>, source: &Source<'_>, job: &JobConfig) -> Run
             total,
             bytes: report.stats.transferred_bytes,
         });
-        match transfer_one(ctx, source, &l).await {
+        let result = match source {
+            Source::Bucket(b) => transfer_one(ctx, &mut stored, b, &l).await,
+            Source::Folders(f) => transfer_file(ctx, &mut stored, f, &l).await,
+        };
+        match result {
             Ok(Some((entry, sent))) => {
                 if sent {
                     report.stats.transferred += 1;
@@ -554,11 +739,19 @@ pub async fn run(ctx: &mut Ctx<'_>, source: &Source<'_>, job: &JobConfig) -> Run
             id: job.id.clone(),
             name: job.name.clone(),
         },
-        source: model::SourceRef {
-            provider: source.provider.into(),
-            endpoint: source.endpoint.into(),
-            bucket: source.bucket.into(),
-            prefix: source.prefix.into(),
+        source: match source {
+            Source::Bucket(b) => model::SourceRef {
+                provider: b.provider.into(),
+                endpoint: b.endpoint.into(),
+                bucket: b.bucket.into(),
+                prefix: b.prefix.into(),
+            },
+            Source::Folders(_) => model::SourceRef {
+                provider: FOLDERS_PROVIDER.into(),
+                endpoint: String::new(),
+                bucket: String::new(),
+                prefix: String::new(),
+            },
         },
         entries,
         stats: report.stats,
@@ -582,6 +775,46 @@ pub async fn run(ctx: &mut Ctx<'_>, source: &Source<'_>, job: &JobConfig) -> Run
 /// Whether the blob for `sha256` exists at the destination with that
 /// content's size and SHA-256 metadata. A blob with the right name but
 /// other attributes is an integrity error, never reused or replaced.
+/// The blobs at the destination, key → size, listed once per run or
+/// verification: one listing per 1,000 blobs instead of a `HeadObject` per
+/// blob, which on Backblaze is a class B transaction under a daily cap
+/// (ADR-065). A blob's key is its SHA-256, so key and size are what a
+/// `HeadObject` would have confirmed short of the content, which only the
+/// full verification reads.
+pub(crate) type Stored = std::collections::HashMap<String, u64>;
+
+async fn stored_blobs(ctx: &Ctx<'_>) -> Result<Stored, StorageError> {
+    Ok(list_all(
+        ctx.dest,
+        ctx.dest_bucket,
+        &format!("{}blobs/", ctx.dest_prefix),
+        ctx.cancel,
+        MAX_OBJECTS * 2,
+    )
+    .await?
+    .into_iter()
+    .map(|o| (o.key, o.size))
+    .collect())
+}
+
+/// Whether `stored` holds the blob of `sha256` with `size` bytes; one of
+/// another size under its name is damage.
+fn listed_blob(
+    ctx: &Ctx<'_>,
+    stored: &Stored,
+    sha256: &str,
+    size: u64,
+) -> Result<bool, StorageError> {
+    let key = model::blob_key(ctx.dest_prefix, sha256);
+    match stored.get(&key) {
+        None => Ok(false),
+        Some(s) if *s == size => Ok(true),
+        Some(_) => Err(StorageError::Integrity(format!(
+            "{key}: the stored blob does not match its name"
+        ))),
+    }
+}
+
 async fn blob_ok(ctx: &Ctx<'_>, sha256: &str, size: u64) -> Result<bool, StorageError> {
     let key = model::blob_key(ctx.dest_prefix, sha256);
     match ctx.dest.object_properties(ctx.dest_bucket, &key).await? {
@@ -599,7 +832,8 @@ async fn blob_ok(ctx: &Ctx<'_>, sha256: &str, size: u64) -> Result<bool, Storage
 /// longer exists at the source.
 async fn transfer_one(
     ctx: &Ctx<'_>,
-    source: &Source<'_>,
+    stored: &mut Stored,
+    source: &BucketSource<'_>,
     l: &Listed,
 ) -> Result<Option<(Entry, bool)>, StorageError> {
     let Some(props) = source
@@ -628,7 +862,7 @@ async fn transfer_one(
     // already stored (another key, an earlier run), nothing is transferred.
     if let Some(sha) = props.sha256().map(str::to_ascii_lowercase)
         && sha.len() == 64
-        && blob_ok(ctx, &sha, props.size).await?
+        && listed_blob(ctx, stored, &sha, props.size)?
     {
         return Ok(Some((entry(sha, props.size), false)));
     }
@@ -644,34 +878,122 @@ async fn transfer_one(
                 l.key
             )));
         }
-        if blob_ok(ctx, &report.sha256, report.size).await? {
-            return Ok((entry(report.sha256.clone(), report.size), false));
-        }
-        let key = model::blob_key(ctx.dest_prefix, &report.sha256);
-        let control = ctx.cancel.control(ctx.journal);
-        match ctx
-            .dest
-            .upload(ctx.dest_bucket, &key, &path, &control, &mut |_| {})
-            .await
-        {
-            Ok(_) => Ok((entry(report.sha256.clone(), report.size), true)),
-            // Stored meanwhile (another job or device): accepted only if
-            // it is exactly this content.
-            Err(e) if matches!(e.error, StorageError::AlreadyExists(_)) => {
-                if blob_ok(ctx, &report.sha256, report.size).await? {
-                    Ok((entry(report.sha256.clone(), report.size), false))
-                } else {
-                    Err(StorageError::Integrity(format!(
-                        "{key}: a different blob exists"
-                    )))
-                }
-            }
-            Err(e) => Err(e.error),
-        }
+        let sent = store_blob(ctx, stored, &path, &report.sha256, report.size).await?;
+        Ok((entry(report.sha256.clone(), report.size), sent))
     }
     .await;
     remove(&path).await;
     result.map(Some)
+}
+
+/// Stores the spool file `path` (content `sha256`, `size` bytes) as its
+/// blob unless that blob exists: whether it was sent.
+async fn store_blob(
+    ctx: &Ctx<'_>,
+    stored: &mut Stored,
+    path: &Path,
+    sha256: &str,
+    size: u64,
+) -> Result<bool, StorageError> {
+    if listed_blob(ctx, stored, sha256, size)? {
+        return Ok(false);
+    }
+    let key = model::blob_key(ctx.dest_prefix, sha256);
+    let control = ctx.cancel.control(ctx.journal);
+    match ctx
+        .dest
+        .upload(ctx.dest_bucket, &key, path, &control, &mut |_| {})
+        .await
+    {
+        Ok(_) => {
+            stored.insert(key, size);
+            Ok(true)
+        }
+        // Stored since the listing (another job or device): accepted only
+        // if it is exactly this content.
+        Err(e) if matches!(e.error, StorageError::AlreadyExists(_)) => {
+            if blob_ok(ctx, sha256, size).await? {
+                stored.insert(key, size);
+                Ok(false)
+            } else {
+                Err(StorageError::Integrity(format!(
+                    "{key}: a different blob exists"
+                )))
+            }
+        }
+        Err(e) => Err(e.error),
+    }
+}
+
+/// Backs up one file of a backup of folders: `Some((entry, transferred))`,
+/// or `None` if it no longer exists. The file is copied into a spool file
+/// while it is hashed; a file whose size or modification time changed
+/// meanwhile (the game or an add-on writing it) is an error of that file,
+/// so the run ends partial and the next one tries again.
+async fn transfer_file(
+    ctx: &Ctx<'_>,
+    stored: &mut Stored,
+    folders: &model::FolderSource,
+    l: &Listed,
+) -> Result<Option<(Entry, bool)>, StorageError> {
+    let Some(file) = folder_file(folders, &l.key) else {
+        return Err(StorageError::Refused(format!(
+            "{}: not a backed-up file",
+            l.key
+        )));
+    };
+    let path = spool_file(ctx.spool);
+    let copied = {
+        let (file, path) = (file.clone(), path.clone());
+        tokio::task::spawn_blocking(move || {
+            let before = std::fs::metadata(&file);
+            let copy = copy_hashing(&file, &path);
+            let after = std::fs::metadata(&file);
+            (before, copy, after)
+        })
+        .await
+        .map_err(|e| StorageError::Io(format!("the copy did not finish: {e}")))?
+    };
+    let result = async {
+        let (before, copy, after) = copied;
+        let before = match before {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(StorageError::Io(format!("{}: {e}", l.key))),
+        };
+        let (sha, size) = copy.map_err(|e| match e {
+            StorageError::Io(m) => StorageError::Io(format!("{}: {m}", l.key)),
+            other => other,
+        })?;
+        let stamp = |m: &std::fs::Metadata| (m.len(), m.modified().ok().and_then(file_time));
+        let changed = match &after {
+            Ok(a) => stamp(a) != stamp(&before) || a.len() != size,
+            Err(_) => true,
+        };
+        if changed {
+            return Err(StorageError::FileChanged(format!(
+                "{}: the file changed while it was read",
+                l.key
+            )));
+        }
+        let sent = store_blob(ctx, stored, &path, &sha, size).await?;
+        Ok(Some((
+            Entry {
+                key: l.key.clone(),
+                size,
+                blob: model::blob_key("", &sha),
+                sha256: sha,
+                etag: None,
+                version_id: None,
+                last_modified: stamp(&before).1,
+                content_type: None,
+            },
+            sent,
+        )))
+    }
+    .await;
+    remove(&path).await;
+    result
 }
 
 /// What a verification found.
@@ -687,8 +1009,8 @@ pub struct VerifyReport {
     pub passed: bool,
 }
 
-/// Checks that every blob of the snapshot `key` exists with its size and
-/// SHA-256 metadata (`deep`: downloads and hashes each one too).
+/// Checks that every blob of the snapshot `key` is listed under its name
+/// (its SHA-256) with its size (`deep`: downloads and hashes each one too).
 pub async fn verify(
     ctx: &mut Ctx<'_>,
     key: &str,
@@ -708,6 +1030,7 @@ pub async fn verify(
         ..VerifyReport::default()
     };
     let total = blobs.len() as u64;
+    let stored = stored_blobs(ctx).await?;
     for (i, (blob, size)) in blobs.into_iter().enumerate() {
         if ctx.cancel.is_cancelled() {
             return Err(StorageError::Cancelled);
@@ -720,7 +1043,7 @@ pub async fn verify(
         });
         let sha = blob.rsplit('/').next().unwrap_or_default().to_owned();
         let full = format!("{}{blob}", ctx.dest_prefix);
-        match blob_ok(ctx, &sha, size).await {
+        match listed_blob(ctx, &stored, &sha, size) {
             Ok(true) => {}
             Ok(false) => {
                 report.missing.push(blob);

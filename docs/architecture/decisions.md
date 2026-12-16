@@ -3649,7 +3649,7 @@ and the sidebar's amount. Three commands: `gold_status`,
     every account from `gold::SYNC_FROM_MS`, 2027-01-09 00:00 UTC: 30
     days after the privacy notice announced it on 2026-12-10, as the
     notice promises. Before it, only for accounts that turned on syncing
-    everything (ADR-060, since ADR-065; at first not even for them).
+    everything (ADR-060, since ADR-067; at first not even for them).
     Otherwise the account's sync leaves the `gold:` source out
     (`SettingSource::syncs_from_ms`), so nothing about gold is sent or
     read, a coin starts no sync, and each computer shows only its own
@@ -3692,7 +3692,7 @@ and the sidebar's amount. Three commands: `gold_status`,
   computers keep counting it (a wallet they saw never goes down); this
   one no longer does.
   The privacy notice announces gold as its own change, applying from
-  2027-01-09, or earlier with "Sync these too", which lists it (ADR-065).
+  2027-01-09, or earlier with "Sync these too", which lists it (ADR-067).
 
 ## ADR-064: Google Calendar is linked through the browser and its link synced as a setting
 
@@ -3737,7 +3737,7 @@ managed state and seven commands), `src-tauri/src/features/calendar.rs`
     It syncs from `calendar::SYNC_FROM_MS`, 2027-01-10 00:00 UTC, 30 days
     after the privacy notice announced it on 2026-12-11, as the notice in
     force promises, and earlier for accounts that turned on syncing
-    everything (ADR-065); from then on only when the account syncs
+    everything (ADR-067); from then on only when the account syncs
     everything (ADR-060), as gold (ADR-063).
   - *Reading.* One day at a time (the page's local day as RFC 3339 times,
     at most 31 days), the primary calendar and those the user shows in
@@ -3781,7 +3781,203 @@ managed state and seven commands), `src-tauri/src/features/calendar.rs`
   scopes, at most 100 test users can link and Google ends their links
   after 7 days ([limitations.md](../status/limitations.md#calendar-adr-064)).
 
-## ADR-065: "Sync these too" also turns on gold and the calendar link early
+## ADR-065: A backup job can back up folders on this computer; Guild Wars 2's add-ons are the first preset
+
+Status: Accepted (2026-12-14). Code: `src-tauri/src/backup/` (`model.rs`:
+`FolderSource`, `FolderRoot`, `Preset`; `engine.rs`: `Source::Folders`,
+`list_folders`, `transfer_file`), `src-tauri/src/gw2/` (`model.rs` pure
+rules: which files are kept, the registry's install path; `mod.rs`: the
+game's folders and two commands; `watch.rs`: a backup when the game
+closes), `automation::native::{window_process, wait_for_exit}` (Windows),
+the `backup-scheduler` feature; page side `src/backup.ts`,
+`src/Gw2BackupForm.svelte` and `src/Backup.svelte`. Commands:
+`find_gw2_folders`, `save_gw2_backup_job`. Details:
+[backup.md](backup.md#backups-of-folders-on-this-computer-guild-wars-2).
+
+- **Context:** the maintainer wants their Guild Wars 2 add-ons and add-on
+  settings backed up by sotyware rather than by a script. On their
+  computer that is the game folder's `addons/` (about 330 MB, the Nexus
+  loader's ~30 add-ons and their settings) and `d3d11.dll`, Blish HUD's
+  settings and arcdps' mechanics under `Documents/Guild Wars 2/addons/`,
+  keybind profiles, graphics settings and screenshots; never the 92 GB
+  game archive, 21 GB of arcdps combat logs, update leftovers, caches or
+  `Local.dat` (the saved login). Backups (ADR-031) only read a bucket;
+  folder sync (ADR-043) keeps one folder and a bucket the same both ways,
+  and these files are in three folders.
+- **Decision:**
+  - A backup job's source is a bucket or, new, a **folder source**: named
+    folders on this computer (`install`, `documents`, `appdata`) and a
+    **preset** that says which files in them are kept. Each file is the key
+    `<folder name>/<relative path>`; everything after the listing is the
+    run of ADR-031: blobs by SHA-256, one manifest per run, verification,
+    retention, health, the change check and restores that never overwrite.
+  - *Listing:* the folders are walked without following links; a missing
+    required folder (the game folder) stops the run, a missing optional one
+    adds nothing. A file is unchanged when its size and modification time
+    (RFC 3339 with the file system's precision, in the entry's
+    `lastModified`; `etag` stays empty) equal the previous snapshot's, and
+    is then neither read nor sent.
+  - *Reading:* a file is copied into a spool file while it is hashed; when
+    its size or modification time changed meanwhile (the game or an add-on
+    writing it), that file fails and the run ends partial, so no manifest
+    describes a half-written state.
+  - *Manifest:* `source.provider` is `local-folders`; endpoint, bucket and
+    prefix stay empty. A manifest still holds no local path; the keys say
+    which folder a file came from. The standalone restore tool needs no
+    change.
+  - *The Guild Wars 2 preset* (`gw2::model::included`): at the game
+    folder's top the loaders and ReShade files (`d3d11.dll`, `dxgi.dll`,
+    `d3d9.dll`, `*_chainload.dll`, `addonLoader.dll`, `*.ini`),
+    `addons/` without `common/` (shared download cache) and `Nexus/Temp/`,
+    `reshade-shaders/`, and `bin64/d3d9.dll` and `bin64/arcdps.ini` (very
+    old arcdps); in Documents `addons/` and, as chosen, `InputBinds/` and
+    `Screens/`; in `%APPDATA%` the `GFXSettings.*.xml` files when chosen.
+    Never anywhere: `*.dll_*`, `*.old_*`, `*.tmp`, `*.log`, `*.dmp`,
+    `logs/`, `arcdps.cbtlogs/`, `Local.dat`. Names compare without case.
+    The three choices default to on.
+  - *Finding the folders:* the game folder from the registry
+    (`HKLM\SOFTWARE\ArenaNet\Guild Wars 2`, value `Path`, the full path
+    of `Gw2-64.exe`, checked on the maintainer's computer), else four
+    usual places (Program Files, Steam), else a folder the user chooses in
+    a dialog Rust opens (it must hold `Gw2-64.exe`). Documents and
+    `%APPDATA%` through Tauri's path resolver (so a Documents folder moved
+    to OneDrive is followed), each plus `Guild Wars 2`. The paths are fixed
+    in the job when it is saved and found again when it is edited.
+  - *When the game closes* (Windows): while the `backup-scheduler`
+    feature runs and a Guild Wars 2 job asks for it, a third instance of
+    the automation input backend reports the window in front (ADR-055's
+    WinEvent hook, no polling). When a `Gw2-64.exe` window comes to the
+    front, a thread waits for its process (`OpenProcess(SYNCHRONIZE)`,
+    `WaitForSingleObject`). 30 seconds after the last game process ended,
+    if none started meanwhile, each such job runs as an unattended
+    "Back up now" (it waits up to 30 minutes for another backup task to
+    end; one that cannot start is recorded as a failed run). The pause lets
+    the add-ons finish writing and a launcher hand over to a new process.
+    Elsewhere the option is off with a note.
+  - *Not synced:* a job with a folder source names this computer's paths,
+    so the sotyware account never exports it or its runs; a synced job
+    with the same id neither replaces nor deletes it, and is left in the
+    vault as it was (no opinion). The bucket form refuses to change it.
+  - *Commands:* `find_gw2_folders` (where the folders are, how the game
+    folder was found, whether "when the game closes" works here) and
+    `save_gw2_backup_job` (create or change; `chooseInstall` opens the
+    folder dialog first, `null` when cancelled). They and `list_backups`
+    return the game's folders, a new exception to "only the folder sync
+    commands return a local path" (ADR-043): the page shows the folders
+    the backup reads. The page still never sends a path.
+- **Rejected:** a PowerShell script or scheduled task (outside sotyware,
+  no verification or health); folder sync of each folder (two-way: a
+  deletion in the bucket would delete add-on files, and three syncs for
+  one game); a plain dated copy to a local folder (the maintainer chose
+  the bucket: no deduplication, verification or retention, and on the
+  same disk); a timer that looks for the game's process (polling; AGENTS'
+  rules); following the window's destruction (the launcher shares
+  `Gw2-64.exe` and the game hides a window at exit, ADR-055's roadmap
+  note); restoring into the game's folders in place (restores never
+  overwrite, ADR-031; the user copies the restored folders back with the
+  game closed); a general "back up any folder" form (only Guild Wars 2 is
+  asked for; the folder source is ready for another preset).
+- **The destination is asked for, and blobs are listed, not asked
+  about one by one** (2026-12-14, after a first look at the maintainer's
+  folders: 3,942 files, 413 MB). The form chooses no bucket for the user:
+  the bucket (one storage account each) and the folder in it, with a
+  folder picker over that bucket. A game folder is thousands of small
+  files, and a backup sent a `HeadObject` per new blob before uploading
+  it and one per blob of the snapshot in the quick verification after
+  every run: about 15,000 Backblaze class B transactions for the first
+  backup and 3,900 for each later one, far above the account's free daily
+  cap of 2,500, so the job would have failed every day. Every backup (not
+  only these) now lists the repository's blobs once per run and per
+  quick verification (one class C transaction per 1,000) and checks name
+  and size against the listing. The upload keeps its own existence check
+  and its check afterwards (ADR-021), so a first backup still costs two
+  class B transactions per file; a run that changes nothing costs a
+  handful. Given up: the quick verification's comparison of each blob's
+  `sotyware-sha256` metadata with its name; it caught only an object
+  written under a blob's name by something else, and the full
+  verification, which reads every blob, still catches any damage.
+- **Consequences:** two commands more (165), `Win32_System_Registry` named
+  in `windows-sys` (already compiled in the tree through tao), one more
+  input-backend thread on Windows while such a job asks to run when the
+  game closes. Waiting for the game was not run against the real game,
+  and the job has not been run on the maintainer's folders
+  ([limitations.md](../status/limitations.md#guild-wars-2-backups-adr-065)).
+
+## ADR-066: The volume mixer sets volumes through the platform's audio API, asked only by its page
+
+Status: Accepted (2026-12-14). Code: `src-tauri/src/mixer/` (`model.rs`
+pure rules: channel ids, levels, one channel per program; `wasapi.rs`:
+Windows; `pulse.rs`: Linux; `mod.rs`: `VolumeMixer` managed state, the
+`AudioBackend` trait, three commands), the built-in feature
+`volume-mixer` (`features/volume_mixer.rs`); page side
+`src/volumeMixer.ts` and `src/VolumeMixer.svelte`, the sidebar's **Volume
+Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
+`set_mixer_muted`. Details:
+[features.md](features.md#volume-mixer).
+
+- **Context:** the maintainer asked for a volume mixer in sotyware: the
+  computer's volume and each program's, changed from the dashboard, the
+  sliders following the mouse wheel.
+- **Decision:**
+  - *What is shown:* the default output device's own volume (the master
+    volume) and one channel per program with an audio stream on it (on
+    Linux, on any sink). A program's sessions or streams are one channel,
+    grouped by process (Windows' "System sounds" first): its level is the
+    highest of them, it is muted only if all are, and setting it sets every
+    one, so they agree again. Levels are whole percent from 0 to 100; a
+    PulseAudio or PipeWire level above 100 % reads as 100, and sotyware
+    never sets one above.
+  - *Windows:* the Core Audio interfaces Windows' own mixer uses, on the
+    default render endpoint (`eConsole`): `IAudioEndpointVolume` for the
+    output (`SetMasterVolumeLevelScalar`, `SetMute`) and
+    `IAudioSessionManager2`'s sessions (`ISimpleAudioVolume`), expired ones
+    left out. A program is named by its session's display name, else its
+    executable's file name (`QueryFullProcessImageNameW`). These are COM
+    interfaces, which `windows-sys` does not bind, so the `windows` crate
+    is a direct dependency now; the same version (0.62) is already in the
+    tree through webview2-com and tao, and only its audio, device-property
+    and process modules are compiled in addition. Each call enters the
+    multithreaded apartment for its duration on its blocking thread and
+    asks for the default device again.
+  - *Linux:* `pactl`, the command-line client of PulseAudio that
+    PipeWire's `pipewire-pulse` serves too, with its JSON output (`-f
+    json`, PulseAudio 16 or later): `info` (the default sink), `list sinks`
+    and `list sink-inputs`; `set-sink-volume`/`set-sink-mute` on
+    `@DEFAULT_SINK@` and `set-sink-input-volume`/`set-sink-input-mute` for
+    each stream of a program. No client library is linked; parsing is
+    plain code with unit tests. Without `pactl`, a sound server or a new
+    enough `pactl`, the page says why instead of showing the mixer.
+  - *macOS:* no backend; the feature fails to start there with the reason,
+    and is off by default (on by default on Windows and Linux).
+  - *Asked only by its page:* nothing runs in the background and no level
+    is stored; the system keeps them. The page reads the volumes when it
+    opens, when the window gets focus or becomes visible, and on
+    **Refresh**; switched off, the commands refuse and nothing is read.
+  - *The wheel:* over a slider (its track and the number next to it), the
+    page takes the wheel from scrolling: one notch up raises by 1 %, down
+    lowers by 1 % (the finest step a level has; Windows' own volume flyout
+    moves 2 %, which the maintainer found too coarse), a touchpad's small
+    movements add up to a notch (`wheelSteps`). Levels go to Rust one
+    request at a time per channel, only the latest waiting
+    (`LevelSender`), so a fast wheel or a dragged slider ends at the last
+    level asked for.
+- **Rejected:** a timer that reads the volumes again (polling; AGENTS'
+  rules), and Core Audio's change notifications (`IAudioSessionEvents`,
+  `IAudioEndpointVolumeCallback`) for now: implementing COM callbacks and
+  a channel to the page for a page open now and then; `libpulse-binding`
+  (a C library linked into every Linux build, where `pactl` is installed
+  with the sound server); `amixer`/ALSA (no per-program volume, and the
+  default device is PipeWire's or PulseAudio's anyway); every output
+  device at once (only the default one is asked for; Windows' own Settings
+  switch it).
+- **Consequences:** three commands more (168); `windows` 0.62 a direct
+  Windows dependency. The Windows backend set and restored real volumes
+  once (an opt-in test); the Linux one and the page in the app ran
+  against fakes only; a change made outside sotyware shows at the next
+  read; on Linux each read runs `pactl` three times
+  ([limitations.md](../status/limitations.md#volume-mixer-adr-066)).
+
+## ADR-067: "Sync these too" also turns on gold and the calendar link early
 
 - **Status:** accepted, 2026-12-16. Changes part of ADR-063 and ADR-064.
 - **Context:** gold (ADR-063) and the Google Calendar link (ADR-064) were

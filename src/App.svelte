@@ -18,6 +18,7 @@
   import { SECTION_TITLES, shellShortcut, type Section, type SettingsTab } from "./navigation";
   import Notes from "./Notes.svelte";
   import Overview from "./Overview.svelte";
+  import VolumeMixer from "./VolumeMixer.svelte";
   import { OverlayModel } from "./overlayModel.svelte";
   import Settings from "./Settings.svelte";
   import Sidebar from "./Sidebar.svelte";
@@ -389,6 +390,8 @@
       {/if}
     {:else if section === "notes"}
       <Notes {overlay} onopensettings={() => openSettings("overlay")} />
+    {:else if section === "volume-mixer"}
+      <VolumeMixer onopenfeatures={() => openSettings("features")} />
     {:else if section === "account"}
       <Account />
     {:else}

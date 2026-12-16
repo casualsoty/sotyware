@@ -1746,7 +1746,11 @@ impl AccountService {
             out.insert(k, r);
         }
         if let Some(b) = self.backups.get() {
-            for job in b.jobs()? {
+            let (folder_jobs, jobs): (Vec<_>, Vec<_>) =
+                b.jobs()?.into_iter().partition(|j| j.folders.is_some());
+            // A backup of folders names this computer's paths: never synced
+            // (ADR-065).
+            for job in jobs {
                 let (k, r) = stamp(
                     &format!("backup-job:{}", job.id),
                     serde_json::to_value(&job).expect("serializes"),
@@ -1771,7 +1775,12 @@ impl AccountService {
                 let missing = [needs("source"), needs("destination")]
                     .iter()
                     .any(|a| a.as_ref().is_none_or(|a| !here.contains(a)));
-                if !r.deleted && missing && !out.contains_key(key) {
+                // A synced job whose id a backup of folders here has is no
+                // opinion either (ADR-065).
+                let shadowed = folder_jobs
+                    .iter()
+                    .any(|j| key.strip_prefix("backup-job:") == Some(j.id.as_str()));
+                if !r.deleted && (missing || shadowed) && !out.contains_key(key) {
                     out.insert(key.clone(), r.clone());
                 }
             }
@@ -1792,10 +1801,18 @@ impl AccountService {
             .partition(|(k, _)| k.starts_with("storage-account:"));
         // A job kept as last synced because it could not be held here
         // (see `local_records`) is tried until it is.
-        let jobs_here: Vec<String> = match self.backups.get() {
-            Some(b) => b.jobs()?.into_iter().map(|j| j.id).collect(),
+        let jobs = match self.backups.get() {
+            Some(b) => b.jobs()?,
             None => Vec::new(),
         };
+        let jobs_here: Vec<String> = jobs.iter().map(|j| j.id.clone()).collect();
+        // A backup of folders here is never replaced or removed by a synced
+        // job that has its id (ADR-065).
+        let folder_jobs: Vec<String> = jobs
+            .iter()
+            .filter(|j| j.folders.is_some())
+            .map(|j| j.id.clone())
+            .collect();
         let held_job = |key: &str| {
             key.strip_prefix("backup-job:")
                 .is_some_and(|id| !jobs_here.iter().any(|j| j == id))
@@ -1835,6 +1852,9 @@ impl AccountService {
             } else if let (Some(id), Some(b)) =
                 (key.strip_prefix("backup-job:"), self.backups.get())
             {
+                if folder_jobs.iter().any(|j| j == id) {
+                    continue;
+                }
                 if rec.deleted {
                     if local.get(key).is_some_and(|l| !l.deleted) {
                         b.remove(id)?;

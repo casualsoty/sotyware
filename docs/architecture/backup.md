@@ -90,7 +90,11 @@ a local file chosen in a save dialog.
    file in the app's local data folder (SHA-256 computed while streaming;
    verified against the source's `sotyware-sha256` if it has one), then, if
    the blob is absent at the destination, `S3Store::upload` of the spool
-   file to the blob key (re-hashed while sent, verified by `HeadObject`). The
+   file to the blob key (re-hashed while sent, verified by `HeadObject`).
+   Which blobs exist is listed once before the first transfer (one
+   `ListObjectsV2` per 1,000 blobs, ADR-065), not asked with a `HeadObject`
+   per object; a blob stored since the listing is caught by the upload's
+   own existence check and accepted only with the same SHA-256. The
    spool file is removed after each object. Errors that stop every further
    request (credentials, access, network, timeouts, 5xx) stop the run; an
    object-level error (object vanished, changed while read) is recorded and
@@ -114,9 +118,13 @@ operations). Cancel stops after the request in flight; the run is
 ## Verification
 
 - **Quick** (after every run, and on request): read the manifest back from
-  the destination and parse it; for each distinct blob, `HeadObject`: it
-  exists, its size equals the manifest's, its `sotyware-sha256` equals the
-  name. Missing or mismatching blobs fail verification with their count.
+  the destination and parse it; list the repository's blobs (one
+  `ListObjectsV2` per 1,000 blobs); each distinct blob of the snapshot
+  must be listed under its name (its SHA-256) with the manifest's size.
+  Missing or mismatching blobs fail verification with their count. Until
+  ADR-065 this was a `HeadObject` per blob that also compared the
+  `sotyware-sha256` metadata: a Backblaze class B transaction each, under
+  a daily cap, after every run.
 - **Full** (on request): download every blob of the snapshot and hash it.
   Proves the bytes, not only the metadata.
 
@@ -252,6 +260,51 @@ running, nothing runs. One backup task at a time (its own slot beside
 uploads, downloads and file operations); a due job waits while another
 backup task runs.
 
+## Backups of folders on this computer (Guild Wars 2)
+
+Since 2026-12-14 (ADR-065) a job's source can be folders on this
+computer instead of a bucket: a **folder source** names folders
+(`install`, `documents`, `appdata`, each a path fixed when the job is
+saved, required or optional) and a **preset** that says which files in
+them are kept. The only preset is Guild Wars 2's (`src-tauri/src/gw2/`).
+
+- **Keys and manifest.** Each kept file is the key `<folder>/<relative
+  path>` (`install/addons/arcdps/arcdps.ini`). The manifest's
+  `source.provider` is `local-folders`, its other source fields empty: no
+  local path. Entries have no `etag`; `lastModified` is the file's
+  modification time with the file system's precision.
+- **A run** lists the folders (no links followed; a missing required
+  folder fails the run, a missing optional one adds nothing), treats a file
+  with the previous snapshot's size and modification time as unchanged,
+  and copies every other file into a spool file while hashing it. If its
+  size or modification time changed meanwhile, that file is an error of the
+  run, which ends partial. Everything else (blobs, verification, retention,
+  health, the change check) is as above.
+- **What Guild Wars 2's preset keeps:** in the game folder the loaders and
+  ReShade files at its top (`d3d11.dll`, `dxgi.dll`, `d3d9.dll`,
+  `*_chainload.dll`, `addonLoader.dll`, `*.ini`), `addons/` without
+  `common/` and `Nexus/Temp/`, `reshade-shaders/`, `bin64/d3d9.dll` and
+  `bin64/arcdps.ini`; in `Documents/Guild Wars 2` the `addons/` folder (Blish
+  HUD, arcdps' mechanics) and, as chosen, `InputBinds/` and `Screens/`;
+  in `%APPDATA%/Guild Wars 2` the `GFXSettings.*.xml` files when chosen.
+  Never: the game (`Gw2.dat`, `Gw2-64.exe`, `bin64/`'s other files), `*.dll_*`,
+  `*.old_*`, `*.tmp`, `*.log`, `*.dmp`, `logs/`, `arcdps.cbtlogs/`,
+  `Local.dat`.
+- **Finding the folders:** the registry's
+  `HKLM\SOFTWARE\ArenaNet\Guild Wars 2` `Path`, else the usual install
+  places, else a folder the user picks in a dialog Rust opens (it must
+  hold `Gw2-64.exe`); Documents and `%APPDATA%` from Tauri's path resolver.
+- **When the game closes** (Windows only), while the `backup-scheduler`
+  feature runs and a job asks for it: the window in front is watched
+  (WinEvent hook); for each `Gw2-64.exe` window's process a thread waits
+  for its end; 30 seconds after the last one ended, with none started
+  since, each such job runs unattended (`Backups::run_unattended`).
+- **Stays on this computer:** the sotyware account never syncs such a job
+  or its runs, and a synced job with the same id never replaces it.
+- **Restore** goes into an empty folder (the snapshot's `install/`,
+  `documents/`, `appdata/`); the user copies them back with the game
+  closed. "Restore to the bucket" is not offered for it.
+
 ## Commands and page
 
 `list_backups`, `save_backup_job` (buckets taken from the accounts'
@@ -264,7 +317,10 @@ dialog Rust opens: the manifest, the destination's provider, endpoint,
 region, bucket and prefix, and instructions; never a key),
 `check_backup_protection` (versioning and Object Lock read from the
 destination bucket), `backup_snapshot_details` and `delete_backup_snapshot`
-(ADR-041, [above](#deleting-a-snapshot)). The Backups page (third navigation link) shows each
+(ADR-041, [above](#deleting-a-snapshot)), and for Guild Wars 2 backups
+`find_gw2_folders` and `save_gw2_backup_job` (ADR-065,
+[above](#backups-of-folders-on-this-computer-guild-wars-2); the form is
+`src/Gw2BackupForm.svelte`). The Backups page (third navigation link) shows each
 job's health, last backup and verification, next run, a same-account
 warning, the running task with Cancel, the last result, snapshots with
 restore and recovery-file actions, and the protection summary.
@@ -276,7 +332,8 @@ restore and recovery-file actions, and the protection summary.
   each task): it needs free space for the largest object.
 - At most 200,000 objects per job and 2,000 manifests per repository
   (retention refuses to run above that).
-- Quick verification checks size and SHA-256 metadata, not the bytes; only
+- Quick verification checks that each blob is listed under its name with
+  its size, not the bytes; only
   "Verify content" reads every blob (a same-size corruption at the provider
   is caught only then).
 - No desktop notification on failure: the health on the Backups page is the

@@ -1,6 +1,6 @@
 [package]
 name = "sotyware"
-version = "0.1.10"
+version = "0.1.11"
 description = "sotyware desktop runtime"
 edition = "2024"
 rust-version = "1.90"
@@ -166,16 +166,37 @@ windows-native-keyring-store = { version = "1", default-features = false }
 # check (`GetDiskFreeSpaceExW`) and hiding its own folder in a sync folder
 # (`SetFileAttributesW`), ADR-043; the autoclicker's input backend
 # (`SendInput`, low-level hooks, `RegisterHotKey`, monitors, the active
-# window), ADR-050. Every feature listed is compiled in the tree already
-# (through tao, tray-icon and others).
+# window), ADR-050; the WinEvent hooks that follow the window in front
+# (`SetWinEventHook`), ADR-055; the Guild Wars 2 install folder in the
+# registry (`RegGetValueW`) and waiting for the game to end, ADR-065. Every
+# feature listed is compiled in the tree already
+# (through tao, tray-icon, muda and others).
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Storage_FileSystem",
     "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
     "Win32_System_Threading",
+    "Win32_UI_Accessibility",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
+] }
+# Already in the tree through webview2-com and tao (same version): the
+# volume mixer's Core Audio interfaces (`IAudioEndpointVolume`,
+# `IAudioSessionManager2`, `ISimpleAudioVolume`), which windows-sys does not
+# bind because they are COM interfaces, ADR-066. The audio, device property
+# and process-name modules are compiled for this crate only.
+windows = { version = "0.62", features = [
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
 ] }
 
 [target.'cfg(unix)'.dependencies]

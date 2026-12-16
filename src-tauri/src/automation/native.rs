@@ -21,6 +21,19 @@ pub fn open(sink: HotkeySink) -> Result<Arc<dyn Backend>, String> {
     super::windows::open(sink)
 }
 
+/// The process of window `id` (a front window's), 0 when gone; Windows
+/// only (ADR-065).
+#[cfg(windows)]
+pub fn window_process(id: u64) -> u32 {
+    super::windows::window_process(id)
+}
+
+/// Blocks until process `pid` ends; Windows only (ADR-065).
+#[cfg(windows)]
+pub fn wait_for_exit(pid: u32) -> Result<(), String> {
+    super::windows::wait_for_exit(pid)
+}
+
 #[cfg(target_os = "linux")]
 pub fn support() -> Support {
     super::x11::support()

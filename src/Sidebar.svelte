@@ -64,6 +64,7 @@
     { id: "backups", title: "Backups", icon: "backup", key: "3" },
     { id: "autoclicker", title: "Autoclicker", icon: "pointer", key: "4" },
     { id: "notes", title: "Notes", icon: "note", key: "5" },
+    { id: "volume-mixer", title: "Volume Mixer", icon: "volume", key: "6" },
   ];
 
   const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);

@@ -14,6 +14,7 @@
     saveBackupJob,
     startBackupTask,
     type BackupEvent,
+    type JobConfig,
     type JobInput,
     type JobStatus,
     type Progress,
@@ -25,12 +26,15 @@
   import { listAccounts, type AccountInfo } from "./cloud";
   import { describeOperationError } from "./cloudMessages";
   import { formatDateTime, formatSize } from "./format";
+  import Gw2BackupForm from "./Gw2BackupForm.svelte";
   import Icon from "./Icon.svelte";
 
   // Backups (ADR-031): jobs that keep an independent, verified copy of an
   // account's bucket in a second destination. Everything remote happens in
   // Rust; the page never sends or receives a local path (restoring into a
-  // folder and saving a recovery file use dialogs Rust opens).
+  // folder and saving a recovery file use dialogs Rust opens). A Guild Wars
+  // 2 backup (ADR-065) backs up the game's folders on this computer instead
+  // of a bucket; its form is Gw2BackupForm.svelte.
 
   const INTERVALS: { hours: number; label: string }[] = [
     { hours: 0, label: "Manual only" },
@@ -50,6 +54,8 @@
   let actionError = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let form = $state<JobInput | null>(null);
+  // The Guild Wars 2 form: `{ job: null }` for a new backup.
+  let gw2Form = $state<{ job: JobConfig | null } | null>(null);
   let saving = $state(false);
   let confirmRemove = $state<string | null>(null);
   let snapshots = $state<{ job: string; list: SnapshotRef[] } | null>(null);
@@ -97,10 +103,45 @@
       retention: { keepLast: 7, keepDaily: 14, keepWeekly: 8 },
       suspiciousPercent: 30,
     };
+    gw2Form = null;
     actionError = null;
   }
 
+  function newGw2Job(): void {
+    form = null;
+    gw2Form = { job: null };
+    actionError = null;
+  }
+
+  async function gw2Saved(saved: JobConfig): Promise<void> {
+    notice = `Saved backup job "${saved.name}".`;
+    gw2Form = null;
+    await load();
+  }
+
+  /** Where a job backs up from, as the list shows it. */
+  function sourceText(c: JobConfig): string {
+    if (c.folders) {
+      return "Guild Wars 2 add-ons and settings on this computer";
+    }
+    return `${label(c.source.account)} / ${c.source.bucket}/${c.source.prefix}`;
+  }
+
+  function nextRunText(j: JobStatus): string {
+    if (j.config.intervalHours > 0) {
+      return when(j.nextDueMs);
+    }
+    return j.config.folders?.preset.afterGameCloses ? "when the game closes" : "manual";
+  }
+
   function editJob(j: JobStatus): void {
+    if (j.config.folders) {
+      gw2Form = { job: j.config };
+      form = null;
+      actionError = null;
+      return;
+    }
+    gw2Form = null;
     form = {
       id: j.config.id,
       name: j.config.name,
@@ -316,8 +357,11 @@
         JSON files next to the backed-up content.
       </p>
     </div>
-    {#if !form && accounts.length > 0}
-      <button type="button" class="primary" onclick={newJob}><Icon name="plus" size={15} />New backup job</button>
+    {#if !form && !gw2Form && accounts.length > 0}
+      <div class="header-actions">
+        <button type="button" class="primary" onclick={newJob}><Icon name="plus" size={15} />New backup job</button>
+        <button type="button" onclick={newGw2Job}><Icon name="game" size={15} />New Guild Wars 2 backup</button>
+      </div>
     {/if}
   </header>
 
@@ -410,11 +454,13 @@
         </div>
       </fieldset>
     </form>
+  {:else if gw2Form}
+    <Gw2BackupForm job={gw2Form.job} {accounts} onsaved={(j) => void gw2Saved(j)} oncancel={() => (gw2Form = null)} />
   {:else if accounts.length === 0}
     <p class="hint">Add a storage account in Cloud Storage first; a backup needs a source and a destination account.</p>
   {/if}
 
-  {#if jobs.length === 0 && !form}
+  {#if jobs.length === 0 && !form && !gw2Form}
     <div class="empty">
       <span class="empty-icon" aria-hidden="true"><Icon name="backup" size={28} /></span>
       <p><strong>No backup job yet.</strong></p>
@@ -430,7 +476,7 @@
           <span class="badge {HEALTH_TONES[j.health]}">{HEALTH_SHORT[j.health]}</span>
         </div>
         <p class="route">
-          {label(j.config.source.account)} / {j.config.source.bucket}/{j.config.source.prefix} → {label(j.config.destination.account)} /
+          {sourceText(j.config)} → {label(j.config.destination.account)} /
           {j.config.destination.bucket}/{j.config.destination.prefix}
         </p>
         <p class="health" data-health={j.health}>{HEALTH_TEXT[j.health]}</p>
@@ -449,7 +495,7 @@
               : "never"}{#if j.lastVerification?.deviceName}<span class="muted">{` on ${j.lastVerification.deviceName}`}</span>{/if}
           </dd>
           <dt>Next run</dt>
-          <dd>{j.config.intervalHours === 0 ? "manual" : when(j.nextDueMs)}</dd>
+          <dd>{nextRunText(j)}</dd>
         </dl>
         <div class="actions">
           <button type="button" disabled={active !== null} onclick={() => void start(j.config.id, "backup")}>Back up now</button>
@@ -479,25 +525,36 @@
             {:else}
               <label for="bk-filter-{j.config.id}">Restore only keys starting with (empty for all)</label>
               <input id="bk-filter-{j.config.id}" type="text" bind:value={restoreFilter} spellcheck="false" />
-              <label for="bk-target-{j.config.id}">Restore into account</label>
-              <select id="bk-target-{j.config.id}" value={restoreAccount} onchange={(e) => (restoreAccount = e.currentTarget.value)}>
-                {#each accounts as a (a.id)}<option value={a.id}>{a.label} ({a.bucket})</option>{/each}
-              </select>
-              <label for="bk-target-prefix-{j.config.id}">into folder</label>
-              <input id="bk-target-prefix-{j.config.id}" type="text" bind:value={restorePrefix} spellcheck="false" />
+              {#if !j.config.folders}
+                <label for="bk-target-{j.config.id}">Restore into account</label>
+                <select id="bk-target-{j.config.id}" value={restoreAccount} onchange={(e) => (restoreAccount = e.currentTarget.value)}>
+                  {#each accounts as a (a.id)}<option value={a.id}>{a.label} ({a.bucket})</option>{/each}
+                </select>
+                <label for="bk-target-prefix-{j.config.id}">into folder</label>
+                <input id="bk-target-prefix-{j.config.id}" type="text" bind:value={restorePrefix} spellcheck="false" />
+              {/if}
               <ul>
                 {#each snapshots.list as s (s.key)}
                   <li data-snapshot={s.key}>
                     {formatDateTime(new Date(s.created))}
                     <button type="button" disabled={active !== null} onclick={() => void restoreLocal(j.config.id, s.key)}>Restore to a folder…</button>
-                    <button type="button" disabled={active !== null || restoreAccount === ""} onclick={() => void restoreBucket(j.config.id, s.key)}
-                      >Restore to the bucket</button
-                    >
+                    {#if !j.config.folders}
+                      <button type="button" disabled={active !== null || restoreAccount === ""} onclick={() => void restoreBucket(j.config.id, s.key)}
+                        >Restore to the bucket</button
+                      >
+                    {/if}
                     <button type="button" onclick={() => void exportFile(j.config.id, s.key)}>Save recovery file…</button>
                   </li>
                 {/each}
               </ul>
               <p class="hint">Restores never replace existing files or objects: a name that is taken gets " (n)", an object that exists is left alone.</p>
+              {#if j.config.folders}
+                <p class="hint">
+                  Restore into an empty folder: it gets install, documents and appdata folders. With the game closed, copy
+                  the content of install into the game folder, documents into Documents\Guild Wars 2 and appdata into
+                  %APPDATA%\Guild Wars 2.
+                </p>
+              {/if}
             {/if}
           </div>
         {/if}
@@ -508,6 +565,12 @@
 </div>
 
 <style>
+  .header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
   .jobs {
     list-style: none;
     padding: 0;

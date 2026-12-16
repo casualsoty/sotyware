@@ -19,6 +19,7 @@ mod notes_overlay;
 mod preferences;
 mod registry;
 mod updates;
+mod volume_mixer;
 
 use std::fmt;
 
@@ -41,6 +42,7 @@ pub fn builtin() -> Vec<Box<dyn Feature>> {
         Box::new(notes_overlay::NotesOverlay),
         Box::new(gold::GoldCoins),
         Box::new(calendar::CalendarFeature),
+        Box::new(volume_mixer::VolumeMixerFeature),
     ]
 }
 
@@ -283,21 +285,35 @@ mod tests {
         assert!(!registry.list().is_empty());
     }
 
+    /// Every built-in feature starts and stops cleanly, except the volume
+    /// mixer where the platform has no backend (macOS, ADR-066): it fails to
+    /// start with exactly that reason and stays failed.
     #[test]
     fn builtin_features_all_start_and_stop_cleanly() {
+        let unsupported = |id: &str| id == "volume-mixer" && !crate::mixer::SUPPORTED;
+        let failed = || {
+            (
+                FeatureState::Failed,
+                Some(crate::mixer::UNSUPPORTED.to_owned()),
+            )
+        };
         let registry = FeatureRegistry::with_features(builtin());
         registry.start_all(|_| true);
         for info in registry.list() {
-            assert_eq!(info.state, FeatureState::Running, "{}", info.id);
+            if unsupported(info.id) {
+                assert_eq!((info.state, info.error), failed(), "{}", info.id);
+            } else {
+                assert_eq!(info.state, FeatureState::Running, "{}", info.id);
+            }
         }
         registry.stop_all();
         for info in registry.list() {
-            assert_eq!(
-                (info.state, info.error),
-                (FeatureState::Disabled, None),
-                "{}",
-                info.id
-            );
+            let expected = if unsupported(info.id) {
+                failed()
+            } else {
+                (FeatureState::Disabled, None)
+            };
+            assert_eq!((info.state, info.error), expected, "{}", info.id);
         }
     }
 

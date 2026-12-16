@@ -441,6 +441,15 @@ layers, the first two in every `cargo test`:
 - **Real providers**, opt-in only: [below](#cloud-storage-integration-tests).
 - **The real OS credential store**, opt-in only:
   [below](#os-credential-store-test).
+- **The real audio system**, opt-in only: the volume mixer's
+  `mixer::tests::the_native_backend_sets_real_volumes_and_restores_them`
+  (ADR-066) reads the output and the programs through the platform's
+  backend, lowers or raises the output and the first program by 10 % and
+  toggles their mute, reads each change back, and restores both before it
+  asserts anything. Sound playing dips for a moment; ask before running it
+  on a computer someone uses. Where the backend is unavailable (no
+  `pactl`, no output device) it says so and passes.
+  `cd src-tauri && cargo test --lib mixer:: -- --include-ignored --nocapture`
 
 ## OS credential store test
 
@@ -1406,6 +1415,39 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\desktop\windows-cloud-
 
 The layout checks against the release settings, the run prefix, the
 scope and the final-state check are unit-tested in `lifecycle.rs`.
+
+### Guild Wars 2 backups at Backblaze
+
+`cloud::integration::gw2_backup::backblaze_b2_gw2_backup` (ADR-065,
+Windows, Guild Wars 2 installed) backs up the computer's real
+`Documents\Guild Wars 2` and `%APPDATA%\Guild Wars 2` with every option on,
+and a game folder made of copies of `d3d11.dll` and up to 40 top-level
+files of the real `addons\` (the whole game folder would pass the daily
+class B cap), through the backup engine into the new run prefix
+`sotyware-it/gw2-validation/<run id>/` of the test bucket. It checks the
+quick verification, a second run that sends no file and no `HeadObject`
+per file, and a restore into a temporary folder compared byte for byte
+with the originals; then, also after a failed check, it deletes every
+version under the run prefix by version id and lists it again (nothing
+may be left). Files are only read. It prints file counts, megabytes and
+requests per method, never a name. One attempt per request.
+
+Needs the write key's variables (as for the round trip above, from
+`b2.xml` or `b2.env`) and `SOTYWARE_IT_B2_GW2_CONFIRM=gw2-backup`:
+
+```bash
+cargo test --lib cloud::integration::gw2_backup::backblaze_b2_gw2_backup -- --ignored --nocapture
+```
+
+About 200 files from a typical `Documents\Guild Wars 2`: about 450
+class B transactions for the first run, a few for the second, one
+`GetObject` per file for the restore, and a few listings (class C).
+`gw2_backup_scenario_against_the_test_server` runs the same scenario
+against the in-process server in every `cargo test`, and checks that a
+backup sends at most two `HeadObject` per new file. What a backup of this
+computer would hold, without sending anything:
+`cargo test --lib gw2::on_this_computer::what_a_backup_would_keep_here --
+--ignored --nocapture` (Windows).
 
 ## File management tests
 
@@ -3472,6 +3514,17 @@ Any mode:
     now, twice): both show the sum. Sign out on one: it shows only what it
     collected since; sign in again: the account's sum, nothing counted
     twice.
+16. Guild Wars 2 backup (ADR-065; Windows with the game installed, a
+    storage account). Backups › New Guild Wars 2 backup: the game folder
+    shown is the one the game runs from ("found in the Windows registry"),
+    Documents and `%APPDATA%` point at `Guild Wars 2`. Save, close the game,
+    Back up now: completed and verified; the file count is the add-ons and
+    settings, not the game (no `Gw2.dat`, no `arcdps.cbtlogs`). Back up now
+    again: 0 transferred. Start the game, play a minute, close it: about
+    30 s later a backup runs by itself (the job's last backup), also when
+    the game was started through its launcher. Restore the snapshot into an
+    empty folder: `install`, `documents`, `appdata` with the expected
+    files.
 
 ## Rules
 

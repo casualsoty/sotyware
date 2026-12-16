@@ -173,7 +173,7 @@ unchanged, except for an account whose user turns on the first change
 earlier: in sotyware (from the version after 0.1.7), on the Account page,
 **Sync these too** lists what it sends and applies it to that account
 from then on, with changes 3 and 4 below (from the version after
-0.1.10). It cannot be turned off again, and nothing else changes for
+0.1.11). It cannot be turned off again, and nothing else changes for
 anyone who does not turn it on.
 
 1. **More of what you set up can sync.** With a sotyware account, sync
@@ -217,7 +217,7 @@ anyone who does not turn it on.
 Last changed: 2026-12-16, so that **Sync these too** also turns on
 changes 3 and 4 early for that account (an account that had already
 turned it on syncs gold and the calendar link once a computer runs the
-version after 0.1.10). Before that: 2026-12-11, to list Google among the parties the app
+version after 0.1.11). Before that: 2026-12-11, to list Google among the parties the app
 connects to when you link your Google Calendar, and to announce that the
 link syncs from 2027-01-10. Before that: 2026-12-10, to announce that the gold each computer
 collected syncs from 2027-01-09 (an amount, encrypted like the rest). Before that: 2026-12-03, to announce the changes above and that

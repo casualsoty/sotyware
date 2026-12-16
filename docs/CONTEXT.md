@@ -12,9 +12,9 @@ a dashboard window on demand. On Linux without a tray host it runs as a plain
 window (dashboard-only mode). Built with Tauri 2 (Rust) and Svelte 5 +
 TypeScript.
 
-- **Version 0.1.10**, released on 2026-12-14 as `v0.1.10`
-  ([status](status/status.md#release-0110-2026-12-14)). Earlier releases:
-  `v0.1.9` 2026-12-10, `v0.1.8` 2026-12-03, `v0.1.7` 2026-12-02, `v0.1.6` 2026-11-26, `v0.1.5` and `v0.1.4` 2026-11-25, `v0.1.3`
+- **Version 0.1.11**, released on 2026-12-15 as `v0.1.11`
+  ([status](status/status.md#release-0111-2026-12-15)). Earlier releases:
+  `v0.1.10` 2026-12-14, `v0.1.9` 2026-12-10, `v0.1.8` 2026-12-03, `v0.1.7` 2026-12-02, `v0.1.6` 2026-11-26, `v0.1.5` and `v0.1.4` 2026-11-25, `v0.1.3`
   2026-11-19, `v0.1.2` 2026-11-17 (the first with sotyware accounts),
   `v0.1.1` 2026-11-16, `v0.1.0` 2026-11-15
   ([first release](status/status.md#first-release-v010-2026-11-15)).
@@ -58,7 +58,8 @@ does not work is in [limitations.md](status/limitations.md).
   `FeatureRegistry` with per-feature error isolation, switched from
   Settings; each choice saved in `preferences.sqlite3`. Features:
   `backup-scheduler`, `update-check`, `folder-sync`, `autoclicker` (off by
-  default), `notes-overlay` (off by default), `gold-coins`, `calendar`. A corrupt or newer database
+  default), `notes-overlay` (off by default), `gold-coins`, `calendar`,
+  `volume-mixer`. A corrupt or newer database
   is left untouched and defaults are used.
 - **Cloud storage** ([cloud-storage.md](architecture/cloud-storage.md),
   [cloud-providers.md](architecture/cloud-providers.md), ADR-016 to
@@ -92,6 +93,14 @@ does not work is in [limitations.md](status/limitations.md).
   independent destination as content-addressed blobs plus one manifest per
   run; verification gates health; retention; restores that never
   overwrite; standalone `scripts/recovery/sotyware-restore.py`.
+- **Guild Wars 2 backups** (ADR-065,
+  [backup.md](architecture/backup.md#backups-of-folders-on-this-computer-guild-wars-2),
+  [user guide](user/guild-wars-2-backup.md)): a backup job whose source is
+  the game's add-ons, add-on loader and their settings (plus keybinds,
+  graphics settings and screenshots if chosen) in three folders on this
+  computer, kept in a bucket like any backup; run by hand or 30 s after
+  the game closes (Windows). Stays on this computer (never synced). Run
+  against local test servers only. Released in `v0.1.11` (2026-12-15).
 - **sotyware accounts and encrypted sync** (ADR-032, ADR-042, ADR-044,
   ADR-045, [accounts.md](architecture/accounts.md),
   [privacy notice](user/privacy.md)): optional account; storage accounts
@@ -146,18 +155,28 @@ does not work is in [limitations.md](status/limitations.md).
   gold is the sotyware account's: each computer's wallet syncs as a
   per-device record that only grows, so no coin is lost or counted twice;
   signed out, it stays on the computer until the next sync with an
-  account. Syncs from 2027-01-09 (privacy notice), earlier with **Sync these too** (ADR-065). Cannot be spent. Feature `gold-coins`.
+  account. Syncs from 2027-01-09 (privacy notice), earlier with **Sync these too** (ADR-067). Cannot be spent. Feature `gold-coins`.
   Released in `v0.1.9` (2026-12-10).
 - **Calendar** (ADR-064, [calendar.md](architecture/calendar.md)): one
   day of the user's Google Calendar on the Overview, today first; events
   added, changed (never over a change made elsewhere: `etag`) and deleted
   there. Linked through Google's sign-in in the browser, answered on a
   port of 127.0.0.1; the token in the OS credential store and, signed in,
-  in the encrypted vault from 2027-01-10 (privacy notice), earlier with **Sync these too** (ADR-065). Needs the
+  in the encrypted vault from 2027-01-10 (privacy notice), earlier with **Sync these too** (ADR-067). Needs the
   maintainer's Google client compiled in
   ([google-calendar.md](development/google-calendar.md)); run against a
   fake Google only. Feature `calendar`. Released in `v0.1.10`
   (2026-12-14), without a Google client: it cannot be linked there yet.
+- **Volume mixer** (ADR-066,
+  [features.md](architecture/features.md#volume-mixer)): the default output
+  device's volume and each program's on the **Volume Mixer** page (Ctrl+6),
+  changed by dragging, the arrow keys or the mouse wheel (1 % a notch) and
+  muted; read and set by Rust through Core Audio (Windows) or `pactl`
+  (Linux, PulseAudio or PipeWire); none on macOS. Read when the page opens
+  or gets focus, never in the background. Windows backend run on real audio
+  once and the page tried in the app with a real wheel (Windows 11);
+  Linux only against fakes. Feature
+  `volume-mixer`. Released in `v0.1.11` (2026-12-15).
 - **Feedback links** (ADR-049): GitHub issue forms and the privacy notice
   opened in the browser from Rust.
 
@@ -172,7 +191,7 @@ src/                     Svelte frontend: App.svelte (shell), pages, typed comma
 src-tauri/src/           main.rs → lib.rs (builder, modes, lifecycle), tray.rs, title_bar.rs, window_state.rs, app_menu.rs, storage.rs (SQLite)
 src-tauri/src/features/  built-in features: trait, registry, preferences, one module per feature
 src-tauri/src/cloud/     cloud storage: providers, accounts, credentials, S3 adapter, dashboard commands, transfers, file management, usage
-src-tauri/src/journal.rs operation journal;  backup/  account/  updates.rs  folder_sync/  automation/  overlay/
+src-tauri/src/journal.rs operation journal;  backup/  account/  updates.rs  folder_sync/  automation/  overlay/  mixer/
 src-tauri/               tauri.conf.json, capabilities/, Cargo.toml, pricing/, patches/rfd (ADR-023)
 server/                  account service (own crate and lock file)
 scripts/                 release and isolation guards, release tools, icons, recovery tool
@@ -195,14 +214,15 @@ Full map: [repository-map.md](architecture/repository-map.md).
   `tray::unavailable_reason()` (Linux, typed `ksni`/`zbus` errors) may
   select dashboard-only mode; every other error stays fatal. No retries or
   polling.
-- The frontend reaches Rust only through **163 custom commands** (listed in
+- The frontend reaches Rust only through **168 custom commands** (listed in
   [overview.md](architecture/overview.md#components-and-boundaries)), one
   `allow-<command>` permission each, no `dialog:`/`fs:`/`updater:`
   permission and no custom events (progress goes over per-call channels),
   plus a few window calls granted at runtime (hide and theme in tray mode,
   the Windows title bar's controls, the overlay's drag and resize). No
   command returns a stored credential or accepts a local path; only the
-  folder sync commands return one, the folder the user chose.
+  folder sync commands return one, the folder the user chose, and the
+  Guild Wars 2 backup's, the game's folders (ADR-065).
 - A new built-in feature is a module in `src-tauri/src/features/` plus one
   line in `builtin()`
   ([how](architecture/features.md#adding-a-built-in-feature)).

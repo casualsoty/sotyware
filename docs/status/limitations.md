@@ -1478,7 +1478,7 @@ server only; no real provider was asked.
   account and comes back on signing in again. Gold collected while signed
   out joins the next account this computer syncs with.
 - **No sync before 2027-01-09**, the date the privacy notice gives,
-  unless the account turned on "Sync these too" (ADR-065): until then each
+  unless the account turned on "Sync these too" (ADR-067): until then each
   computer shows only the gold collected on it. From then on it syncs
   only when the account syncs everything (ADR-060). Between 2027-01-02 and
   2027-01-09 the opt-in is no longer offered, so an account that did not
@@ -1489,6 +1489,66 @@ server only; no real provider was asked.
 - **Test-profile builds start with gold coins off**, so the desktop
   drivers' clicks by screen position are never taken by a coin. No desktop
   driver tests the coins.
+
+## Guild Wars 2 backups (ADR-065)
+
+- **Local test servers only.** The backup of folders ran in the Rust
+  tests (temporary folders into an in-process S3 server) and the form with
+  mocked commands. Never run: on the maintainer's real Guild Wars 2
+  folders, at Backblaze, in the app on any desktop.
+- **"When the game closes" never ran against the game.** It waits for
+  the process of a `Gw2-64.exe` window that came to the front; it is
+  untested whether the launcher hands over to a new process (the 30 s
+  pause and the check for another game process are there for it) and
+  whether a game started before sotyware is noticed (only once its window
+  comes to the front). It runs only while "Scheduled backups" is on, and
+  only on Windows: Linux (Wine, Proton) and macOS have no such option.
+- **A busy file fails the run.** A file the game or an add-on is writing
+  (or holds open without sharing) while it is read is an error of that
+  file and the run ends partial; "Back up now" while the game runs may
+  therefore not complete. The next run retries.
+- **Restore is by hand.** Restores never overwrite, so a snapshot is
+  restored into an empty folder and the user copies `install/`,
+  `documents/` and `appdata/` back with the game closed.
+- **This computer only.** Such a job and its runs are never synced
+  through the sotyware account; on another computer it is set up again
+  (it may use the same destination folder and repository).
+- **The folders are fixed when the job is saved.** A game moved later, or
+  a Documents folder redirected later, is followed only after editing and
+  saving the job again; a missing game folder fails the run.
+- **A first backup can pass Backblaze's free daily cap.** Each new file
+  costs two class B transactions (the upload's existence check and its
+  check afterwards, ADR-021): about 8,000 for some 4,000 add-on files,
+  against a free daily cap of 2,500. With the cap kept, the first backup
+  ends partial each day and completes after a few days; later runs cost
+  a handful.
+- **Blish HUD's own program folder and TacO** are not part of the backup
+  (only Blish HUD's settings in Documents are).
+
+## Volume mixer (ADR-066)
+
+- **Partly run for real.** The Windows backend set, muted and restored
+  the output and a program's volume on the maintainer's Windows 11
+  (2026-12-14, opt-in test), and the maintainer tried the page in the app
+  there with a real mouse wheel (2026-12-15); no desktop driver checks the
+  page. The Linux backend ran against
+  `pactl` output shaped like PulseAudio 16's only, never against a sound
+  server (the development machine has no `pactl`).
+- **Not live.** A volume changed outside sotyware (keyboard keys, the
+  system's own mixer, a program) shows when the page reads again: on
+  opening, window focus or **Refresh**. A program that starts playing
+  appears the same way.
+- **The default output device only.** Other devices, and choosing which
+  one is the default, are not offered; on Windows a program playing on a
+  device other than the default one is not listed.
+- **Levels 0–100 %.** A PulseAudio or PipeWire level above 100 % reads as
+  100, and setting a program's or the output's level sets every channel
+  of it alike (left/right balance is lost).
+- **Linux needs `pactl`** from PulseAudio 16 or later (or PipeWire's
+  `pipewire-pulse` with `pactl`); without it the page says why. Each read
+  runs `pactl` three times, each change once per stream and three times
+  to read back.
+- **No macOS backend**: the feature fails to start there.
 
 ## Calendar (ADR-064)
 
@@ -1514,7 +1574,7 @@ server only; no real provider was asked.
   opens, when the dashboard becomes visible again and on **Refresh**; no
   reminder or notification.
 - **The link syncs only from 2027-01-10** (the privacy notice's date),
-  unless the account turned on "Sync these too" (ADR-065), and then only
+  unless the account turned on "Sync these too" (ADR-067), and then only
   when the account syncs everything (ADR-060). Until then each computer links
   on its own. A computer that unlinks while another, not yet synced,
   links a different Google account: the vault's link wins.

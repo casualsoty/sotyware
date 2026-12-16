@@ -110,6 +110,8 @@ verified byte for byte; the object was deleted again by its version id
 | Autoclicker and macros (ADR-050): the clicker, recorder, editor, playback, macro library and profiles, from global shortcuts with an emergency stop, sent and recorded by Rust through native APIs on Windows and Linux X11 (`autoclicker` feature, off by default; refused on Wayland, none on macOS) — X11 with real input on private displays only; the Windows backend with real input by its opt-in test on the maintainer's Windows 11 (the page not driven there) ([validation](#autoclicker-and-macros-2026-11-17), [Windows](#the-autoclickers-windows-backend-with-real-input-2026-11-18)) | `src-tauri/src/automation/`, `storage/automation.rs`, `features/autoclicker.rs`; `src/Autoclicker*.svelte`, `src/automation.ts`, `src/automationFormat.ts`, `src/automationModel.svelte.ts` ([automation.md](../architecture/automation.md)) |
 | Gaming notes overlay (ADR-052): a second window created at runtime, frameless, transparent, always on top, interactive or passive (click-through), several Markdown notes with checklists autosaved in `notes.sqlite3`, its own global shortcuts (Ctrl+Shift+F1 to F5), Settings › Notes overlay (`notes-overlay` feature, off by default; on `main` since `fe816d1`, 2026-11-24) — Linux with real input on a private display only; native Windows 11 on a private desktop without input and with real input on the maintainer's desktop ([validation](#gaming-notes-overlay-2026-11-23)); notes for each program (ADR-055: open notes, a note set per program brought back by its window in front; on `main` since `3adbaa3`, 2026-12-02) — headless, the X11 backend on a private Xvfb, the app with real input on the private display of `cloud-ui.sh overlay`, native Windows 11 without the real desktop ([validation](#notes-for-each-program-2026-12-02)) | `src-tauri/src/overlay/`, `storage/notes.rs`, `features/notes_overlay.rs`, `automation/claims.rs`, `capabilities/overlay.json`; `overlay.html`, `src/NotesOverlay.svelte`, `src/NoteView.svelte`, `src/NotesOverlaySettings.svelte`, `src/noteMarkdown.ts`, `src/noteAutosave.ts` |
 | Gold (ADR-063): coins at random spots of the dashboard every 1 to 60 s, chosen by Rust, 10 gold each, collected once; the amount in the sidebar; signed in it is the sotyware account's (one grow-only wallet per computer, synced as per-device `gold:` records), signed out this computer's; feature `gold-coins` (on by default, off in test-profile builds) | `src-tauri/src/gold.rs`, `src-tauri/src/storage/gold.rs`, `src-tauri/src/features/gold.rs`, `account::settings::GoldWallets`; `src/gold.ts`, `src/goldModel.svelte.ts`, `src/GoldCoins.svelte`, `src/GoldCoin.svelte`, `src/Sidebar.svelte` ([features.md](../architecture/features.md#gold-coins)) |
+| Volume mixer (ADR-066): the default output's volume and each program's, read and set (and muted) from the Volume Mixer page through Core Audio on Windows and `pactl` on Linux; sliders follow the mouse wheel (1 % a notch) — the Windows backend run on real audio once and the page tried with a real wheel on Windows 11, Linux against fakes ([validation](#volume-mixer-2026-12-14)) | `src-tauri/src/mixer/`, `features/volume_mixer.rs`; `src/VolumeMixer.svelte`, `src/volumeMixer.ts` ([features.md](../architecture/features.md#volume-mixer)) |
+| Guild Wars 2 backups (ADR-065): a backup job whose source is folders on this computer (the game folder, `Documents/Guild Wars 2`, `%APPDATA%/Guild Wars 2`) with the Guild Wars 2 preset (add-ons, loader and their settings; keybinds, graphics settings and screenshots if chosen), the game folder found through the registry, run by hand or 30 s after the game closes (Windows), never synced — local test servers only ([validation](#guild-wars-2-backups-2026-12-14)) | `src-tauri/src/gw2/`, `backup/model.rs`, `backup/engine.rs`, `features/backup.rs`; `src/Gw2BackupForm.svelte`, `src/Backup.svelte`, `src/backup.ts` ([backup.md](../architecture/backup.md#backups-of-folders-on-this-computer-guild-wars-2)) |
 
 Automated tests per platform: the "Hide dashboard" button with a real mouse
 click, and left-click-to-open, are covered only by the Windows desktop test
@@ -125,7 +127,8 @@ journal of ADR-030, the backups of ADR-031, usage and cost estimates and the
 snapshots tab of ADR-041, folder sync of ADR-043; the autoclicker and
 macros of ADR-050; the gaming notes overlay of ADR-052, with its
 notes for each program of ADR-055; the gold of ADR-063; and the
-Google Calendar on the Overview of ADR-064;
+Google Calendar on the Overview of ADR-064; the Guild Wars 2 backups of
+ADR-065; the volume mixer of ADR-066;
 the example feature was removed 2026-11-15), no
 settings, no persistence other than the feature choices, the cloud storage
 accounts and their favorites and recent items, the operation journal,
@@ -136,7 +139,7 @@ state and the gold, no overwriting
 uploads (other than folder sync replacing the version it synced), ZIP downloads, permanent deletion of versions, content search, transfer queue UI or download history, no
 online-only (on-demand) files, selective folder sync, bandwidth limits or exclusion
 patterns, no background (periodic) sync of the sotyware account, no billing data from a provider, no custom Tauri events, no feature-management UI, no third-party
-plugins, and no custom command other than the 163 listed in
+plugins, and no custom command other than the 168 listed in
 [overview.md](../architecture/overview.md#components-and-boundaries).
 
 ## Validation matrix
@@ -158,7 +161,7 @@ script or procedure is not in the repository; it was not repeated.
 
 ### "Sync these too" also turns on gold and the calendar link (2026-12-16)
 
-At the maintainer's request (ADR-065), an account whose user turned on
+At the maintainer's request (ADR-067), an account whose user turned on
 **Sync these too** now syncs gold and the Google Calendar link before
 their own dates (2027-01-09, 2027-01-10); other accounts keep those
 dates. The Account page's opt-in lists both, and the privacy notice says
@@ -170,6 +173,195 @@ both computers' gold together, and the calendar link to the other
 computer; a coin starts a sync early only for an account that opted in),
 `npm run check` (0 errors, 0 warnings), Vitest (503). Not run: the app
 itself, Windows, macOS, the deployed service, the desktop drivers.
+
+### Release 0.1.11 (2026-12-15)
+
+**`v0.1.11` is published**, with the volume mixer, Guild Wars 2 add-on
+backups and backups that list the stored blobs once per run. The version
+commit `0754433`, pushed with `6ece36d` with the maintainer's approval,
+passed `ci.yml` but failed `macos.yml` on both Macs, as `6107d79` already
+had: two fixes followed, each pushed with the maintainer's approval
+([below](#release-0111-prepared-2026-12-15)). At `93a3518` `ci.yml`
+([49499075368](https://github.com/casualsoty/sotyware/actions/runs/49499075368))
+and `macos.yml`
+([49499075326](https://github.com/casualsoty/sotyware/actions/runs/49499075326))
+passed at the first attempt. No release dry run: no workflow changed
+since `v0.1.10`, and the maintainer chose to skip it. The annotated tag
+`v0.1.11` on `93a3518`, its message the release notes the maintainer
+approved (not GPG-signed, as `v0.1.10`), was pushed with the maintainer's
+approval.
+
+`release.yml` run
+[49509505048](https://github.com/casualsoty/sotyware/actions/runs/49509505048)
+passed at the first attempt, no job re-run. `server` built
+`sotyware-server 0.1.0` with the SHA-256 already installed
+(`d4c9a8c3…`; `server/` unchanged since `v0.1.10`), so `sotyware-deploy`
+changed nothing; `https://accounts.sotyware.com/healthz` answers
+`{"api":"v1","database":"ok","items":true,"status":"ok"}` and
+`/v1/items` 401 without a session. `publish` waited in the `release`
+environment until the maintainer approved it on GitHub and passed in
+59 s (10:25:56 to 10:26:55 UTC); published at 10:26:20 UTC.
+
+GitHub's latest release is `v0.1.11`, not a draft or pre-release,
+immutable, with 13 assets (no macOS package: nothing is signed and
+notarized yet).
+
+Checked on WSL2 without a token: every asset equals GitHub's SHA-256
+digest, `SHA256SUMS` matches all 12 files,
+`releases/latest/download/latest.json` and its `.sig` are this release's
+own, byte for byte, and `update-manifest.mjs verify` passed with the
+committed key against the assets (`--current 0.1.10`; Windows NSIS and
+MSI, Linux AppImage, deb and rpm, every package signed for 0.1.11); the
+notes in `latest.json` are the tag's message.
+
+Not done: the installation test of the installers, an update to 0.1.11
+seen on any computer, the volume mixer or a Guild Wars 2 backup in the
+release build on any desktop, a Guild Wars 2 backup at Backblaze (no
+accepted test key), the volume mixer's Linux backend against a sound
+server.
+
+### Release 0.1.11 prepared (2026-12-15)
+
+The maintainer asked to release `v0.1.11` (`/release 0.1.11`) with what
+`main` holds since `v0.1.10`: Guild Wars 2 add-on backups
+([the change](#guild-wars-2-backups-2026-12-14), ADR-065), every backup
+listing the stored blobs once per run, and the volume mixer
+([the change](#volume-mixer-2026-12-14), ADR-066). No branch but `main`
+existed, locally or on GitHub, so none was merged; `main` equalled
+`origin/main` at `6107d79`. AGENTS.md's stack table now names
+`windows-sys`'s `Win32_System_Registry` feature, which the Guild Wars 2
+backup added (`6ece36d`). The version is 0.1.11 in the five files
+`release.yml` compares (they agree, checked with its own commands for the
+tag `v0.1.11`); the account service keeps 0.1.0 and did not change. Since
+`v0.1.10` the locked dependencies changed only by `windows` 0.62.2, already
+in the tree, becoming a direct Windows dependency of sotyware (and
+`windows-sys` gaining a feature); no workflow changed.
+
+Run on WSL2 on Windows 11 (Rust 1.99.1, Node 24.22.0) at `6107d79`, its
+version files still at 0.1.10: `npm ci`, `npm run check` (938 files, 0
+errors, 0 warnings), `npm run build`, `cargo fmt --check`, `cargo clippy
+--all-targets -- -D warnings` and the same for the test-profile build in
+`target/test-profile`, every `test:headless` guard, Vitest 524/524,
+`cargo test` (977 passed, 0 failed, 35 ignored), `npm run
+test:update-manifest` (21/21), `npm run test:release-assemble` (5/5),
+`update-manifest.mjs check-key` (`3A6E8F2D58D68E0D`) and
+`release-repository --expect casualsoty/sotyware`, `npm run build:release
+-- --bundles deb` (no test build, no local path, `.deb` bundled). Not run:
+actionlint (no workflow changed), `server/`'s checks (unchanged since
+`v0.1.10`), Windows and macOS (left to the hosted runs). Not done when
+this was written: the push, which waits for the maintainer's approval,
+the hosted runs of this commit, the tag and its release notes, the
+installation test.
+
+Once pushed (`0754433`, with the maintainer's approval), `ci.yml` passed
+(run 49482947253) but `macos.yml` failed on both Macs (run 49482948160),
+as it already had at `6107d79` (run of the volume mixer's last push):
+`cargo clippy -D warnings` found the volume mixer's `Session`,
+`SYSTEM_KEY`, `group_sessions` and `AudioError::Failed` unused on macOS,
+where no backend uses them. They are now allowed as dead code where
+neither the Windows nor the Linux backend is compiled, as `gw2::model` and
+`automation::keys` already do. Checked on WSL2: `cargo fmt --check`, both
+clippy builds, the mixer tests (15 passed, 1 ignored), and the model alone
+in a scratch crate type-checked for `aarch64-apple-darwin` and
+`x86_64-apple-darwin`, where those four items are no longer reported; the
+whole crate compiles for macOS only on the hosted runners. Pushed
+(`da18ba3`), clippy passed on both Macs (run 49484759051) but one test
+failed there: `builtin_features_all_start_and_stop_cleanly` expected every
+built-in feature to start, while the volume mixer fails to start on macOS
+by design (ADR-066). The test now expects exactly that there (failed, with
+the `UNSUPPORTED` reason, also after `stop_all`) and keeps every other
+feature's checks; on WSL2 it passed as it is and with `mixer::SUPPORTED`
+set to false for one run (reverted).
+
+### Volume mixer (2026-12-14)
+
+At the maintainer's request (ADR-066): the output's and each program's
+volume on a Volume Mixer page, its sliders following the mouse wheel. Not
+released. Tests (WSL2 on Windows 11, Rust 1.99.1, Node 24.22.0): `cargo
+fmt`, `cargo clippy --all-targets -- -D warnings`, `npm run check`, `npm
+run build`, `npm run test:headless` (Rust: 976 passed, 34 ignored; new:
+channel ids and levels, one channel per program, `pactl`'s JSON for sinks
+and sink inputs and its failures, the service against a fake backend
+switched off and on; frontend: 524 passed, new: the wheel's steps and a
+touchpad's, one level at a time per channel, the page against Tauri's IPC
+mock: wheel up and down over the slider and its number but not elsewhere,
+stops at 0 and 100, a fast wheel ending at its last level, dragging,
+muting, a program gone, the feature off, the mixer unavailable, a read on
+focus). Native Windows 11, a copy of the tree (`C:\dev\sotyware-mixer`):
+`cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` passed,
+so the Core Audio backend compiles. Then, on the maintainer's real audio
+with their agreement, the opt-in test
+`the_native_backend_sets_real_volumes_and_restores_them` (`cargo test --lib
+mixer:: -- --include-ignored`) passed: it read the output (a USB headset
+at 50 %) and five programs (System sounds, Chrome, Spotify, Steam, a game;
+names from the executables where a session gives none), set the output to
+40 % and muted it, did the same to System sounds, read every change back
+through the service and restored both (50 %, unmuted; 0 %, unmuted). On
+WSL2 the same test found no `pactl` and reported it as unavailable, which
+first came out as an error: a `PATH` search that meets an unreadable folder
+fails with "permission denied", now also read as "no pactl". The page was
+looked at in headless Edge with sample answers (not the app in WebView2).
+On 2026-12-15 the maintainer tried the page in the app on Windows 11 (a
+test-profile build, `npm run build:test-profile`, from that copy, started
+in a fresh test profile beside their installed sotyware) with their mouse
+wheel on their real audio: the sliders followed the wheel, but 2 % a notch
+was too coarse, so a notch is now 1 % (`be4000e`); the rebuilt app, tried
+the same way, felt right to them. That check was the maintainer's own use,
+not a driver: what they did beyond the wheel was not recorded.
+**Not run:** the Linux backend against a sound server (no `pactl` on the
+development machine), a desktop driver for the page, macOS (compiled only
+by CI).
+
+### Guild Wars 2 backups (2026-12-14)
+
+At the maintainer's request (ADR-065): their Guild Wars 2 add-ons and
+add-on settings backed up into a bucket by sotyware. Not released. The
+registry key and the folders' layout were read on the maintainer's
+Windows 11 (`HKLM\SOFTWARE\ArenaNet\Guild Wars 2` `Path` =
+`D:\Program Files\Guild Wars 2\Gw2-64.exe`). Tests (WSL2 on Windows 11,
+Rust 1.99.1, Node 24.22.0): `cargo fmt`, `cargo clippy --all-targets -- -D
+warnings` (also with `test-profile`), `npm run check`, `npm run build`,
+`npm run test:headless` (Rust: 961 passed, 33 ignored; new: the preset's
+rules for the three folders, the registry value, a job's folders and its
+validation; end to end against the in-process S3 server: temporary
+folders shaped like the game's backed up with only the kept files, a
+second run sending nothing, a changed and a removed file, the manifest
+without ETags or a local path, a byte-identical restore into
+`install/` and `documents/`, a missing game folder failing with no
+snapshot, the bucket form refusing the job; against the in-process
+account service: such a job and its path never reach the vault and a
+synced job with its id neither replaces nor deletes it), Vitest (507;
+new: the form shows the folders found and sends the chosen parts, asks
+for the game folder when none was found and stays open when the dialog
+is cancelled, the "when the game closes" option off where it does not
+work, editing in its own form, restore to a folder only). Native Windows 11 (a copy of the
+tree, `C:\dev\sotyware-gw2`): `cargo clippy --all-targets -- -D warnings`
+passed (the registry read, the process wait and the watch compile only
+there), the backup, Guild Wars 2 and account tests passed (45, with the
+Windows-only wait for a real process to end), and the on-demand test
+found the game through the real registry (`D:\Program Files\Guild Wars
+2`).
+Not run: the app on any desktop, the backup of the maintainer's real
+folders, Backblaze, the game closing (waiting for its process was tested
+with another process only), a release build, the desktop drivers.
+
+Then, the same day: the form asks for the bucket and the folder in it
+(no bucket chosen for the user, a folder picker over the chosen bucket),
+and every backup lists the stored blobs once per run and per quick
+verification instead of a `HeadObject` per blob (ADR-065: the
+maintainer's folders, 3,942 files and 413 MB as listed on their Windows
+11 by `what_a_backup_would_keep_here`, would have needed about 15,000
+class B transactions for the first backup and 3,900 per later run).
+Tests (WSL2): clippy, the backup, Guild Wars 2 and account tests (95),
+Vitest for the Backups page (14), and
+`gw2_backup_scenario_against_the_test_server`: two runs, the second
+sending no file, at most two `HeadObject` per new file, a byte-identical
+restore and a cleanup leaving nothing. Not passed at Backblaze yet: on native Windows 11 the first
+attempt of `backblaze_b2_gw2_backup` stopped at its first request, the
+check that the run prefix is empty, because Backblaze no longer accepts
+the write key in `b2.xml` (`InvalidAccessKeyId`); a second attempt with
+`b2-upload.xml` (created 2026-11-13 with a short expiry) was refused the
+same way. Nothing was written; the test waits for a new test key.
 
 ### Release 0.1.10 (2026-12-14)
 

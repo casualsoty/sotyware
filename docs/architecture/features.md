@@ -10,9 +10,12 @@ The user's enable/disable choice is saved and survives restarts
 Third-party plugins, WASM and a management UI do not exist
 ([what is deferred](#deferred)).
 
-Today there are five features: `backup-scheduler` ("Scheduled backups",
+Today there are eight features: `backup-scheduler` ("Scheduled backups",
 on by default, 2026-11-15, ADR-031), which starts and stops the backup
-scheduler of `crate::backup` (see [backup.md](backup.md#scheduling)),
+scheduler of `crate::backup` (see [backup.md](backup.md#scheduling)) and,
+since 2026-12-14, the watch that runs Guild Wars 2 backups when the game
+closes (ADR-065, Windows; see
+[backup.md](backup.md#backups-of-folders-on-this-computer-guild-wars-2)),
 `update-check` ("Automatic update checks", on by default, 2026-11-15,
 ADR-033), which starts and stops the automatic update checks of
 `crate::updates` (one minute after startup, then daily; nothing when no
@@ -39,7 +42,10 @@ on the dashboard ([below](#gold-coins)), and `calendar` ("Calendar", on
 by default, 2026-12-11, ADR-064), which lets the Overview show and edit
 the linked Google Calendar's events; switched off, the card is hidden and
 no event is read or changed, the link stays
-([calendar.md](calendar.md#feature)).
+([calendar.md](calendar.md#feature)), and `volume-mixer` ("Volume mixer",
+on by default on Windows and Linux, 2026-12-14, ADR-066), which lets the
+Volume Mixer page read and change volumes; switched off, none is read or
+changed; on macOS it fails to start ([below](#volume-mixer)).
 The `example` feature of sotyware 0.1.0, which did nothing visible, was
 removed on 2026-11-15: Settings › Features no longer lists it, and the
 desktop tests switch "Scheduled backups" instead (with no backup job it
@@ -337,9 +343,37 @@ gold, with the coin picture (`src/assets/gold/coin.png`) shown by
   wallets. Collecting a coin for an account starts a sync 30 s later
   (ADR-057). Not before 2027-01-09 (`gold::SYNC_FROM_MS`, the date the
   privacy notice gives) unless the account turned on **Sync these too**
-  (ADR-065): until then the sync leaves gold out and each computer shows
+  (ADR-067): until then the sync leaves gold out and each computer shows
   its own. Signed out, the account's gold is not shown; it comes back
   when signing in again (a new device id, the same wallet).
+
+## Volume mixer
+
+ADR-066. `crate::mixer::VolumeMixer` (managed state) reads and sets the
+default output device's volume and each program's through the platform's
+[`AudioBackend`]: Core Audio on Windows (`mixer/wasapi.rs`), `pactl` on
+Linux with PulseAudio or PipeWire (`mixer/pulse.rs`), none on macOS.
+Nothing is stored and nothing runs in the background.
+
+- **Channels.** `volume_mixer` returns the output (`id` `output`) and one
+  channel per program (`app:<key>`, the key a process id, else a
+  PulseAudio application name or stream index; `app:system` for Windows'
+  system sounds), each with its name, its level (whole percent, 0–100),
+  whether it is muted and whether it plays now; or, where the system has
+  nothing to use, why (`unavailable`). `set_mixer_level` and
+  `set_mixer_muted` change one channel (every stream of a program) and
+  return it as the system then has it; a program that ended meanwhile is
+  refused with "no longer playing sound". Switched off, `volume_mixer`
+  says so and the two others refuse.
+- **The page** (`src/VolumeMixer.svelte`, Ctrl+6) reads the volumes when
+  it opens, on window focus, when the window becomes visible and on
+  **Refresh**. A slider follows dragging, the arrow keys and the mouse
+  wheel: over the track or its number, one notch changes it by 1 %
+  (`WHEEL_STEP`) and the page does not scroll; elsewhere the wheel
+  scrolls the page. Levels reach Rust one at a time per channel, only the
+  latest waiting (`LevelSender` in `src/volumeMixer.ts`).
+
+[`AudioBackend`]: ../../src-tauri/src/mixer/mod.rs
 
 ## Adding a built-in feature
 

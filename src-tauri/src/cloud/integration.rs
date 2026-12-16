@@ -837,4 +837,6 @@ async fn folder_listing_cases_against_the_test_server() {
 }
 mod browse;
 mod download;
+/// Guild Wars 2 backups at Backblaze (ADR-065).
+mod gw2_backup;
 mod upload;
