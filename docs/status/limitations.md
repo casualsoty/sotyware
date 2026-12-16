@@ -1477,10 +1477,12 @@ server only; no real provider was asked.
 - **Signed out, the account's gold is not shown**: it belongs to the
   account and comes back on signing in again. Gold collected while signed
   out joins the next account this computer syncs with.
-- **No sync before 2027-01-09**, the date the privacy notice gives, even
-  for accounts that turned on "Sync these too": until then each computer
-  shows only the gold collected on it. From then on it syncs only when
-  the account syncs everything (ADR-060).
+- **No sync before 2027-01-09**, the date the privacy notice gives,
+  unless the account turned on "Sync these too" (ADR-065): until then each
+  computer shows only the gold collected on it. From then on it syncs
+  only when the account syncs everything (ADR-060). Between 2027-01-02 and
+  2027-01-09 the opt-in is no longer offered, so an account that did not
+  turn it on waits for the date.
 - **A deleted `gold.sqlite3`** (the file removed while signed in) loses the
   gold collected here since the last sync, and this computer stops
   counting its old wallet; the other computers keep counting it.
@@ -1512,8 +1514,8 @@ server only; no real provider was asked.
   opens, when the dashboard becomes visible again and on **Refresh**; no
   reminder or notification.
 - **The link syncs only from 2027-01-10** (the privacy notice's date),
-  even for accounts that turned on "Sync these too", and then only when
-  the account syncs everything (ADR-060). Until then each computer links
+  unless the account turned on "Sync these too" (ADR-065), and then only
+  when the account syncs everything (ADR-060). Until then each computer links
   on its own. A computer that unlinks while another, not yet synced,
   links a different Google account: the vault's link wins.
 - **The linking port and the browser.** The sign-in opens the default

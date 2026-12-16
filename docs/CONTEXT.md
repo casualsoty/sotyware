@@ -146,14 +146,14 @@ does not work is in [limitations.md](status/limitations.md).
   gold is the sotyware account's: each computer's wallet syncs as a
   per-device record that only grows, so no coin is lost or counted twice;
   signed out, it stays on the computer until the next sync with an
-  account. Syncs only from 2027-01-09 (privacy notice). Cannot be spent. Feature `gold-coins`.
+  account. Syncs from 2027-01-09 (privacy notice), earlier with **Sync these too** (ADR-065). Cannot be spent. Feature `gold-coins`.
   Released in `v0.1.9` (2026-12-10).
 - **Calendar** (ADR-064, [calendar.md](architecture/calendar.md)): one
   day of the user's Google Calendar on the Overview, today first; events
   added, changed (never over a change made elsewhere: `etag`) and deleted
   there. Linked through Google's sign-in in the browser, answered on a
   port of 127.0.0.1; the token in the OS credential store and, signed in,
-  in the encrypted vault from 2027-01-10 (privacy notice). Needs the
+  in the encrypted vault from 2027-01-10 (privacy notice), earlier with **Sync these too** (ADR-065). Needs the
   maintainer's Google client compiled in
   ([google-calendar.md](development/google-calendar.md)); run against a
   fake Google only. Feature `calendar`. Released in `v0.1.10`

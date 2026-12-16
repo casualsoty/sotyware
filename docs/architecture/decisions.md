@@ -3645,11 +3645,12 @@ and the sidebar's amount. Three commands: `gold_status`,
     at its highest. A wallet only grows, so concurrent collecting loses
     nothing, and the old record a computer left under its previous device
     id names the same wallet and is not added twice. A coin collected for
-    an account starts a sync shortly after (ADR-057). Gold syncs only from
-    `gold::SYNC_FROM_MS`, 2027-01-09 00:00 UTC: 30 days after the privacy
-    notice announced it on 2026-12-10, as the notice promises, even for
-    accounts that turned on syncing everything early (ADR-060). Until
-    then the account's sync leaves the `gold:` source out
+    an account starts a sync shortly after (ADR-057). Gold syncs for
+    every account from `gold::SYNC_FROM_MS`, 2027-01-09 00:00 UTC: 30
+    days after the privacy notice announced it on 2026-12-10, as the
+    notice promises. Before it, only for accounts that turned on syncing
+    everything (ADR-060, since ADR-065; at first not even for them).
+    Otherwise the account's sync leaves the `gold:` source out
     (`SettingSource::syncs_from_ms`), so nothing about gold is sent or
     read, a coin starts no sync, and each computer shows only its own
     gold; from then on, as everything else, only when the account syncs
@@ -3691,8 +3692,7 @@ and the sidebar's amount. Three commands: `gold_status`,
   computers keep counting it (a wallet they saw never goes down); this
   one no longer does.
   The privacy notice announces gold as its own change, applying from
-  2027-01-09; the Account page's "Sync these too" does not list it,
-  because it cannot turn it on earlier.
+  2027-01-09, or earlier with "Sync these too", which lists it (ADR-065).
 
 ## ADR-064: Google Calendar is linked through the browser and its link synced as a setting
 
@@ -3736,8 +3736,9 @@ managed state and seven commands), `src-tauri/src/features/calendar.rs`
     record) unlinks on all. Linking or unlinking starts a sync (ADR-057).
     It syncs from `calendar::SYNC_FROM_MS`, 2027-01-10 00:00 UTC, 30 days
     after the privacy notice announced it on 2026-12-11, as the notice in
-    force promises; from then on only when the account syncs everything
-    (ADR-060), as gold (ADR-063).
+    force promises, and earlier for accounts that turned on syncing
+    everything (ADR-065); from then on only when the account syncs
+    everything (ADR-060), as gold (ADR-063).
   - *Reading.* One day at a time (the page's local day as RFC 3339 times,
     at most 31 days), the primary calendar and those the user shows in
     Google Calendar, at most 20 calendars and 250 events each, recurring
@@ -3779,3 +3780,36 @@ managed state and seven commands), `src-tauri/src/features/calendar.rs`
   Until the maintainer's Google project is verified by Google for these
   scopes, at most 100 test users can link and Google ends their links
   after 7 days ([limitations.md](../status/limitations.md#calendar-adr-064)).
+
+## ADR-065: "Sync these too" also turns on gold and the calendar link early
+
+- **Status:** accepted, 2026-12-16. Changes part of ADR-063 and ADR-064.
+- **Context:** gold (ADR-063) and the Google Calendar link (ADR-064) were
+  announced in the privacy notice after "Sync these too" (ADR-060), each
+  with its own date 30 days later (2027-01-09, 2027-01-10), and at first
+  even accounts that had turned on syncing everything had to wait for
+  them. A user who signed in on a second computer expected the gold of
+  the first to follow, as their notes did. The maintainer asked for
+  everything sync can carry to be part of the opt-in.
+- **Decision:** a setting kind with a date of its own
+  (`SettingSource::syncs_from_ms`) syncs before that date for an account
+  whose user turned on syncing everything: `AccountService::sync_with`
+  keeps such a source when the vault, its last synced copy or this
+  computer's state holds the opt-in (`sync-more:account`, ADR-060), else
+  only from its date. A coin collected for such an account starts a sync
+  (`Gold::opted_with`, `AccountService::sync_more_turned_on`). The
+  Account page's opt-in lists gold and the calendar link, with their
+  dates for everyone else; the privacy notice says "Sync these too" turns
+  them on earlier. For an account that did not opt in nothing changes:
+  gold from 2027-01-09, the link from 2027-01-10, as announced.
+- **Rejected:** moving the dates earlier for everyone (breaks the 30 days
+  the notice promised for these changes); a separate switch per kind
+  (one opt-in is what the user asked for, and the existing record already
+  reaches every computer of the account).
+- **Consequences:** an account that turned on "Sync these too" before
+  this version starts syncing gold and the calendar link as soon as a
+  computer runs it; its user agreed to an opt-in that did not list them,
+  so the release notes name the change and the notice's "Last changed"
+  records it. Between 2027-01-02 and 2027-01-09 the opt-in card is no
+  longer shown (everything else syncs for everyone), so gold then waits
+  for its date for accounts that did not opt in.

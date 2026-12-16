@@ -1347,7 +1347,7 @@ async fn gold_is_the_accounts_sum_on_every_device_and_never_counted_twice() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn gold_stays_on_each_computer_until_its_date_even_when_everything_syncs() {
+async fn gold_stays_on_each_computer_until_its_date_unless_the_user_turned_on_syncing_everything() {
     let s = service().await;
     let (a, b) = (device(&s, "a"), device(&s, "b"));
     for d in [&a, &b] {
@@ -1375,6 +1375,40 @@ async fn gold_stays_on_each_computer_until_its_date_even_when_everything_syncs()
     b.svc.sync().await.unwrap();
     a.svc.sync().await.unwrap();
     assert_eq!((a.gold(), b.gold()), (30, 30));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn turning_on_syncing_everything_brings_gold_before_its_date() {
+    let s = service().await;
+    let (a, b) = (device(&s, "a"), device(&s, "b"));
+    for d in [&a, &b] {
+        d.svc.set_sync_more_from(i64::MAX);
+        d.gold.set_sync_from(i64::MAX);
+    }
+    signed_up(&s, &a).await;
+    let rk = a.svc.set_up_sync().await.unwrap();
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+    a.collect(2);
+    b.collect(1);
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(
+        (a.gold(), b.gold()),
+        (20, 10),
+        "not turned on: each its own"
+    );
+    assert!(!vault_doc(&a).records.keys().any(|k| k.starts_with("gold:")));
+    assert!(!a.svc.sync_more_turned_on());
+    // Turned on on A: A's wallet goes up, and B, told by the vault, sends
+    // its own and takes A's.
+    a.svc.accept_sync_more().await.unwrap();
+    assert!(a.svc.sync_more_turned_on());
+    b.svc.sync().await.unwrap();
+    assert!(b.svc.sync_more_turned_on());
+    a.svc.sync().await.unwrap();
+    assert_eq!((a.gold(), b.gold()), (30, 30));
+    assert!(vault_doc(&a).records.keys().any(|k| k.starts_with("gold:")));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1690,7 +1724,8 @@ async fn the_calendar_link_is_the_accounts_and_unlinking_on_one_computer_unlinks
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_calendar_link_stays_on_its_computer_until_its_date() {
+async fn the_calendar_link_stays_on_its_computer_until_its_date_unless_the_user_turned_on_syncing_everything()
+ {
     let s = service().await;
     let (a, b) = (device(&s, "a"), device(&s, "b"));
     for d in [&a, &b] {
@@ -1715,4 +1750,29 @@ async fn the_calendar_link_stays_on_its_computer_until_its_date() {
             .any(|k| k.starts_with("calendar-link:")),
         "nothing about the calendar is sent"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn turning_on_syncing_everything_brings_the_calendar_link_before_its_date() {
+    let s = service().await;
+    let (a, b) = (device(&s, "a"), device(&s, "b"));
+    for d in [&a, &b] {
+        d.svc.set_sync_more_from(i64::MAX);
+        d.calendar.set_sync_from(i64::MAX);
+    }
+    signed_up(&s, &a).await;
+    let rk = a.svc.set_up_sync().await.unwrap();
+    b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
+    b.svc.unlock(&rk).await.unwrap();
+    a.calendar.set_link(Some(crate::calendar::Link {
+        refresh: zeroize::Zeroizing::new("rt-a".into()),
+        email: "a@example.com".into(),
+        linked_at_ms: 1,
+    }));
+    a.svc.sync().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(b.calendar.status().email, None, "not turned on");
+    a.svc.accept_sync_more().await.unwrap();
+    b.svc.sync().await.unwrap();
+    assert_eq!(b.calendar.status().email.as_deref(), Some("a@example.com"));
 }

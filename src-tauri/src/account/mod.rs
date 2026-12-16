@@ -309,9 +309,13 @@ impl AccountService {
     /// computer or another (the last synced vault holds [`SYNC_MORE_KEY`]).
     /// Reads local state only.
     fn syncs_more(&self) -> bool {
-        if now_ms() >= self.sync_more_from.load(Ordering::SeqCst) {
-            return true;
-        }
+        now_ms() >= self.sync_more_from.load(Ordering::SeqCst) || self.sync_more_turned_on()
+    }
+
+    /// Whether the account's user turned on syncing everything, on this
+    /// computer or another (ADR-060), whatever the date: what also lets
+    /// gold sync before its own date (ADR-063). Reads local state only.
+    pub fn sync_more_turned_on(&self) -> bool {
         let Ok(Some(state)) = self.local() else {
             return false;
         };
@@ -1210,16 +1214,12 @@ impl AccountService {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
-        // A kind whose date has not come (gold, ADR-063) is left out.
         let started = now_ms();
-        let setting_sources: Vec<Arc<dyn SettingSource>> = self
+        let all_settings: Vec<Arc<dyn SettingSource>> = self
             .setting_sources
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .iter()
-            .filter(|s| started >= s.syncs_from_ms())
-            .cloned()
-            .collect();
+            .clone();
         let mut notices = Notices::default();
         let result = async {
             // Blobs uploaded during this sync, by content hash: a retry
@@ -1244,10 +1244,17 @@ impl AccountService {
                 // computer's state sync only once the user turned it on
                 // (ADR-060); until then the vault stays as older versions
                 // read it.
-                let more = now >= self.sync_more_from.load(Ordering::SeqCst)
-                    || state.sync_more_accepted_ms.is_some()
+                let opted = state.sync_more_accepted_ms.is_some()
                     || holds_sync_more(&doc.records)
                     || holds_sync_more(&vault_base);
+                let more = opted || now >= self.sync_more_from.load(Ordering::SeqCst);
+                // A kind with a later date of its own (gold, ADR-063) waits
+                // for it, unless the user turned on syncing everything.
+                let setting_sources: Vec<Arc<dyn SettingSource>> = all_settings
+                    .iter()
+                    .filter(|s| opted || started >= s.syncs_from_ms())
+                    .cloned()
+                    .collect();
                 let (sources, setting_sources): (&[_], &[_]) = if more {
                     (&sources, &setting_sources)
                 } else {

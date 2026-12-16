@@ -37,7 +37,7 @@ sign-in, and after five minutes it ends by itself. One sign-in at a time.
 | --- | --- |
 | Refresh token, Google address, when linked | OS credential store, entry `google-calendar` (same namespace as the storage credentials and the account's secrets; a test profile's own) |
 | Access token | memory only, refreshed a minute before it ends |
-| Synced copy | vault record `calendar-link:google` (`{ "refreshToken", "email", "linkedAtMs" }`), end-to-end encrypted, from 2027-01-10 ([accounts.md](accounts.md#settings)) |
+| Synced copy | vault record `calendar-link:google` (`{ "refreshToken", "email", "linkedAtMs" }`), end-to-end encrypted, from 2027-01-10, earlier with **Sync these too** (ADR-065) ([accounts.md](accounts.md#settings)) |
 
 A link taken from another computer replaces this one; a deleted record
 removes the link here only if it is still the same one. **Unlink** asks

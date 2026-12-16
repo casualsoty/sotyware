@@ -172,7 +172,8 @@ Announced on 2026-12-03. Until 2027-01-02 everything above applies
 unchanged, except for an account whose user turns on the first change
 earlier: in sotyware (from the version after 0.1.7), on the Account page,
 **Sync these too** lists what it sends and applies it to that account
-from then on. It cannot be turned off again, and nothing else changes for
+from then on, with changes 3 and 4 below (from the version after
+0.1.10). It cannot be turned off again, and nothing else changes for
 anyone who does not turn it on.
 
 1. **More of what you set up can sync.** With a sotyware account, sync
@@ -198,14 +199,14 @@ anyone who does not turn it on.
    published in this file and named in the release notes of the
    sotyware version that brings it, without a waiting period.
 3. **Gold syncs.** Announced on 2026-12-10, applies from 2027-01-09 for
-   every account with sync set up; **Sync these too** does not turn it on
-   earlier. Sync will also carry the gold each computer collected (an
+   every account with sync set up, and earlier for an account whose user
+   turned on **Sync these too**. Sync will also carry the gold each computer collected (an
    amount), with that computer's name, end-to-end encrypted on your
    computer like the rest of your vault. We cannot read it. Until then
    the gold stays on each computer.
 4. **The Google Calendar link syncs.** Announced on 2026-12-11, applies
-   from 2027-01-10 for every account with sync set up; **Sync these too**
-   does not turn it on earlier. If you linked your Google Calendar in
+   from 2027-01-10 for every account with sync set up, and earlier for an
+   account whose user turned on **Sync these too**. If you linked your Google Calendar in
    sotyware, sync will also carry that link (the token Google gave, which
    lets your other computers read and change your calendars' events, and
    your Google address), end-to-end encrypted on your computer like the
@@ -213,7 +214,10 @@ anyone who does not turn it on.
    unlinking on one unlinks it on all. We cannot read it. Until then the
    link stays on the computer where you made it.
 
-Last changed: 2026-12-11, to list Google among the parties the app
+Last changed: 2026-12-16, so that **Sync these too** also turns on
+changes 3 and 4 early for that account (an account that had already
+turned it on syncs gold and the calendar link once a computer runs the
+version after 0.1.10). Before that: 2026-12-11, to list Google among the parties the app
 connects to when you link your Google Calendar, and to announce that the
 link syncs from 2027-01-10. Before that: 2026-12-10, to announce that the gold each computer
 collected syncs from 2027-01-09 (an amount, encrypted like the rest). Before that: 2026-12-03, to announce the changes above and that

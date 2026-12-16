@@ -112,6 +112,9 @@ there is no command to turn it off. Until then a sync leaves the item and
 setting sources out entirely, so the vault keeps the first format and
 `v0.1.2` to `v0.1.7` keep syncing; a change starts no delayed sync
 (ADR-057). `AccountStatus.syncMore` and `syncMoreFromMs` tell the page.
+Kinds with a later date of their own (`SettingSource::syncs_from_ms`:
+gold 2027-01-09, the calendar link 2027-01-10) sync before it only for an
+account that turned it on (ADR-065), and otherwise from that date.
 
 ### Settings
 
@@ -131,8 +134,8 @@ applied in this order):
 | `usage:<account id>` | `{ "measurements" }`: the newest 30 of the storage usage history (ADR-059) |
 | `folder-sync:<device id>/<sync id>` | one computer's folder sync: account, bucket, prefix, interval, the folder's last name (never its path), `device`, `deviceName` (ADR-059) |
 | `backup-runs:<device id>/<job id>` | `{ "job", "runs" }`: one computer's newest 10 finished runs of a job, reports above 4 KiB left out, `device`, `deviceName` (ADR-059) |
-| `gold:<device id>/<wallet id>` | `{ "wallet", "collected" }`: the gold one computer collected for the account, `device`, `deviceName`; every computer shows the sum of the account's wallets, each at its highest amount (ADR-063) Synced only from 2027-01-09 (`gold::SYNC_FROM_MS`). |
-| `calendar-link:google` | `{ "refreshToken", "email", "linkedAtMs" }`: the account's link to Google Calendar; a deleted record unlinks every computer still holding that link (ADR-064). Synced only from 2027-01-10 (`calendar::SYNC_FROM_MS`). |
+| `gold:<device id>/<wallet id>` | `{ "wallet", "collected" }`: the gold one computer collected for the account, `device`, `deviceName`; every computer shows the sum of the account's wallets, each at its highest amount (ADR-063) Synced from 2027-01-09 (`gold::SYNC_FROM_MS`), earlier for an account that turned on **Sync these too** (ADR-065). |
+| `calendar-link:google` | `{ "refreshToken", "email", "linkedAtMs" }`: the account's link to Google Calendar; a deleted record unlinks every computer still holding that link (ADR-064). Synced from 2027-01-10 (`calendar::SYNC_FROM_MS`), earlier for an account that turned on **Sync these too** (ADR-065). |
 
 - **Never set means no opinion.** A setting this computer never set is
   not exported (overlay settings never saved, autoclicker settings and

@@ -1019,6 +1019,8 @@ pub fn run() {
     let gold = gold::Gold::load(storage::open_gold_store(clone_dir(&data_dir)));
     let account = Arc::downgrade(&account_link);
     gold.identify_with(move || account.upgrade()?.signed_in_account());
+    let account = Arc::downgrade(&account_link);
+    gold.opted_with(move || account.upgrade().is_some_and(|a| a.sync_more_turned_on()));
     gold.on_edit(changed(&account_link));
     account_link.with_settings(Arc::new(synced::GoldWallets(Arc::clone(&gold))));
     let _ = gold::LINK.set(Arc::clone(&gold));

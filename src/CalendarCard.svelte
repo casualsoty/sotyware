@@ -336,7 +336,8 @@
       {/if}
       <div class="foot">
         <span class="muted small-text">
-          Linked to {status.email}. Signed in to a sotyware account, the link is kept with it from {syncFrom}.
+          Linked to {status.email}. Signed in to a sotyware account, the link is kept with it from {syncFrom}, or already if the account turned on
+          Sync these too.
         </span>
         {#if confirmUnlink}
           <span class="small-text">Unlink on every computer?</span>

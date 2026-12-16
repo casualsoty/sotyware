@@ -336,8 +336,9 @@ gold, with the coin picture (`src/assets/gold/coin.png`) shown by
   the unsynced gold into the wallet, then records the other computers'
   wallets. Collecting a coin for an account starts a sync 30 s later
   (ADR-057). Not before 2027-01-09 (`gold::SYNC_FROM_MS`, the date the
-  privacy notice gives): until then the sync leaves gold out and each
-  computer shows its own. Signed out, the account's gold is not shown; it comes back
+  privacy notice gives) unless the account turned on **Sync these too**
+  (ADR-065): until then the sync leaves gold out and each computer shows
+  its own. Signed out, the account's gold is not shown; it comes back
   when signing in again (a new device id, the same wallet).
 
 ## Adding a built-in feature

@@ -63,9 +63,10 @@ pub trait SettingSource: Send + Sync {
     fn observe(&self, _others: &BTreeMap<String, Value>) -> Result<(), String> {
         Ok(())
     }
-    /// From when this kind syncs (milliseconds since the epoch). Before
-    /// it, the sync leaves the kind out as if it had no source here: its
-    /// records are neither written nor read.
+    /// From when this kind syncs (milliseconds since the epoch) for an
+    /// account whose user did not turn on syncing everything (ADR-060).
+    /// Before it, the sync leaves the kind out as if it had no source here:
+    /// its records are neither written nor read.
     fn syncs_from_ms(&self) -> i64 {
         i64::MIN
     }

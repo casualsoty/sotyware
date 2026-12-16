@@ -156,6 +156,21 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### "Sync these too" also turns on gold and the calendar link (2026-12-16)
+
+At the maintainer's request (ADR-065), an account whose user turned on
+**Sync these too** now syncs gold and the Google Calendar link before
+their own dates (2027-01-09, 2027-01-10); other accounts keep those
+dates. The Account page's opt-in lists both, and the privacy notice says
+so. Run on native Ubuntu 26.04 (Rust 1.100.1 in the `sotyware-rust-env`
+container, Node 24 on the host): `cargo fmt`, `cargo clippy
+--all-targets -- -D warnings`, `cargo test` (951 passed, 33 ignored;
+new: before both dates, turning on the opt-in on one computer brings
+both computers' gold together, and the calendar link to the other
+computer; a coin starts a sync early only for an account that opted in),
+`npm run check` (0 errors, 0 warnings), Vitest (503). Not run: the app
+itself, Windows, macOS, the deployed service, the desktop drivers.
+
 ### Release 0.1.10 (2026-12-14)
 
 **`v0.1.10` is published**, with today's Google Calendar on the Overview

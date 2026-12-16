@@ -23,10 +23,10 @@
 //! collects that coin once, and only once it has appeared. One coin at a
 //! time, and none while the `gold-coins` feature is off.
 //!
-//! Gold first syncs on [`SYNC_FROM_MS`], 30 days after the privacy notice
-//! announced it; until then it is kept here, signed in or not, and the
-//! account's sync leaves it out even for accounts that turned on syncing
-//! everything (ADR-063).
+//! Gold syncs for every account from [`SYNC_FROM_MS`], 30 days after the
+//! privacy notice announced it, and before that only for an account whose
+//! user turned on syncing everything (ADR-060, ADR-063); until then the
+//! account's sync leaves it out and it is kept here, signed in or not.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
@@ -40,9 +40,10 @@ use tauri::State;
 use crate::cloud::dashboard::{CommandError, ErrorKind};
 use crate::features::StoreError;
 
-/// From when gold syncs with the sotyware account: 2027-01-09 00:00 UTC,
+/// From when gold syncs with every sotyware account: 2027-01-09 00:00 UTC,
 /// 30 days after the privacy notice announced it on 2026-12-10, as the
-/// notice promises for every change (ADR-063).
+/// notice promises for every change (ADR-063). Before it, only with
+/// accounts whose user turned on syncing everything (ADR-060).
 pub const SYNC_FROM_MS: i64 = 1_799_452_800_000;
 
 /// What one coin is worth.
@@ -179,6 +180,9 @@ pub struct Gold {
     store: Mutex<Result<Box<dyn GoldStore>, String>>,
     /// The sotyware account signed in here, if any. Set once in `run()`.
     account: OnceLock<Box<dyn Fn() -> Option<String> + Send + Sync>>,
+    /// Whether that account's user turned on syncing everything (ADR-060),
+    /// which lets gold sync before [`SYNC_FROM_MS`]. Set once in `run()`.
+    opted: OnceLock<Box<dyn Fn() -> bool + Send + Sync>>,
     /// Told of every coin collected for an account, so the account's sync
     /// follows (ADR-057). Set once in `run()`.
     on_edit: OnceLock<Box<dyn Fn() + Send + Sync>>,
@@ -204,6 +208,7 @@ impl Gold {
         Arc::new(Self {
             store: Mutex::new(store),
             account: OnceLock::new(),
+            opted: OnceLock::new(),
             on_edit: OnceLock::new(),
             coins: AtomicBool::new(false),
             coin: Mutex::new(None),
@@ -212,7 +217,7 @@ impl Gold {
         })
     }
 
-    /// From when gold syncs: [`SYNC_FROM_MS`].
+    /// From when gold syncs for every account: [`SYNC_FROM_MS`].
     pub fn sync_from_ms(&self) -> i64 {
         self.sync_from.load(Ordering::SeqCst)
     }
@@ -226,6 +231,17 @@ impl Gold {
     /// How to learn which sotyware account is signed in. Once.
     pub fn identify_with(&self, f: impl Fn() -> Option<String> + Send + Sync + 'static) {
         let _ = self.account.set(Box::new(f));
+    }
+
+    /// How to learn whether the account's user turned on syncing
+    /// everything. Once.
+    pub fn opted_with(&self, f: impl Fn() -> bool + Send + Sync + 'static) {
+        let _ = self.opted.set(Box::new(f));
+    }
+
+    /// Whether gold syncs now with the account signed in.
+    fn syncs(&self) -> bool {
+        crate::journal::now_ms() >= self.sync_from_ms() || self.opted.get().is_some_and(|f| f())
     }
 
     pub fn on_edit(&self, f: impl Fn() + Send + Sync + 'static) {
@@ -311,7 +327,7 @@ impl Gold {
         }
         // Before gold syncs, a coin gives the account nothing to send.
         if account.is_some()
-            && crate::journal::now_ms() >= self.sync_from_ms()
+            && self.syncs()
             && let Some(f) = self.on_edit.get()
         {
             f();
@@ -576,21 +592,32 @@ mod tests {
     }
 
     #[test]
-    fn before_gold_syncs_a_coin_starts_no_sync() {
+    fn before_gold_syncs_a_coin_starts_no_sync_unless_the_user_turned_on_syncing_everything() {
         assert_eq!(
             Gold::load(Ok(Box::new(Memory::default()))).sync_from_ms(),
             SYNC_FROM_MS
         );
         let (g, account, edits) = gold();
+        let opted = Arc::new(AtomicBool::new(false));
+        let o = Arc::clone(&opted);
+        g.opted_with(move || o.load(Ordering::SeqCst));
         g.set_sync_from(i64::MAX);
         g.start_coins();
         *account.lock().unwrap() = Some("acct".into());
         let s = collect_now(&g).unwrap();
         assert_eq!((s.balance, s.linked), (10, true));
         assert_eq!(edits.load(Ordering::SeqCst), 0);
+        opted.store(true, Ordering::SeqCst);
+        collect_now(&g).unwrap();
+        assert_eq!(edits.load(Ordering::SeqCst), 1, "turned on: syncs early");
+        opted.store(false, Ordering::SeqCst);
         g.set_sync_from(0);
         collect_now(&g).unwrap();
-        assert_eq!(edits.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            edits.load(Ordering::SeqCst),
+            2,
+            "from the date: for everyone"
+        );
     }
 
     #[test]
