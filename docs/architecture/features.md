@@ -59,7 +59,7 @@ file ([Persistence](#persistence)); nothing is migrated or deleted.
 | --- | --- | --- |
 | `Feature` trait | `features/mod.rs` | What a feature implements: `metadata()`, `start()`, `stop()` |
 | `FeatureMetadata` | `features/mod.rs` | `id`, `name`, `description`, `version`, `enabled_by_default`; all `&'static str`/`bool`, fixed at compile time |
-| `builtin()` | `features/mod.rs` | The one list of built-in features, in registration order |
+| `builtin()` | `features/mod.rs` | The one list of built-in features, in registration order: alphabetically by name, the order Settings › Features lists them in (a unit test keeps it so) |
 | `FeatureRegistry` | `features/registry.rs` | Owns the features, validates registration, drives the lifecycle, isolates errors. Knows nothing about storage |
 | `FeaturePreferences`, `PreferenceStore` | `features/preferences.rs` | The stored choices: decides at startup whether a feature runs (`enabled_at_startup`: stored choice, else the default) and saves each switch. `PreferenceStore` is the two-method storage trait |
 | `SqliteStore` | `storage.rs` | The `PreferenceStore` implementation: `preferences.sqlite3`, schema and migrations |
@@ -384,7 +384,8 @@ Nothing is stored and nothing runs in the background.
    released. Make `start()` clean up after itself on error, and `stop()` release
    everything `start()` acquired (join threads, close handles).
 2. Add `mod <name>;` and one `Box::new(...)` line to `builtin()` in
-   `features/mod.rs`. Position in the list is start order.
+   `features/mod.rs`, at the feature's place in the alphabet by `name`
+   (Settings lists them in this order, and it is also the start order).
 3. Unit-test the feature in its own file: start, stop, and its error paths. The
    existing `builtin_features_*` tests check registration and a clean
    start/stop of every built-in feature automatically.

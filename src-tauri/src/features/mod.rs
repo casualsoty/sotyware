@@ -29,19 +29,20 @@ use tauri::State;
 pub use preferences::{FeaturePreferences, PreferenceStore, StoreError};
 pub use registry::FeatureRegistry;
 
-/// Every built-in feature, in registration order. Startup runs them in this
-/// order and exit stops them in reverse. Adding a feature means adding one line
-/// here; nothing else in the app has to change unless the feature needs its own
-/// command.
+/// Every built-in feature, in registration order: alphabetically by name, the
+/// order Settings lists them in. Startup runs them in this order and exit stops
+/// them in reverse; no feature depends on another having started. Adding a
+/// feature means adding one line here, at its place in the alphabet; nothing
+/// else in the app has to change unless the feature needs its own command.
 pub fn builtin() -> Vec<Box<dyn Feature>> {
     vec![
-        Box::new(backup::BackupScheduler),
-        Box::new(updates::UpdateCheck),
-        Box::new(folder_sync::FolderSync),
         Box::new(autoclicker::Autoclicker),
+        Box::new(updates::UpdateCheck),
+        Box::new(calendar::CalendarFeature),
+        Box::new(folder_sync::FolderSync),
         Box::new(notes_overlay::NotesOverlay),
         Box::new(gold::GoldCoins),
-        Box::new(calendar::CalendarFeature),
+        Box::new(backup::BackupScheduler),
         Box::new(volume_mixer::VolumeMixerFeature),
     ]
 }
@@ -283,6 +284,19 @@ mod tests {
             );
         }
         assert!(!registry.list().is_empty());
+    }
+
+    /// Settings shows the features in registration order, so `builtin()`
+    /// keeps them alphabetical by the name the user reads.
+    #[test]
+    fn builtin_features_are_listed_alphabetically_by_name() {
+        let names: Vec<String> = builtin()
+            .iter()
+            .map(|f| f.metadata().name.to_lowercase())
+            .collect();
+        let mut sorted = names.clone();
+        sorted.sort();
+        assert_eq!(names, sorted);
     }
 
     /// Every built-in feature starts and stops cleanly, except the volume

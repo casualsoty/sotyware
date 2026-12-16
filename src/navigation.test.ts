@@ -9,9 +9,9 @@ const none = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
 describe("shellShortcut", () => {
   it("maps Ctrl or ⌘ with 1–6 and comma to sections", () => {
     expect(shellShortcut({ ...none, key: "1", ctrlKey: true })).toBe("overview");
-    expect(shellShortcut({ ...none, key: "2", metaKey: true })).toBe("cloud-storage");
+    expect(shellShortcut({ ...none, key: "2", metaKey: true })).toBe("autoclicker");
     expect(shellShortcut({ ...none, key: "3", ctrlKey: true })).toBe("backups");
-    expect(shellShortcut({ ...none, key: "4", ctrlKey: true })).toBe("autoclicker");
+    expect(shellShortcut({ ...none, key: "4", ctrlKey: true })).toBe("cloud-storage");
     expect(shellShortcut({ ...none, key: "5", ctrlKey: true })).toBe("notes");
     expect(shellShortcut({ ...none, key: "6", ctrlKey: true })).toBe("volume-mixer");
     expect(shellShortcut({ ...none, key: ",", metaKey: true })).toBe("settings");

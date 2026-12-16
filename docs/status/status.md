@@ -159,6 +159,19 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Features listed alphabetically (2026-12-16)
+
+The sidebar lists the Overview, then Autoclicker, Backups, Cloud Storage,
+Notes and Volume Mixer; Ctrl+1 to Ctrl+6 follow that order (Autoclicker
+moved from Ctrl+4 to Ctrl+2, Cloud Storage from Ctrl+2 to Ctrl+4).
+Settings › Features lists the features by name (`builtin()` is in that
+order, kept by `builtin_features_are_listed_alphabetically_by_name`),
+and the Overview's summary cards are alphabetical under the calendar
+band, sotyware's own card last. Run on native Ubuntu 26.04: `npm run
+check`, the frontend tests of the shell, navigation and Cloud Storage,
+and the `features::` Rust tests in the `sotyware-rust-env` container.
+Not run: the desktop drivers, Windows.
+
 ### Uptime monitoring of the account service (2026-12-16)
 
 `.github/workflows/uptime.yml` checks `https://accounts.sotyware.com`

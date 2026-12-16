@@ -58,11 +58,13 @@
 
   const AUTOMATION_LABELS = { recording: "recording", running: "running", paused: "paused" } as const;
 
+  // The Overview first, then the other sections alphabetically; the keys
+  // follow the order (`shellShortcut` in navigation.ts).
   const MAIN: { id: Section; title: string; icon: IconName; key: string }[] = [
     { id: "overview", title: "Overview", icon: "overview", key: "1" },
-    { id: "cloud-storage", title: "Cloud Storage", icon: "cloud", key: "2" },
+    { id: "autoclicker", title: "Autoclicker", icon: "pointer", key: "2" },
     { id: "backups", title: "Backups", icon: "backup", key: "3" },
-    { id: "autoclicker", title: "Autoclicker", icon: "pointer", key: "4" },
+    { id: "cloud-storage", title: "Cloud Storage", icon: "cloud", key: "4" },
     { id: "notes", title: "Notes", icon: "note", key: "5" },
     { id: "volume-mixer", title: "Volume Mixer", icon: "volume", key: "6" },
   ];

@@ -11,8 +11,9 @@
   import type { UpdatesModel } from "./updatesModel.svelte";
 
   // The dashboard's first page: how sotyware runs (tray or dashboard-only),
-  // today's calendar (ADR-064), and one card each for storage accounts,
-  // backups, the gaming notes overlay and updates, each leading to its page.
+  // today's calendar (ADR-064), and one card each for backups, the gaming
+  // notes overlay and storage accounts (alphabetically), and updates, each
+  // leading to its page.
   // It reads only; every action is on those pages, except showing or hiding
   // the overlay and the calendar's own (linking, editing events).
 
@@ -122,7 +123,66 @@
   {/if}
 
   <div class="cards">
+    <!-- The calendar is a band across the top (a day, not a summary);
+         below it the features' cards alphabetically by title, sotyware's
+         own (version and updates) last. -->
     <CalendarCard />
+
+    <section class="card summary" aria-labelledby="overview-backups">
+      <div class="card-head">
+        <span class="card-icon" aria-hidden="true"><Icon name="backup" size={18} /></span>
+        <h2 id="overview-backups">Backups</h2>
+      </div>
+      {#if backupsError}
+        <p class="muted small-text">The backup jobs could not be loaded. Open Backups for details.</p>
+      {:else if jobs === null}
+        <p class="muted small-text">Loading…</p>
+      {:else if jobs.length === 0}
+        <p class="muted small-text">No backup jobs yet. A job keeps a verified copy of a bucket in a second, independent place.</p>
+      {:else}
+        <p class="figure">
+          {jobs.length} job{jobs.length === 1 ? "" : "s"}
+          {#if attention > 0}
+            <span class="badge warning">{attention} need{attention === 1 ? "s" : ""} attention</span>
+          {:else}
+            <span class="badge success">All verified or not run yet</span>
+          {/if}
+        </p>
+      {/if}
+      <div class="card-foot">
+        <button type="button" class="ghost" onclick={() => onnavigate("backups")}>Open Backups<Icon name="chevron-right" size={14} /></button>
+      </div>
+    </section>
+
+
+    <section class="card summary" aria-labelledby="overview-overlay">
+      <div class="card-head">
+        <span class="card-icon" aria-hidden="true"><Icon name="note" size={18} /></span>
+        <h2 id="overview-overlay">Notes overlay</h2>
+      </div>
+      {#if overlayStatus === null}
+        <p class="muted small-text">Loading…</p>
+      {:else if !overlayStatus.running}
+        <p class="muted small-text">Notes and checklists in a small window above your game. Off until you turn it on.</p>
+      {:else}
+        <p class="figure">
+          {overlayStatus.visible ? "Shown" : "Hidden"}
+          <span class="muted">· {overlayStatus.noteCount} note{overlayStatus.noteCount === 1 ? "" : "s"}</span>
+          {#if overlayStatus.mode === "passive"}<span class="badge">Passive</span>{/if}
+        </p>
+        {#if overlayKeys !== null}<p class="muted small-text">{overlayKeys} shows and hides it.</p>{/if}
+      {/if}
+      <div class="card-foot foot-row">
+        {#if overlayStatus?.running}
+          <button type="button" class="small" onclick={() => void showOverlay(!overlayStatus.visible)}
+            >{overlayStatus.visible ? "Hide overlay" : "Show overlay"}</button
+          >
+        {/if}
+        <button type="button" class="ghost" onclick={onopenoverlay}
+          >{overlayStatus?.running ? "Settings" : "Set up"}<Icon name="chevron-right" size={14} /></button
+        >
+      </div>
+    </section>
 
     <section class="card summary" aria-labelledby="overview-storage">
       <div class="card-head">
@@ -157,61 +217,6 @@
           <button type="button" class="ghost" onclick={() => onnavigate("cloud-storage")}>Manage accounts<Icon name="chevron-right" size={14} /></button>
         </div>
       {/if}
-    </section>
-
-    <section class="card summary" aria-labelledby="overview-backups">
-      <div class="card-head">
-        <span class="card-icon" aria-hidden="true"><Icon name="backup" size={18} /></span>
-        <h2 id="overview-backups">Backups</h2>
-      </div>
-      {#if backupsError}
-        <p class="muted small-text">The backup jobs could not be loaded. Open Backups for details.</p>
-      {:else if jobs === null}
-        <p class="muted small-text">Loading…</p>
-      {:else if jobs.length === 0}
-        <p class="muted small-text">No backup jobs yet. A job keeps a verified copy of a bucket in a second, independent place.</p>
-      {:else}
-        <p class="figure">
-          {jobs.length} job{jobs.length === 1 ? "" : "s"}
-          {#if attention > 0}
-            <span class="badge warning">{attention} need{attention === 1 ? "s" : ""} attention</span>
-          {:else}
-            <span class="badge success">All verified or not run yet</span>
-          {/if}
-        </p>
-      {/if}
-      <div class="card-foot">
-        <button type="button" class="ghost" onclick={() => onnavigate("backups")}>Open Backups<Icon name="chevron-right" size={14} /></button>
-      </div>
-    </section>
-
-    <section class="card summary" aria-labelledby="overview-overlay">
-      <div class="card-head">
-        <span class="card-icon" aria-hidden="true"><Icon name="note" size={18} /></span>
-        <h2 id="overview-overlay">Notes overlay</h2>
-      </div>
-      {#if overlayStatus === null}
-        <p class="muted small-text">Loading…</p>
-      {:else if !overlayStatus.running}
-        <p class="muted small-text">Notes and checklists in a small window above your game. Off until you turn it on.</p>
-      {:else}
-        <p class="figure">
-          {overlayStatus.visible ? "Shown" : "Hidden"}
-          <span class="muted">· {overlayStatus.noteCount} note{overlayStatus.noteCount === 1 ? "" : "s"}</span>
-          {#if overlayStatus.mode === "passive"}<span class="badge">Passive</span>{/if}
-        </p>
-        {#if overlayKeys !== null}<p class="muted small-text">{overlayKeys} shows and hides it.</p>{/if}
-      {/if}
-      <div class="card-foot foot-row">
-        {#if overlayStatus?.running}
-          <button type="button" class="small" onclick={() => void showOverlay(!overlayStatus.visible)}
-            >{overlayStatus.visible ? "Hide overlay" : "Show overlay"}</button
-          >
-        {/if}
-        <button type="button" class="ghost" onclick={onopenoverlay}
-          >{overlayStatus?.running ? "Settings" : "Set up"}<Icon name="chevron-right" size={14} /></button
-        >
-      </div>
     </section>
 
     <section class="card summary" aria-labelledby="overview-updates">

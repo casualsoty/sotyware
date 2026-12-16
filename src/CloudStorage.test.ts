@@ -295,16 +295,16 @@ describe("navigation", () => {
     expect(sent(LIST_CLOUD_PROVIDERS)).toHaveLength(0);
     expect(buttons(root.querySelector("main .page-header")!).map((b) => b.textContent?.trim())).toEqual(["Hide dashboard"]);
     const links = [...root.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Sections"] a')];
-    expect(links.map((a) => a.textContent?.trim())).toEqual(["Overview", "Cloud Storage", "Backups", "Autoclicker", "Notes", "Volume Mixer"]);
+    expect(links.map((a) => a.textContent?.trim())).toEqual(["Overview", "Autoclicker", "Backups", "Cloud Storage", "Notes", "Volume Mixer"]);
     expect(links[0]?.getAttribute("aria-current")).toBe("page");
     const sidebar = [...root.querySelectorAll<HTMLAnchorElement>("aside a")].map((a) => a.textContent?.trim());
-    expect(sidebar).toEqual(["Overview", "Cloud Storage", "Backups", "Autoclicker", "Notes", "Volume Mixer", "Photos, Backblaze B2", "Account", "Settings"]);
+    expect(sidebar).toEqual(["Overview", "Autoclicker", "Backups", "Cloud Storage", "Notes", "Volume Mixer", "Photos, Backblaze B2", "Account", "Settings"]);
 
-    links[1]?.click();
+    links[3]?.click();
     flushSync();
     await settle();
     expect(root.querySelector("#cloud-storage-heading")?.textContent).toBe("Cloud Storage");
-    expect(links[1]?.getAttribute("aria-current")).toBe("page");
+    expect(links[3]?.getAttribute("aria-current")).toBe("page");
     expect(root.querySelector("#overview-storage")).toBeNull();
     expect(sent(LIST_CLOUD_ACCOUNTS)).toHaveLength(2);
 
@@ -331,7 +331,7 @@ describe("navigation", () => {
     expect(root.querySelector("section.browser")?.getAttribute("data-browsing")).toBe("work");
     expect(work.getAttribute("aria-current")).toBe("page");
     // The Cloud Storage link is not current while a bucket is open.
-    const cloud = [...root.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Sections"] a')][1]!;
+    const cloud = [...root.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Sections"] a')][3]!;
     expect(cloud.getAttribute("aria-current")).toBeNull();
     cloud.click();
     flushSync();
@@ -755,7 +755,7 @@ describe("connection check", () => {
 describe("startup connection check", () => {
   /** Opens the Cloud Storage page through its sidebar link. */
   async function openCloudStorage(root: HTMLElement): Promise<void> {
-    [...root.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Sections"] a')][1]?.click();
+    [...root.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Sections"] a')][3]?.click();
     flushSync();
     await settle();
   }

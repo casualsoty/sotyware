@@ -537,7 +537,7 @@ describe("shell navigation", () => {
     key({ key: ",", metaKey: true });
     await settle();
     expect(root.querySelector("main h1")?.textContent).toBe("Settings");
-    key({ key: "2", ctrlKey: true });
+    key({ key: "4", ctrlKey: true });
     await settle();
     expect(root.querySelector("main h1")?.textContent).toBe("Cloud Storage");
     // Unmodified keys belong to the page.
