@@ -28,6 +28,7 @@ request a certificate for someone else's domain.
 | HTTPS certificate | Let's Encrypt, through Caddy | free |
 | Encrypted hourly backups, kept 30 days | a Backblaze B2 bucket with Object Lock (step 11) | free within B2's 10 GB |
 | An email when backups stop | healthchecks.io free plan (step 11) | free |
+| An email when the service is down | a scheduled GitHub workflow, optionally also healthchecks.io (step 16) | free |
 
 The free tier's VM is in the US, so the account data (email, device
 names, encrypted vaults) are stored there; the privacy notice must say so.
@@ -641,3 +642,26 @@ Once, before the first release that should deploy:
 When `sotyware-deploy` itself changes, install it again by hand as in
 point 2; the workflow sends only the service binary. Step 12 (by hand)
 still works, for example to deploy without a release.
+
+## 16. Uptime monitoring
+
+`.github/workflows/uptime.yml` checks the service from outside every 15
+minutes (ADR-070): `/healthz`, its database, and a certificate valid for
+14 more days, three tries a minute apart. It needs nothing on the VM.
+
+1. **GitHub's mail:** a failed scheduled run is mailed to whoever last
+   changed the workflow's schedule. Check *Settings* (your account) →
+   *Notifications* → *Actions*: **Send notifications for failed workflows
+   only**, by email. Start it once by hand (*Actions* → *uptime* → *Run
+   workflow*) and see it pass.
+2. **Optional, a second alarm** (also alerts when GitHub stops running the
+   schedule, which it does after 60 days without activity in the
+   repository): at healthchecks.io, *Add Check*, name `sotyware uptime`,
+   **period 15 minutes**, **grace 30 minutes**, email notifications to
+   you. Copy its ping URL, then on GitHub *Settings* (the repository) →
+   *Secrets and variables* → *Actions* → *New repository secret*
+   `SOTYWARE_UPTIME_PING_URL`. The next run pings it; a failing run pings
+   its `/fail` with the reason, so healthchecks.io mails at once.
+
+To check by hand from any computer: `bash server/ops/sotyware-uptime
+https://accounts.example.com`.

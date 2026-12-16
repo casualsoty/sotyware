@@ -1,0 +1,79 @@
+#!/bin/bash
+# Checks the account service from outside (ADR-070): run every 15 minutes by
+# .github/workflows/uptime.yml, never on the VM (a check from the VM itself
+# would not see DNS, the firewall, Caddy or the certificate fail).
+#
+#   sotyware-uptime https://accounts.sotyware.com
+#
+# Healthy means: GET /healthz over HTTPS (certificate verified by curl)
+# answers status ok with the database ok, and the certificate is valid for
+# at least SOTYWARE_UPTIME_CERT_DAYS more days (default 14: Caddy renews 30
+# days before expiry, so fewer means its renewal is failing). A failure is
+# tried again SOTYWARE_UPTIME_TRIES times in all (default 3),
+# SOTYWARE_UPTIME_WAIT seconds apart (default 30), so a restart or a
+# deploy (at most 30 s, ADR-061) does not alert.
+#
+# Exit 0 healthy, 1 not, 2 wrong use. If SOTYWARE_UPTIME_PING_URL is set (a
+# healthchecks.io check's ping URL), it is pinged on success and its /fail
+# with the reason otherwise, so healthchecks.io also alerts when the checks
+# stop arriving. The ping URL is never printed.
+set -u
+
+base=${1:-}
+case $base in
+  https://*) ;;
+  *) echo "usage: sotyware-uptime https://<service host>" >&2; exit 2 ;;
+esac
+base=${base%/}
+host=${base#https://}
+host=${host%%/*}
+tries=${SOTYWARE_UPTIME_TRIES:-3}
+wait=${SOTYWARE_UPTIME_WAIT:-30}
+days=${SOTYWARE_UPTIME_CERT_DAYS:-14}
+ping=${SOTYWARE_UPTIME_PING_URL:-}
+reason=""
+
+check() {
+  local body cert
+  if ! body=$(curl -fsS --proto '=https' --max-time 15 "$base/healthz" 2>&1); then
+    reason="healthz did not answer: $body"
+    return 1
+  fi
+  case $body in
+    *'"status":"ok"'*) ;;
+    *) reason="healthz answered: $body"; return 1 ;;
+  esac
+  case $body in
+    *'"database":"ok"'*) ;;
+    *) reason="healthz reports the database is not ok: $body"; return 1 ;;
+  esac
+  cert=$(openssl s_client -connect "$host:443" -servername "$host" </dev/null 2>/dev/null)
+  if [ -z "$cert" ]; then
+    reason="could not read the certificate of $host"
+    return 1
+  fi
+  if ! printf '%s\n' "$cert" | openssl x509 -noout -checkend $((days * 86400)) >/dev/null 2>&1; then
+    reason="the certificate of $host expires within $days days (or could not be read): Caddy's renewal is failing"
+    return 1
+  fi
+}
+
+tell() { # path, data
+  [ -n "$ping" ] || return 0
+  if ! curl -fsS --proto '=https' --max-time 10 --retry 3 --data-raw "$2" "$ping$1" >/dev/null 2>&1; then
+    echo "::warning::sotyware-uptime: could not ping the monitor"
+  fi
+}
+
+for i in $(seq 1 "$tries"); do
+  if check; then
+    echo "sotyware-uptime: $base is healthy (attempt $i)"
+    tell "" "healthy"
+    exit 0
+  fi
+  echo "sotyware-uptime: attempt $i of $tries: $reason"
+  [ "$i" -lt "$tries" ] && sleep "$wait"
+done
+echo "::error::sotyware-uptime: $base is not healthy: $reason"
+tell /fail "$reason"
+exit 1

@@ -1,0 +1,43 @@
+# Uptime check of the account service from outside (ADR-070): every 15
+# minutes, server/ops/sotyware-uptime asks https://accounts.sotyware.com/healthz
+# (DNS, firewall, Caddy, the certificate, the service and its database) and
+# fails when it stays unhealthy for three tries a minute apart. A failed
+# scheduled run is mailed by GitHub to whoever last changed this schedule.
+#
+# Optional second alarm: with the repository secret SOTYWARE_UPTIME_PING_URL
+# (a healthchecks.io check, period 15 minutes) each run pings it, so an
+# alert also comes when GitHub stops running the schedule
+# (docs/development/server-setup.md#16-uptime-monitoring). The ping URL can
+# only send pings; nothing here can change the service.
+#
+# GitHub may start scheduled runs late under load, and turns the schedule
+# off after 60 days without activity in the repository (it mails first).
+name: uptime
+
+on:
+  schedule:
+    # Off the hour, when GitHub's scheduler is busiest.
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  healthz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: server/ops
+      - name: check the account service
+        env:
+          # The same service as PRODUCTION_SERVER in src-tauri/src/account/mod.rs.
+          SERVICE: https://accounts.sotyware.com
+          SOTYWARE_UPTIME_PING_URL: ${{ secrets.SOTYWARE_UPTIME_PING_URL }}
+        run: bash server/ops/sotyware-uptime "$SERVICE"

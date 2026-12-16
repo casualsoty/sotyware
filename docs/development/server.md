@@ -106,6 +106,21 @@ at the server, but every enrolled device keeps its synced configuration
 locally and re-uploads it on its next sync (its revision is newer than the
 restored one). Accounts registered after the backup must register again.
 
+## Uptime monitoring
+
+Every 15 minutes `.github/workflows/uptime.yml` runs
+`server/ops/sotyware-uptime` from a GitHub runner (ADR-070): `GET
+/healthz` over HTTPS must answer `status` and `database` ok, and the
+certificate must stay valid 14 more days (Caddy renews 30 days before
+expiry). A failure is tried three times a minute apart, so a restart or a
+deploy does not alert. A failed run is mailed by GitHub to whoever last
+changed the workflow's schedule; with the repository secret
+`SOTYWARE_UPTIME_PING_URL` each run also pings a healthchecks.io check,
+which alerts as well when the runs stop
+([server-setup.md](server-setup.md#16-uptime-monitoring)). It sees what a
+user's computer sees (DNS, firewall, Caddy, the service, SQLite), not
+disk space, memory or the mail relay.
+
 ## Data retention and deletion
 
 | Data | Kept until |

@@ -197,7 +197,7 @@ src-tauri/               tauri.conf.json, capabilities/, Cargo.toml, pricing/, p
 server/                  account service (own crate and lock file)
 scripts/                 release and isolation guards, release tools, icons, recovery tool
 tests/desktop/           desktop drivers (Linux virtual display, Windows real and private desktop, Cloud Storage, autoclicker, overlay)
-.github/workflows/       ci.yml, macos.yml, isolation-guard.yml (automatic); release.yml, release-build.yml, desktop-*.yml (manual)
+.github/workflows/       ci.yml, macos.yml, isolation-guard.yml (automatic); uptime.yml (every 15 min); release.yml, release-build.yml, desktop-*.yml (manual)
 docs/                    architecture/, development/, status/, user/
 ```
 

@@ -16,6 +16,7 @@ Where things are. Generated and ignored paths are listed in
 │       ├── ci.yml            Automatic headless CI (Linux + Windows): check, build, rfd patch guard, guard self-tests, fmt, clippy (default and test-profile build), test:headless; also called by release.yml
 │       ├── macos.yml         Automatic (pull request to / push to main), manual or called by release.yml: macOS Apple Silicon and Intel, each natively on its own runner: job "macOS tests" (headless checks and tests, Keychain round trip in a throwaway keychain; no secret); with package: true job "macOS package" in the macos-signing environment (.app/.dmg, signing and notarization when the Apple secrets exist) (ADR-037, ADR-039)
 │       ├── release.yml       Tag vX.Y.Z, or manual (a dry run by default, any branch): version, repository and key checks, ci.yml, Windows/Linux/macOS builds, then rehearse (dry run: throwaway key) or publish (environment release, the only job with the update key: signs, writes latest.json, publishes this repository's draft → pre-release → verified → latest with GITHUB_TOKEN) (ADR-036, ADR-039)
+│       ├── uptime.yml        Scheduled every 15 minutes, or manual: server/ops/sotyware-uptime against https://accounts.sotyware.com; a failure is mailed by GitHub, and pings healthchecks.io with the secret SOTYWARE_UPTIME_PING_URL (ADR-070)
 │       ├── isolation-guard.yml  Automatic for changes to tests/desktop/** or the guard (which ci.yml skips): desktop isolation guard, its self-test, the Python profile helpers' tests
 │       ├── desktop-virtual.yml           Manual: Linux virtual-display test (Xvfb + openbox)
 │       ├── desktop-windows-isolated.yml  Manual, experimental: Windows private-desktop test
@@ -131,6 +132,7 @@ Where things are. Generated and ignored paths are listed in
 │   ├── src/security.rs       Argon2id, random tokens/codes/ids, SHA-256 storage of secrets, constant-time comparison, rate limits, lockout
 │   ├── ops/sotyware-backup   Hourly backup script for the VM (ADR-047): online backup, age encryption, SigV4 PUT to Backblaze B2 through curl, ETag check, local pruning, monitor ping; ops/sotyware-backup.service and .timer: its systemd units
 │   ├── ops/sotyware-deploy   Installs the service binary release.yml sends over SSH (ADR-061): checks, backup, database copy, install, /healthz, rollback; ops/sotyware-deploy.test.sh: its self-test in a disposable container (ci.yml)
+│   ├── ops/sotyware-uptime   The outside check uptime.yml runs (ADR-070): /healthz with the database ok and the certificate valid 14 more days, three tries, healthchecks.io ping; ops/sotyware-uptime.test.sh: its self-test with stubs (ci.yml)
 │   ├── tests/api.rs          The API over HTTP in process (fresh database, controllable clock)
 │   └── tests/mail.rs         Mail delivery against an SMTP server in the test process (sent, retried, dropped; a registration code by mail)
 ├── scripts/

@@ -498,7 +498,9 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `server/ops/sotyware-backup` (ADR-047): hourly age-encrypted copies to a
   Backblaze B2 bucket with Object Lock, running on the VM since
   2026-11-17; each release installs the service first through
-  `release.yml`'s `server` job and `server/ops/sotyware-deploy` (ADR-061)
+  `release.yml`'s `server` job and `server/ops/sotyware-deploy` (ADR-061);
+  `.github/workflows/uptime.yml` checks it from outside every 15 minutes
+  with `server/ops/sotyware-uptime` (ADR-070)
   ([server.md](docs/development/server.md),
   [server-setup.md](docs/development/server-setup.md)).
 

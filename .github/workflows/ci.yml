@@ -231,3 +231,5 @@ jobs:
         run: cargo test --locked
       - name: The deploy script (server/ops/sotyware-deploy), in a disposable container
         run: docker run --rm -v "$PWD/server/ops:/ops:ro" debian:bookworm-slim bash /ops/sotyware-deploy.test.sh
+      - name: The uptime check (server/ops/sotyware-uptime), with stubs
+        run: bash server/ops/sotyware-uptime.test.sh

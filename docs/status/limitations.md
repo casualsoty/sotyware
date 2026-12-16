@@ -831,8 +831,13 @@ server only; no real provider was asked.
 
 - **One free VM, no redundancy** (ADR-045): a Google Cloud e2-micro (1 GB
   of memory, 1 GB swap) in `us-east1`, so account data are stored in the
-  US. No monitoring or alerting; if the VM stops, nobody can sign in or
-  sync (local storage accounts, backups and folder syncs keep working).
+  US. If the VM stops, nobody can sign in or sync (local storage
+  accounts, backups and folder syncs keep working).
+- **Uptime is checked from outside every 15 minutes** (ADR-070), so an
+  outage can last up to about half an hour before the mail, longer when
+  GitHub starts scheduled runs late; disk space, memory and the mail relay
+  are not watched. The healthchecks.io second alarm needs its secret set
+  by hand ([server-setup.md](../development/server-setup.md#16-uptime-monitoring)).
 - **Off-host backups** (ADR-047, running since 2026-11-17): hourly, so up
   to an hour of changes can be lost; losing the age private key makes
   every backup unreadable; deleted accounts stay in backups for up to 31

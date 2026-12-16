@@ -159,6 +159,23 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Uptime monitoring of the account service (2026-12-16)
+
+`.github/workflows/uptime.yml` checks `https://accounts.sotyware.com`
+every 15 minutes through `server/ops/sotyware-uptime` (ADR-070). Run on
+native Ubuntu 26.04: its self-test `server/ops/sotyware-uptime.test.sh`
+(17 checks: healthy, down once then healthy, down three times, the
+database not ok, another answer, an expiring certificate, the
+healthchecks.io pings and that the ping URL is never printed, plain HTTP
+refused), which also failed as it should with the database check or the
+ping URL's secrecy broken on purpose; `shellcheck` and `actionlint`
+(clean); and the script against the real service: healthy, a host that
+does not exist (not healthy after its tries), and a 400-day certificate
+threshold (not healthy: the certificate is a Let's Encrypt one of 90
+days). Not run yet: the workflow on GitHub (its first scheduled run
+follows the push), GitHub's failure mail, the healthchecks.io secret (not
+set).
+
 ### The sync-after-a-change test no longer depends on the runner's speed (2026-12-16)
 
 `account::tests::a_change_syncs_by_itself_shortly_after_once_for_a_burst`

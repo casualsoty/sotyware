@@ -4092,3 +4092,38 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   still signed in when the deletion is carried out finds its session
   ended, as after a revocation. A deletion asked of the operator by email
   (privacy notice) is not bound by the week.
+
+## ADR-070: The account service is checked from outside by a scheduled GitHub workflow
+
+- **Status:** accepted, 2026-12-16.
+- **Context:** the service runs on one VM with no redundancy (ADR-045),
+  and nothing noticed when it stopped answering: the backup monitor
+  (ADR-047) only sees the backups, from the VM itself. An outage, an
+  expired certificate or a broken DNS record would reach the maintainer
+  only through a user.
+- **Decision:** `.github/workflows/uptime.yml` runs every 15 minutes (and
+  by hand) on a GitHub runner, outside Google Cloud, and calls
+  `server/ops/sotyware-uptime`: `GET /healthz` over HTTPS with the
+  certificate verified must answer `status` and `database` ok (the
+  handler queries SQLite), and the certificate must stay valid 14 more
+  days (Caddy renews at 30, so fewer means its renewal fails). A failure
+  is tried three times a minute apart, longer than a deploy's restart
+  (ADR-061). A failed scheduled run is mailed by GitHub. With the
+  repository secret `SOTYWARE_UPTIME_PING_URL`, each run also pings a
+  healthchecks.io check (the same free account as the backups), on
+  failure its `/fail` with the reason, so an alert also comes when GitHub
+  stops running the schedule. The script has a self-test with stubs in
+  `ci.yml`'s account service job.
+- **Rejected:** a check on the VM (would not see DNS, the firewall, Caddy
+  or the VM being gone); a hosted uptime service such as UptimeRobot (a
+  new account and another party for the one-person operation, while
+  GitHub and healthchecks.io are already used; checks every 5 minutes
+  would be its only gain); Google Cloud Monitoring uptime checks (billed
+  beyond a free quota and alerting tied to the same provider as the VM).
+- **Consequences:** an outage is reported after up to about half an hour
+  (15-minute schedule plus the retries; GitHub may start scheduled runs
+  late). The healthchecks.io alarm needs its secret set by hand
+  ([server-setup.md](../development/server-setup.md#16-uptime-monitoring)).
+  Disk space, memory and the mail relay stay unwatched. A public
+  repository's schedule stops after 60 days without activity; the second
+  alarm catches that.
