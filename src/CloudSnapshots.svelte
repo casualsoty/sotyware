@@ -279,6 +279,13 @@
         sotyware knows of no snapshot feature in Hetzner Object Storage's API. A bucket with versioning switched on keeps
         older versions of changed and deleted files; for an independent copy, use a backup below.
       </p>
+    {:else if account.provider === "nas"}
+      <h3 class="section-title">NAS snapshots</h3>
+      <p class="small-text">
+        Snapshots your NAS takes of its own disks are made and restored on the NAS; sotyware does not see them. A NAS
+        is one device in one place: for an independent copy of this bucket, use a backup below into a bucket somewhere
+        else.
+      </p>
     {:else}
       <h3 class="section-title">Provider snapshots</h3>
       <p class="small-text">

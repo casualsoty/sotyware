@@ -4162,3 +4162,45 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   file name in sotyware's data folder. The privacy notice's announcement
   of 2026-12-10 now names the currency Coins and says it was called gold
   then; what syncs and when is unchanged.
+
+## ADR-072: A NAS on the local network is a provider profile that may use plain HTTP there
+
+- **Status:** accepted, 2026-12-16.
+- **Context:** the maintainer will use a UGREEN DXP2800 NAS and wants
+  Cloud Storage to treat it like Backblaze. sotyware speaks only S3
+  (ADR-016). No S3 server built into UGOS Pro was found; the NAS runs
+  Docker, where S3 servers such as MinIO or Garage run. Such a server is
+  reached at an IP address or a local name, usually over plain `http`,
+  which `check_endpoint` refused for anything but this machine, and
+  virtual-hosted addressing cannot work with an IP address.
+- **Decision:** a fourth profile, `nas` ("NAS on your network"): a custom
+  endpoint, path-style addressing, Amazon S3's limits and the same
+  capabilities as `s3-compatible` (the server is not known, so nothing is
+  established), and a new profile field `local_network`. With it, plain
+  `http` is accepted for a host on the local network
+  (`account::is_local_network_host`): a private or link-local IPv4
+  address (RFC 1918, RFC 3927), a unique-local or link-local IPv6
+  address, a name without a dot, or a name ending in `.local`,
+  `.home.arpa`, `.internal` or `.lan`. The name is not resolved. Every
+  other host still needs `https`, and the other profiles keep plain `http`
+  to this machine only. `https` uses the operating system's root
+  certificates as before, so a NAS's self-signed certificate works once
+  the system trusts it. A `local_network` profile gets no cost estimate
+  (usage only, "no storage bill"); the account form shows a LAN example
+  and a hint; the Snapshots tab says the NAS's own snapshots are made on
+  the NAS.
+- **Rejected:** allowing plain `http` to any host for `s3-compatible`
+  (signed requests and data in the clear across the internet); a switch
+  in the form to allow it (one more choice to get wrong, and a NAS is the
+  only case found); trusting a NAS's certificate inside sotyware
+  (certificate pinning UI, a second trust store beside the system's); a
+  UGREEN-specific profile (nothing in sotyware depends on the NAS's brand,
+  only on the S3 server it runs, which the user picks); allowing the
+  carrier-grade NAT range `100.64.0.0/10` that some VPNs use (also used
+  by ISPs between customers).
+- **Consequences:** on a home network files travel unencrypted; the
+  secret key itself is never sent (SigV4 signs with it). A local name
+  that the user's DNS points to a public address would also be accepted
+  over `http`. Nothing was run against a real NAS or a real MinIO or
+  Garage server; the user guide is [user/nas.md](../user/nas.md).
+

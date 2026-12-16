@@ -35,6 +35,7 @@ const PROVIDERS: ProviderInfo[] = [
     id: "backblaze-b2",
     name: "Backblaze B2",
     endpointRequired: false,
+    localNetwork: false,
     defaultRegion: "eu-central-003",
     knownRegions: [
       { id: "eu-central-003", location: "Amsterdam, NL" },
@@ -51,15 +52,27 @@ const PROVIDERS: ProviderInfo[] = [
     id: "hetzner",
     name: "Hetzner Object Storage",
     endpointRequired: false,
+    localNetwork: false,
     defaultRegion: "fsn1",
     knownRegions: [{ id: "fsn1", location: "Falkenstein, DE" }],
     versioning: "optional",
     capabilities: [],
   },
   {
+    id: "nas",
+    name: "NAS on your network",
+    endpointRequired: true,
+    localNetwork: true,
+    defaultRegion: "us-east-1",
+    knownRegions: [],
+    versioning: "unknown",
+    capabilities: [],
+  },
+  {
     id: "s3-compatible",
     name: "S3-compatible service",
     endpointRequired: true,
+    localNetwork: false,
     defaultRegion: "us-east-1",
     knownRegions: [],
     versioning: "unknown",
@@ -434,6 +447,23 @@ describe("adding an account", () => {
     // Secure inputs for both parts of the key.
     expect(credentialFields(root).map((i) => i.type)).toEqual(["password", "password"]);
     expect(credentialFields(root).every((i) => i.autocomplete === "off")).toBe(true);
+    expect(endpoint.getAttribute("placeholder")).toBe("https://s3.example.com");
+    expect(root.querySelector('[id$="-endpoint-hint"]')).toBeNull();
+  });
+
+  it("asks a NAS for its address on the local network (ADR-072)", async () => {
+    const root = await render();
+    await click(root, "Add account");
+    const select = field(root, "Provider");
+    select.value = "nas";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    flushSync();
+    const endpoint = field(root, "Endpoint");
+    expect(endpoint.required).toBe(true);
+    expect(endpoint.getAttribute("placeholder")).toBe("http://192.168.1.20:9000");
+    expect(field(root, "Region").value).toBe("us-east-1");
+    const hint = root.querySelector(`#${endpoint.getAttribute("aria-describedby") ?? "none"}`);
+    expect(text(hint)).toContain("only for an address on your own network");
   });
 
   it("says what the chosen provider guarantees, with the evidence", async () => {

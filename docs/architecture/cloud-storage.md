@@ -52,7 +52,7 @@ AccountConfig (no secret) ──resolve()──▶ ResolvedAccount ──┐
 
 | Piece | What it is |
 | --- | --- |
-| `ProviderProfile` (`provider.rs`) | **Data, not code**: endpoint rule, addressing style, SDK checksum policy, documented transfer limits, capabilities (versioning, Object Lock), known regions, documentation URL. Profiles: `backblaze-b2`, `hetzner`, `s3-compatible` (custom endpoint). |
+| `ProviderProfile` (`provider.rs`) | **Data, not code**: endpoint rule, addressing style, SDK checksum policy, documented transfer limits, capabilities (versioning, Object Lock), known regions, documentation URL. Profiles: `backblaze-b2`, `hetzner`, `nas` (a NAS on the local network, custom endpoint, ADR-072), `s3-compatible` (custom endpoint). |
 | `AccountConfig` (`account.rs`) | One set of credentials at one provider: `id` (kebab-case, stable), `label`, `provider`, `region`, optional `endpoint` and `path_style` overrides, the `buckets` it may use, `max_concurrent_transfers`. **No secret.** `resolve()` validates it and computes the endpoint. |
 | `Accounts` (`account.rs`) | The set of accounts and their one `CredentialStore`: `add(config, credentials)`, `update(config)`, `set_credentials(id, credentials)`, `has_credentials(id)`, `remove(id)` (also deletes the credentials), list, and `connect(id)`, which loads the credentials and creates and caches one `S3Store` per account. Order and failure handling: [Credentials](#credentials). |
 | `AccountStore` trait / `SqliteAccountStore` | `load`, `save`, `remove`. SQLite in `cloud-accounts.sqlite3` (tables `storage_accounts`, `storage_account_buckets`; `ACCOUNT_MIGRATIONS`, `PRAGMA user_version`), using the same open/check/migrate code as the preferences database. Schema has no column for a secret. |
@@ -94,7 +94,13 @@ core logic would not change.
   use a stall timeout instead (60 s without body bytes taken and without a
   response; below).
 - **Plain HTTP** is refused except for `localhost`/`127.0.0.1`/`::1` (the test
-  server); an endpoint is `scheme://host[:port]` only.
+  server) and, for the `nas` profile (`local_network`, ADR-072), a host on
+  the local network: a private or link-local IPv4 or IPv6 address, a name
+  without a dot or ending in `.local`, `.home.arpa`, `.internal` or `.lan`
+  (`account::is_local_network_host`, not resolved). An endpoint is
+  `scheme://host[:port]` only. The `nas` profile gets no cost estimate
+  (usage only) and the form shows a LAN example
+  ([user guide](../user/nas.md)).
 - **Bucket allow-list:** if an account lists buckets, any operation on another
   bucket is refused before a request is sent.
 
@@ -527,7 +533,7 @@ by `kind` and shows `message` as the detail.
 
 - **Add:** the form asks for provider, name, bucket, region (pre-filled with
   the provider's first known region, suggestions from the profile; `us-east-1`
-  for a generic service), endpoint (required only for `s3-compatible`,
+  for a generic service), endpoint (required only for `nas` and `s3-compatible`,
   otherwise an optional override) and the key pair in two password inputs.
   Rust trims the inputs, generates the id from the name (`Photos` →
   `photos`, the next one `photos-2`), validates, stores the credentials,

@@ -114,6 +114,9 @@ export interface ProviderInfo {
   name: string;
   /** No regional endpoint: the account must give one. */
   endpointRequired: boolean;
+  /** A server on the user's own network, such as a NAS (ADR-072): plain
+   * `http` is accepted for local addresses, and nothing is billed. */
+  localNetwork: boolean;
   defaultRegion: string;
   knownRegions: RegionInfo[];
   /** `always`, `optional` or `unknown`. */
@@ -409,6 +412,7 @@ export function parseProvider(value: unknown): ProviderInfo {
     typeof value["id"] !== "string" ||
     typeof value["name"] !== "string" ||
     typeof value["endpointRequired"] !== "boolean" ||
+    typeof value["localNetwork"] !== "boolean" ||
     typeof value["defaultRegion"] !== "string" ||
     !Array.isArray(value["knownRegions"]) ||
     typeof value["versioning"] !== "string" ||
@@ -437,6 +441,7 @@ export function parseProvider(value: unknown): ProviderInfo {
     id: value["id"],
     name: value["name"],
     endpointRequired: value["endpointRequired"],
+    localNetwork: value["localNetwork"],
     defaultRegion: value["defaultRegion"],
     knownRegions,
     versioning: value["versioning"],

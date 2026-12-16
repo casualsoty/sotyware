@@ -583,6 +583,22 @@ Design: [cloud-storage.md](../architecture/cloud-storage.md); providers:
 - **Dependencies:** `aws-sdk-s3` is held at 1.102.0 by `rust-version = 1.90`;
   `s3s` 0.12 needs the dev-only `digest` release-candidate pin.
 
+### A NAS on your network (ADR-072)
+
+- **Never run against a real NAS** or a real MinIO or Garage server: only
+  the endpoint rules, the profile and the form are tested (unit and
+  frontend tests). The maintainer's UGREEN DXP2800 is not set up yet.
+- **Plain `http` on the local network** sends files unencrypted across
+  it; the secret key is never sent. A local name is not resolved, so one
+  that the network's DNS points to a public address is accepted too.
+- **No certificate handling of its own**: a self-signed certificate on
+  the NAS is refused until the operating system trusts it.
+- **Not over a VPN's carrier-grade NAT addresses** (`100.64.0.0/10`, as
+  Tailscale gives) with plain `http`; use the NAS's local address through
+  the VPN, or `https`.
+- **The server's behaviour is unknown** to sotyware (same assumptions as
+  `s3-compatible`).
+
 ### Operation journal and recovery (ADR-030)
 
 - **Recovery is evidence-based, not automatic.** After a crash, interrupted

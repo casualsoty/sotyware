@@ -1063,6 +1063,7 @@ pub static CONDITIONAL_PROFILE: crate::cloud::provider::ProviderProfile = {
         limits: S3_COMPATIBLE.limits,
         capabilities,
         known_regions: &[],
+        local_network: false,
         documentation: S3_COMPATIBLE.documentation,
     }
 };

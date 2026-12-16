@@ -3529,6 +3529,16 @@ Any mode:
     the game was started through its launcher. Restore the snapshot into an
     empty folder: `install`, `documents`, `appdata` with the expected
     files.
+17. A NAS on the local network (ADR-072; an S3 server on a NAS or
+    another computer of the LAN, for example MinIO, with a bucket and a
+    key). Cloud Storage › Add account › "NAS on your network": the endpoint
+    shows `http://192.168.1.20:9000` and the hint about plain `http`.
+    With the server's `http://<LAN address>:<port>`: saved, Check
+    connection says connected; browse, upload a file, download it back
+    (verified). With `http://` and a public name: refused, "must use https
+    unless it is on your local network". Usage & costs: measured, "no
+    storage bill to estimate". The same `http://<LAN address>` under
+    "S3-compatible service": refused.
 
 ## Rules
 

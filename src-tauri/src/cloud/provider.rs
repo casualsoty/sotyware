@@ -216,6 +216,11 @@ pub struct ProviderProfile {
     pub limits: TransferLimits,
     pub capabilities: Capabilities,
     pub known_regions: &'static [KnownRegion],
+    /// A server on the user's own network, such as a NAS (ADR-072): plain
+    /// `http` is accepted for an endpoint on the local network (a private
+    /// address or a local name), not only on this machine, and nothing is
+    /// billed, so no cost is estimated.
+    pub local_network: bool,
     /// The official documentation the profile was written from.
     pub documentation: &'static str,
 }
@@ -277,6 +282,7 @@ pub const BACKBLAZE_B2: ProviderProfile = ProviderProfile {
             location: "Reston, US",
         },
     ],
+    local_network: false,
     documentation: "https://www.backblaze.com/docs/cloud-storage-s3-compatible-api",
 };
 
@@ -329,6 +335,7 @@ pub const HETZNER: ProviderProfile = ProviderProfile {
             location: "Helsinki, FI",
         },
     ],
+    local_network: false,
     documentation: "https://docs.hetzner.com/storage/object-storage/overview/",
 };
 
@@ -357,11 +364,33 @@ pub const S3_COMPATIBLE: ProviderProfile = ProviderProfile {
         presigned_get: S3,
     },
     known_regions: &[],
+    local_network: false,
     documentation: "https://docs.aws.amazon.com/AmazonS3/latest/API/Welcome.html",
 };
 
-/// Every provider sotyware supports.
-pub const PROVIDERS: &[&ProviderProfile] = &[&BACKBLAZE_B2, &HETZNER, &S3_COMPATIBLE];
+/// An S3 server on a NAS (or another computer) on the user's own network
+/// (ADR-072), such as MinIO or Garage in a container on a UGREEN, Synology
+/// or QNAP NAS. sotyware cannot know which server runs there, so it assumes
+/// what [`S3_COMPATIBLE`] assumes; the difference is that the endpoint may
+/// be plain `http` on the local network, and that there is no bill.
+pub const NAS: ProviderProfile = ProviderProfile {
+    id: "nas",
+    name: "NAS on your network",
+    endpoint: EndpointRule::Custom,
+    // A NAS is reached by an IP address or a local name, where
+    // virtual-hosted names (`bucket.192.168.1.20`) cannot resolve.
+    addressing: Addressing::Path,
+    sdk_checksums: SdkChecksums::WhenRequired,
+    limits: S3_LIMITS,
+    capabilities: S3_COMPATIBLE.capabilities,
+    known_regions: &[],
+    local_network: true,
+    documentation: "https://docs.aws.amazon.com/AmazonS3/latest/API/Welcome.html",
+};
+
+/// Every provider sotyware supports, in the order the account form offers
+/// them.
+pub const PROVIDERS: &[&ProviderProfile] = &[&BACKBLAZE_B2, &HETZNER, &NAS, &S3_COMPATIBLE];
 
 /// The profile with this id.
 pub fn profile(id: &str) -> Option<&'static ProviderProfile> {
@@ -448,5 +477,19 @@ mod tests {
             assert!(p.documentation.starts_with("https://"), "{}", p.id);
         }
         assert_eq!(S3_COMPATIBLE.endpoint, EndpointRule::Custom);
+    }
+
+    #[test]
+    fn only_the_nas_profile_is_on_the_local_network() {
+        let local: Vec<_> = PROVIDERS
+            .iter()
+            .filter(|p| p.local_network)
+            .map(|p| p.id)
+            .collect();
+        assert_eq!(local, ["nas"]);
+        assert_eq!(NAS.endpoint, EndpointRule::Custom);
+        assert_eq!(NAS.addressing, Addressing::Path);
+        // Nothing is established for a server sotyware does not know.
+        assert_eq!(NAS.capabilities, S3_COMPATIBLE.capabilities);
     }
 }

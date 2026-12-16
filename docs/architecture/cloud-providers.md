@@ -81,6 +81,15 @@ tests): `AbortMultipartUpload` and `ListMultipartUploads`. Nothing is verified
 at Hetzner. A run against sotyware's local test servers is never evidence for
 a provider.
 
+### A NAS on the local network (2026-12-16)
+
+The `nas` profile (ADR-072) is for an S3 server the user runs on a NAS,
+such as MinIO or Garage in a container on a UGREEN DXP2800 (no S3 server
+built into UGOS Pro was found). sotyware cannot know which server it is,
+so its capabilities are those of `s3-compatible`; it differs only in
+accepting plain `http` on the local network and in having no price list
+(nothing is billed). Nothing has been run against a real NAS.
+
 ## Cost estimate
 
 Assumptions:

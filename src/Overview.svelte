@@ -194,7 +194,7 @@
       {:else if accounts === null}
         <p class="muted small-text">Loading…</p>
       {:else if accounts.length === 0}
-        <p class="muted small-text">No storage accounts yet. Connect a bucket at Backblaze B2, Hetzner or another S3-compatible service.</p>
+        <p class="muted small-text">No storage accounts yet. Connect a bucket at Backblaze B2, Hetzner, a NAS on your network or another S3-compatible service.</p>
         <div class="card-foot">
           <button type="button" class="primary" onclick={onaddaccount}>Connect a bucket</button>
         </div>

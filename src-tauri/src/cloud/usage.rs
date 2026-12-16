@@ -457,7 +457,18 @@ fn group_key(info: &AccountInfo, scope: Option<AccountScope>) -> (String, Option
     }
 }
 
-fn scope_note(name: &str, scope: Option<AccountScope>, region: Option<&str>) -> String {
+/// Whether the provider is a server on the user's own network (ADR-072),
+/// which nothing bills.
+fn is_local_network(provider: &str) -> bool {
+    super::provider::profile(provider).is_some_and(|p| p.local_network)
+}
+
+fn scope_note(
+    name: &str,
+    provider: &str,
+    scope: Option<AccountScope>,
+    region: Option<&str>,
+) -> String {
     match (scope, region) {
         (Some(AccountScope::Region), Some(r)) => format!(
             "Assumes the {name} buckets in region {r} shown here belong to one {name} account, which has the free allowance once; buckets in several accounts each have their own."
@@ -465,6 +476,9 @@ fn scope_note(name: &str, scope: Option<AccountScope>, region: Option<&str>) -> 
         (Some(AccountScope::Provider), _) => format!(
             "Assumes every {name} bucket shown here belongs to one {name} account, which pays the base price once; buckets in several accounts each pay it."
         ),
+        _ if is_local_network(provider) => {
+            format!("{name}: your own hardware, so usage only, no estimate.")
+        }
         _ => format!("{name} has no price list in sotyware: usage only, no estimate."),
     }
 }
@@ -508,7 +522,7 @@ pub fn overview(
             estimate: None,
             pricing: price.as_ref().map(PricingInfo::from),
             no_estimate: None,
-            scope_note: scope_note(name, scope, region.as_deref()),
+            scope_note: scope_note(name, &info.provider, scope, region.as_deref()),
         });
         group.accounts.push(info.id.clone());
         if let Some(m) = &latest {
@@ -547,6 +561,14 @@ pub fn overview(
     }
     let mut costs: BTreeMap<String, f64> = BTreeMap::new();
     for group in groups.values_mut() {
+        if is_local_network(&group.provider) {
+            // A NAS is the user's own hardware (ADR-072): there is no bill.
+            group.no_estimate = Some(
+                "Kept on your own hardware: there is no storage bill to estimate; only the usage is shown."
+                    .into(),
+            );
+            continue;
+        }
         let Some(price) = pricing::for_provider(&group.provider) else {
             group.no_estimate = Some(format!(
                 "sotyware has no price list for {}; only the usage is shown.",

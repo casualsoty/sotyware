@@ -65,6 +65,9 @@ pub struct ProviderInfo {
     /// The account must give an endpoint (the provider has no regional rule).
     /// Otherwise an endpoint is an optional override.
     pub endpoint_required: bool,
+    /// A server on the user's own network (ADR-072): plain `http` is
+    /// accepted for local addresses.
+    pub local_network: bool,
     /// The region the form starts with.
     pub default_region: &'static str,
     pub known_regions: Vec<RegionInfo>,
@@ -92,6 +95,7 @@ pub fn providers() -> Vec<ProviderInfo> {
             id: p.id,
             name: p.name,
             endpoint_required: p.endpoint == EndpointRule::Custom,
+            local_network: p.local_network,
             default_region: p
                 .known_regions
                 .first()
@@ -1302,15 +1306,30 @@ mod tests {
             .iter()
             .map(|p| p["id"].as_str().unwrap())
             .collect();
-        assert_eq!(ids, ["backblaze-b2", "hetzner", "s3-compatible"]);
+        assert_eq!(ids, ["backblaze-b2", "hetzner", "nas", "s3-compatible"]);
         assert_eq!(list[0]["defaultRegion"], "eu-central-003");
         assert_eq!(list[0]["endpointRequired"], false);
         assert_eq!(
             list[0]["knownRegions"][0],
             serde_json::json!({"id": "eu-central-003", "location": "Amsterdam, NL"})
         );
+        assert_eq!(list[0]["localNetwork"], false);
         assert_eq!(list[1]["defaultRegion"], "fsn1");
-        let mut generic = list[2].clone();
+        assert_eq!(
+            (
+                &list[2]["name"],
+                &list[2]["endpointRequired"],
+                &list[2]["localNetwork"],
+                &list[2]["defaultRegion"]
+            ),
+            (
+                &serde_json::json!("NAS on your network"),
+                &serde_json::json!(true),
+                &serde_json::json!(true),
+                &serde_json::json!("us-east-1")
+            )
+        );
+        let mut generic = list[3].clone();
         let caps = generic
             .as_object_mut()
             .unwrap()
@@ -1322,6 +1341,7 @@ mod tests {
                 "id": "s3-compatible",
                 "name": "S3-compatible service",
                 "endpointRequired": true,
+                "localNetwork": false,
                 "defaultRegion": "us-east-1",
                 "knownRegions": [],
                 "versioning": "unknown"

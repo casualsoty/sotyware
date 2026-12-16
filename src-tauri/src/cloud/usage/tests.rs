@@ -627,3 +627,22 @@ fn the_page_receives_this_shape() {
             "measurement": null, "error": null, "cancelled": false, "saveError": "disk full" })
     );
 }
+
+#[test]
+fn a_nas_is_measured_but_never_estimated() {
+    let accounts = vec![info("home", "nas", "NAS on your network", "us-east-1", "b")];
+    let mut ms = HashMap::new();
+    ms.insert("home".to_owned(), vec![measured("home", "b", 40 * GB, 2)]);
+    let o = overview(&accounts, &ms, &HashMap::new());
+    assert_eq!(o.groups.len(), 1);
+    let g = &o.groups[0];
+    assert_eq!((g.measured, g.stored_bytes), (1, 40 * GB));
+    assert!(g.estimate.is_none() && g.pricing.is_none());
+    assert!(
+        g.no_estimate
+            .as_deref()
+            .unwrap()
+            .contains("no storage bill")
+    );
+    assert!(g.scope_note.contains("your own hardware"));
+}

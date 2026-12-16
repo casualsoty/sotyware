@@ -63,8 +63,9 @@ does not work is in [limitations.md](status/limitations.md).
   is left untouched and defaults are used.
 - **Cloud storage** ([cloud-storage.md](architecture/cloud-storage.md),
   [cloud-providers.md](architecture/cloud-providers.md), ADR-016 to
-  ADR-022, ADR-029): storage accounts at Backblaze B2, Hetzner or any
-  S3-compatible service, one bucket each; keys only in the OS credential
+  ADR-022, ADR-029): storage accounts at Backblaze B2, Hetzner, a NAS on the local network
+  (an S3 server on it, plain `http` accepted there, ADR-072,
+  [user guide](user/nas.md)) or any S3-compatible service, one bucket each; keys only in the OS credential
   store (Windows Credential Manager, macOS login keychain, Linux Secret
   Service; no fallback, ADR-017), never returned to the page; connection
   check (`HeadBucket`, never `ListBuckets`), also once per account at

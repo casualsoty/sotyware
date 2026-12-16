@@ -181,10 +181,22 @@
         type="url"
         bind:value={endpoint}
         required={profile?.endpointRequired ?? false}
-        placeholder={profile?.endpointRequired ? "https://s3.example.com" : "Default for the region"}
+        placeholder={profile?.localNetwork
+          ? "http://192.168.1.20:9000"
+          : profile?.endpointRequired
+            ? "https://s3.example.com"
+            : "Default for the region"}
         spellcheck="false"
         autocomplete="off"
+        aria-describedby={profile?.localNetwork ? `${idPrefix}-endpoint-hint` : undefined}
       />
+      {#if profile?.localNetwork}
+        <p class="hint" id="{idPrefix}-endpoint-hint">
+          The address and port of the S3 server on your NAS, for example <code>http://192.168.1.20:9000</code> or
+          <code>https://nas.local:9000</code>. Plain <code>http</code> is accepted only for an address on your own
+          network; use <code>https</code> when the NAS is reached over the internet.
+        </p>
+      {/if}
     </div>
 
     {#if editing}

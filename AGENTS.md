@@ -207,7 +207,8 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   ([ADR-015](docs/architecture/decisions.md#adr-015-feature-preferences-are-stored-in-sqlite-behind-a-narrow-store-trait)).
 - **Cloud storage:**
   `src-tauri/src/cloud/`: provider profiles as data (`backblaze-b2`,
-  `hetzner`, `s3-compatible`), accounts without secrets (`AccountConfig`,
+  `hetzner`, `nas`: an S3 server on a NAS on the local network, plain
+  `http` accepted there, ADR-072, `s3-compatible`), accounts without secrets (`AccountConfig`,
   `Accounts`, `AccountStore`; SQLite `cloud-accounts.sqlite3` in
   `storage.rs`), credentials by account id in the OS credential store only
   (`CredentialStore` trait, `OsCredentialStore` in `cloud/keyring.rs`:

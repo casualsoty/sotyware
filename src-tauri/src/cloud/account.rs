@@ -126,10 +126,50 @@ pub fn is_valid_bucket_name(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '.')
 }
 
+/// Whether `host` (as written in an endpoint URL, IPv6 without brackets) is
+/// on the user's own network (ADR-072): a private or link-local address
+/// (RFC 1918, RFC 3927, unique-local and link-local IPv6), a name in a
+/// domain set aside for local networks (`.local` for mDNS, `.home.arpa`
+/// from RFC 8375, `.internal` reserved by ICANN, `.lan` that home routers
+/// hand out), or a name without a dot (resolved by the local network's
+/// DNS). The name is not resolved: what a local name points to is the
+/// user's network's business.
+pub(crate) fn is_local_network_host(host: &str) -> bool {
+    use std::net::{Ipv4Addr, Ipv6Addr};
+    if let Ok(v4) = host.parse::<Ipv4Addr>() {
+        return v4.is_private() || v4.is_link_local() || v4.is_loopback();
+    }
+    if let Ok(v6) = host.parse::<Ipv6Addr>() {
+        return v6.is_unique_local() || v6.is_unicast_link_local() || v6.is_loopback();
+    }
+    let host = host.to_ascii_lowercase();
+    let label_ok = |l: &str| {
+        !l.is_empty()
+            && l.len() <= 63
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    };
+    if host.is_empty() || !host.split('.').all(label_ok) {
+        return false;
+    }
+    // A name of digits and dots only that did not parse as an address is
+    // not a name (`192.168.1`).
+    if host.chars().all(|c| c.is_ascii_digit() || c == '.') {
+        return false;
+    }
+    !host.contains('.')
+        || [".local", ".home.arpa", ".internal", ".lan"]
+            .iter()
+            .any(|suffix| host.ends_with(suffix))
+}
+
 /// Checks an endpoint URL: `https://host[:port]` with nothing after the host.
-/// Plain `http` only for the local machine (a test server), never across a
-/// network, where it would send signed requests and data in the clear.
-fn check_endpoint(url: &str) -> Result<(), ConfigError> {
+/// Plain `http` only for the local machine (a test server), or, for a
+/// provider on the local network (a NAS, ADR-072), a host on that network;
+/// never across the internet, where it would send signed requests and data
+/// in the clear.
+fn check_endpoint(url: &str, local_network: bool) -> Result<(), ConfigError> {
     let (scheme, rest) = url
         .split_once("://")
         .ok_or_else(|| ConfigError::new(format!("endpoint '{url}' has no scheme")))?;
@@ -147,6 +187,11 @@ fn check_endpoint(url: &str) -> Result<(), ConfigError> {
     match scheme {
         "https" => Ok(()),
         "http" if matches!(host, "localhost" | "127.0.0.1" | "::1") => Ok(()),
+        "http" if local_network && is_local_network_host(host) => Ok(()),
+        "http" if local_network => Err(ConfigError::new(format!(
+            "endpoint '{url}' must use https unless it is on your local network \
+             (a private address such as 192.168.1.20, or a name such as nas.local)"
+        ))),
         "http" => Err(ConfigError::new(format!(
             "endpoint '{url}' must use https (plain http only on this machine)"
         ))),
@@ -181,7 +226,7 @@ impl AccountConfig {
         }
         let endpoint_url = match (&self.endpoint, profile.endpoint) {
             (Some(url), _) => {
-                check_endpoint(url)?;
+                check_endpoint(url, profile.local_network)?;
                 url.trim_end_matches('/').to_owned()
             }
             (None, EndpointRule::Regional { prefix, suffix }) => {
@@ -601,6 +646,61 @@ mod tests {
         ] {
             c.endpoint = Some(url.into());
             assert_eq!(c.resolve().is_ok(), ok, "{url}");
+        }
+    }
+
+    #[test]
+    fn a_nas_may_use_plain_http_on_the_local_network_only() {
+        let mut c = AccountConfig::new("nas", "NAS", "nas", "us-east-1");
+        assert!(c.resolve().is_err(), "a NAS needs an endpoint");
+        for (url, ok) in [
+            ("http://192.168.1.20:9000", true),
+            ("http://10.0.0.5:9000", true),
+            ("http://172.16.4.2:9000", true),
+            ("http://172.31.255.1", true),
+            ("http://169.254.10.10:9000", true),
+            ("http://[fd12:3456::20]:9000", true),
+            ("http://[fe80::1]:9000", true),
+            ("http://nas.local:9000", true),
+            ("http://DXP2800.local:9000", true),
+            ("http://nas.home.arpa:9000", true),
+            ("http://nas.internal", true),
+            ("http://nas.lan:9000", true),
+            ("http://nas:9000", true),
+            ("http://localhost:9000", true),
+            ("https://nas.example.com:9000", true),
+            ("https://203.0.113.7:9000", true),
+            ("http://203.0.113.7:9000", false),
+            ("http://172.32.0.1:9000", false),
+            ("http://8.8.8.8", false),
+            ("http://[2001:db8::1]:9000", false),
+            ("http://nas.example.com:9000", false),
+            ("http://nas.local.example.com", false),
+            ("http://192.168.1", false),
+            ("http://nas.local/bucket", false),
+        ] {
+            c.endpoint = Some(url.into());
+            assert_eq!(c.resolve().is_ok(), ok, "{url}");
+        }
+        c.endpoint = Some("http://192.168.1.20:9000".into());
+        let r = c.resolve().unwrap();
+        assert_eq!(r.endpoint_url, "http://192.168.1.20:9000");
+        assert!(r.path_style, "a NAS is addressed by path");
+        c.endpoint = Some("http://nas.example.com".into());
+        assert!(
+            c.resolve()
+                .unwrap_err()
+                .to_string()
+                .contains("unless it is on your local network")
+        );
+    }
+
+    #[test]
+    fn other_providers_keep_plain_http_to_this_machine() {
+        for provider in ["s3-compatible", "hetzner", "backblaze-b2"] {
+            let mut c = AccountConfig::new("x", "X", provider, "fsn1");
+            c.endpoint = Some("http://192.168.1.20:9000".into());
+            assert!(c.resolve().is_err(), "{provider}");
         }
     }
 
