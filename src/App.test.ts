@@ -546,6 +546,18 @@ describe("shell navigation", () => {
     expect(root.querySelector("main h1")?.textContent).toBe("Cloud Storage");
   });
 
+  it("goes back to the Overview from sotyware's name in the sidebar", async () => {
+    const root = await render();
+    [...root.querySelectorAll<HTMLAnchorElement>("aside a")].find((a) => a.textContent?.trim() === "Backups")!.click();
+    await settle();
+    expect(root.querySelector("main h1")?.textContent).toBe("Backups");
+    const home = root.querySelector<HTMLAnchorElement>("aside [data-sidebar-home]")!;
+    expect(home.getAttribute("href")).toBe("#overview");
+    home.click();
+    await settle();
+    expect(root.querySelector("main h1")?.textContent).toBe("Overview");
+  });
+
   it("moves focus to the new page's title", async () => {
     const root = await render();
     [...root.querySelectorAll<HTMLAnchorElement>("aside a")].find((a) => a.textContent?.trim() === "Backups")!.click();
@@ -625,7 +637,7 @@ describe("the page's own title bar (ADR-040)", () => {
     expect(root.querySelector("[data-titlebar]")).toBeNull();
     expect(root.querySelector(".shell")?.classList.contains("custom-chrome")).toBe(false);
     // The name stays at the top of the sidebar.
-    expect(root.querySelector("aside .brand")?.textContent?.trim()).toBe("sotyware");
+    expect(root.querySelector("aside .brand")?.textContent?.replace(/\s+/g, " ").trim()).toBe("sotyware, Overview");
   });
 
   it("is not drawn when the window cannot be asked", async () => {
@@ -655,6 +667,19 @@ describe("the page's own title bar (ADR-040)", () => {
     [...root.querySelectorAll<HTMLAnchorElement>("aside a")].find((a) => a.textContent?.trim() === "Backups")!.click();
     await settle();
     expect(bar.querySelector(".page-title")?.textContent).toBe("Backups");
+  });
+
+  it("goes back to the Overview from the name in the title bar", async () => {
+    decorated = false;
+    const root = await render();
+    [...root.querySelectorAll<HTMLAnchorElement>("aside a")].find((a) => a.textContent?.trim() === "Backups")!.click();
+    await settle();
+    expect(root.querySelector("main h1")?.textContent).toBe("Backups");
+    const home = root.querySelector<HTMLButtonElement>("[data-titlebar] [data-titlebar-home]")!;
+    expect(home.textContent?.replace(/\s+/g, " ").trim()).toBe("sotyware, Overview");
+    home.click();
+    await settle();
+    expect(root.querySelector("main h1")?.textContent).toBe("Overview");
   });
 
   it("opens and closes the navigation overlay from its toggle", async () => {

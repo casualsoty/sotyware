@@ -254,6 +254,7 @@
       {mode}
       {sidebarOpen}
       ontogglesidebar={() => (sidebarOpen = !sidebarOpen)}
+      onhome={() => void navigate("overview")}
     />
   {/if}
   <aside class="sidebar" aria-label="Navigation">

@@ -159,6 +159,14 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### sotyware's name leads to the Overview (2026-12-16)
+
+The mark and name at the top of the sidebar (a link) and, on Windows, in
+the page's own title bar (a button, so outside the drag region) open the
+Overview. Run on native Ubuntu 26.04: `npm run check` and all 529
+frontend tests (new: the sidebar's link, the title bar's button). Not
+run: the app itself, Windows.
+
 ### Updates keep a deleted desktop shortcut deleted (2026-12-16)
 
 The MSI is built from `src-tauri/windows/main.wxs`, Tauri's template

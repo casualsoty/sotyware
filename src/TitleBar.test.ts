@@ -23,6 +23,7 @@ beforeEach(() => {
   maximized = false;
   fail = null;
   toggled = 0;
+  home = 0;
   mockWindows("main");
   mockIPC((cmd, payload) => {
     calls.push({ cmd, payload });
@@ -55,6 +56,9 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
+/** How often the name and mark were clicked. */
+let home = 0;
+
 async function render(props: Partial<{ title: string; mode: "tray" | "dashboard-only" | null; sidebarOpen: boolean }> = {}): Promise<HTMLElement> {
   const target = document.createElement("div");
   document.body.append(target);
@@ -65,6 +69,7 @@ async function render(props: Partial<{ title: string; mode: "tray" | "dashboard-
       mode: props.mode === undefined ? "tray" : props.mode,
       sidebarOpen: props.sidebarOpen ?? false,
       ontogglesidebar: () => (toggled += 1),
+      onhome: () => (home += 1),
     },
   });
   flushSync();
@@ -188,3 +193,16 @@ describe("the title bar", () => {
     expect(bar.classList.contains("inactive")).toBe(false);
   });
 });
+
+describe("the name and mark", () => {
+  it("lead to the Overview and are a button, outside the drag region", async () => {
+    const root = await render();
+    const brand = root.querySelector<HTMLButtonElement>("[data-titlebar-home]")!;
+    expect(brand.tagName).toBe("BUTTON");
+    expect(brand.getAttribute("type")).toBe("button");
+    brand.click();
+    flushSync();
+    expect(home).toBe(1);
+  });
+});
+

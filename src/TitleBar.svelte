@@ -21,9 +21,11 @@
     mode: "tray" | "dashboard-only" | null;
     sidebarOpen: boolean;
     ontogglesidebar: () => void;
+    /** The name and mark lead to the Overview. */
+    onhome: () => void;
   }
 
-  let { title, mode, sidebarOpen, ontogglesidebar }: Props = $props();
+  let { title, mode, sidebarOpen, ontogglesidebar, onhome }: Props = $props();
 
   let maximized = $state(false);
   let inactive = $state(false);
@@ -101,7 +103,10 @@
       aria-expanded={sidebarOpen}
       onclick={ontogglesidebar}><Icon name="sidebar" size={16} /></button
     >
-    <span class="brand"><Logo size={18} /><span class="name">sotyware</span></span>
+    <!-- A button, so it is not part of the drag region. -->
+    <button type="button" class="brand" title="Overview (Ctrl+1)" data-titlebar-home onclick={onhome}
+      ><Logo size={18} /><span class="name">sotyware</span><span class="visually-hidden">, Overview</span></button
+    >
   </div>
   <div class="middle">
     <span class="page-title">{title}</span>
@@ -165,6 +170,20 @@
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
+    padding: var(--space-1);
+    margin-left: calc(-1 * var(--space-1));
+    min-height: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: inherit;
+    font: inherit;
+    cursor: default;
+    border-radius: var(--radius-sm);
+  }
+
+  .brand:hover {
+    background: var(--titlebar-hover);
   }
 
   .name {

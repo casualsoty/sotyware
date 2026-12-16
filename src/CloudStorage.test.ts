@@ -311,7 +311,7 @@ describe("navigation", () => {
     expect(links.map((a) => a.textContent?.trim())).toEqual(["Overview", "Autoclicker", "Backups", "Cloud Storage", "Notes", "Volume Mixer"]);
     expect(links[0]?.getAttribute("aria-current")).toBe("page");
     const sidebar = [...root.querySelectorAll<HTMLAnchorElement>("aside a")].map((a) => a.textContent?.trim());
-    expect(sidebar).toEqual(["Overview", "Autoclicker", "Backups", "Cloud Storage", "Notes", "Volume Mixer", "Photos, Backblaze B2", "Account", "Settings"]);
+    expect(sidebar).toEqual(["sotyware, Overview", "Overview", "Autoclicker", "Backups", "Cloud Storage", "Notes", "Volume Mixer", "Photos, Backblaze B2", "Account", "Settings"]);
 
     links[3]?.click();
     flushSync();

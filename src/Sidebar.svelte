@@ -87,10 +87,11 @@
 
 <div class="sidebar-inner">
   {#if showBrand}
-    <div class="brand">
+    <!-- The name and mark lead to the Overview, as in most apps. -->
+    <a href="#overview" class="brand" title="Overview ({mod}1)" data-sidebar-home onclick={(e) => go(e, "overview")}>
       <Logo size={22} />
-      <span class="name">sotyware</span>
-    </div>
+      <span class="name">sotyware</span><span class="visually-hidden">, Overview</span>
+    </a>
   {/if}
 
   <!-- Links, not buttons: they switch sections and keep each page's
@@ -202,6 +203,14 @@
     align-items: center;
     gap: var(--space-2);
     padding: var(--space-1) var(--space-2) var(--space-4);
+    color: inherit;
+    text-decoration: none;
+    border-radius: var(--radius-sm);
+  }
+
+  .brand:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 
   .name {
