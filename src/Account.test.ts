@@ -24,6 +24,7 @@ function status(over: Partial<AccountStatus> = {}): AccountStatus {
     storageError: null,
     syncMore: true,
     syncMoreFromMs: Date.UTC(2027, 0, 2),
+    deletionDueMs: null,
     ...over,
   };
 }
@@ -264,15 +265,39 @@ describe("the Account page", () => {
     );
   });
 
-  it("deletes the account only after a confirmation with the password", async () => {
+  it("asks for the deletion only after a confirmation with the password, and says when it happens", async () => {
     current = status({ signedIn: true, email: "me@example.org", vaultAccess: "enrolled" });
+    const due = Date.UTC(2026, 11, 23, 14, 5);
+    answers["account_delete"] = () => {
+      current = { ...current, deletionDueMs: due };
+      return due;
+    };
     const root = await render();
     await click(root, "Delete account…");
-    expect(text(root.querySelector(".actions .confirm"))).toContain("storage accounts on your computers stay");
+    expect(text(root.querySelector(".actions .confirm"))).toContain("in 7 days");
+    expect(text(root.querySelector(".actions .confirm"))).toContain("Storage accounts on your computers stay");
     expect(button(root, "Delete account").disabled).toBe(true);
     type(root, "ac-delete", "a long enough passphrase");
     await click(root, "Delete account");
     expect(calls.find((x) => x.cmd === "account_delete")!.payload).toEqual({ password: "a long enough passphrase" });
+    expect(text(root.querySelector('[role="status"]'))).toContain("will be deleted on");
+    expect(root.querySelector('[data-account="deletion"]')).not.toBeNull();
+    expect(root.querySelector(".actions .confirm")).toBeNull();
+    expect([...root.querySelectorAll("button")].some((b) => text(b) === "Delete account…")).toBe(false);
+  });
+
+  it("shows a pending deletion asked for on any computer and cancels it", async () => {
+    current = status({ signedIn: true, email: "me@example.org", vaultAccess: "pending", deletionDueMs: Date.UTC(2026, 11, 23) });
+    answers["account_cancel_deletion"] = () => {
+      current = { ...current, deletionDueMs: null };
+      return null;
+    };
+    const root = await render();
+    expect(text(root.querySelector('[data-account="deletion"]'))).toContain("will be deleted on");
+    await click(root, "Cancel deletion");
+    expect(calls.some((x) => x.cmd === "account_cancel_deletion")).toBe(true);
+    expect(root.querySelector('[data-account="deletion"]')).toBeNull();
+    expect(text(root.querySelector('[role="status"]'))).toContain("deletion was cancelled");
   });
 });
 
@@ -281,5 +306,7 @@ describe("the account wrappers", () => {
     expect(parseStatus(status()).configured).toBe(true);
     expect(() => parseStatus({ ...status(), vaultAccess: "maybe" })).toThrow("invalid account status");
     expect(() => parseStatus({ ...status(), conflicts: [{ key: 1 }] })).toThrow("invalid conflict");
+    expect(parseStatus(status({ deletionDueMs: 5 })).deletionDueMs).toBe(5);
+    expect(() => parseStatus({ ...status(), deletionDueMs: "soon" })).toThrow("invalid account status");
   });
 });

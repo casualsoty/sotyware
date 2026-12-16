@@ -88,6 +88,7 @@
     "allow-account-change-password",
     "allow-account-reset-password",
     "allow-account-delete",
+    "allow-account-cancel-deletion",
     "allow-update-status",
     "allow-check-for-update",
     "allow-install-update",

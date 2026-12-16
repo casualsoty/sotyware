@@ -316,10 +316,17 @@ sessions; reset (`/v1/password/reset/request` → always `202`, code by mail;
 that was not reset — after a reset none remain enrolled, so the recovery key
 is required). The vault ciphertext is kept.
 
-**Delete account:** `DELETE /v1/account {password}` removes account, devices,
-tokens, wraps and vault immediately. Server backups keep them until they age
-out (retention documented in server.md). Local configuration on devices is
-kept (sync turns off).
+**Delete account** (ADR-069): `DELETE /v1/account {password, keyProof}`
+schedules the deletion 7 days later (`deletionDueMs`, `202`); the key proof
+is required once sync is set up, so only a computer holding the account key
+can ask, never a password or a mailbox alone. A second request keeps the
+first date. Until then the account works as before, every computer's Account
+page shows the date (`GET /v1/account` → `deletionDueMs`), and any signed-in
+computer can cancel it (`DELETE /v1/account/deletion`); the user is mailed
+at each step. The hourly purge (`db::purge`) then removes account, devices,
+tokens, wraps, vault and items. Server backups keep them until they age out
+(retention documented in server.md). Local configuration on devices is kept;
+a computer still signed in then finds its session ended.
 
 **Lost everything:** without the recovery key and without any enrolled
 device, the vault cannot be decrypted by anyone, including the operator. The

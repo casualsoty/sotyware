@@ -86,7 +86,8 @@ Only these, and never marketing:
 - a notice when a new computer signs in to your account;
 - your password reset code, when you ask for one;
 - a notice when your password is changed;
-- a notice when your account is deleted.
+- a notice when you ask to delete your account, when you cancel that,
+  and when your account is deleted.
 
 ### Who processes the information for us
 
@@ -113,7 +114,7 @@ We do not sell or share information about you with anyone else.
 
 | Information | Kept until |
 | --- | --- |
-| Your account, devices, sessions, vault and the encrypted key copies | you delete your account; then removed from the live database at once (its pages are overwritten) |
+| Your account, devices, sessions, vault and the encrypted key copies | you delete your account; then removed from the live database 7 days after you asked (its pages are overwritten). Until then you can cancel the deletion |
 | The same in backups | the backups expire: within 7 days on the server, and 31 days in the backup storage, where a lock prevents deletion for 30 days |
 | Expired or revoked sessions | a day after they expire |
 | Verification and reset codes | used, or 15 minutes |
@@ -129,8 +130,11 @@ storage accounts and backup jobs keep working there.
 - **See** your devices and remove (revoke) any of them on the Account
   page.
 - **Change** your password, or reset it with a code sent to your email.
-- **Delete** your account on the Account page. This removes your account,
-  devices and vault at once; backups expire as described above.
+- **Delete** your account on the Account page. Once sync is set up, only a
+  computer that holds your keys can ask for it. Your account, devices and
+  vault are removed 7 days later; until then the account keeps working,
+  every computer's Account page shows the date and you can cancel. Backups
+  expire as described above.
 - Under the GDPR, and similar laws where you live, you also have the
   right to **access** the information we hold about you and get a copy
   of it, to have it **corrected** or **erased**, to **restrict** or
@@ -214,7 +218,10 @@ anyone who does not turn it on.
    unlinking on one unlinks it on all. We cannot read it. Until then the
    link stays on the computer where you made it.
 
-Last changed: 2026-12-16, so that **Sync these too** also turns on
+Last changed: 2026-12-16, so that deleting an account takes effect 7
+days after you ask, with a chance to cancel, and only a computer that
+holds your keys can ask (from the version after 0.1.11; before it,
+deletion was immediate). Also 2026-12-16: so that **Sync these too** also turns on
 changes 3 and 4 early for that account (an account that had already
 turned it on syncs gold and the calendar link once a computer runs the
 version after 0.1.11). Before that: 2026-12-11, to list Google among the parties the app

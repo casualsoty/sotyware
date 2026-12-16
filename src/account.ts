@@ -29,6 +29,9 @@ export interface AccountStatus {
    * that once its user turned it on. */
   syncMore: boolean;
   syncMoreFromMs: number;
+  /** When a deletion asked for on any computer is carried out (ADR-069);
+   * null when none is pending or the service could not be asked. */
+  deletionDueMs: number | null;
 }
 
 export interface DeviceInfo {
@@ -81,7 +84,8 @@ export function parseStatus(value: unknown): AccountStatus {
     !Array.isArray(v["conflicts"]) ||
     !(v["lastSyncMs"] === null || typeof v["lastSyncMs"] === "number") ||
     typeof v["syncMore"] !== "boolean" ||
-    typeof v["syncMoreFromMs"] !== "number"
+    typeof v["syncMoreFromMs"] !== "number" ||
+    !(v["deletionDueMs"] === null || typeof v["deletionDueMs"] === "number")
   ) {
     throw invalid(w, value);
   }
@@ -105,6 +109,7 @@ export function parseStatus(value: unknown): AccountStatus {
     storageError: optS(w, v, "storageError"),
     syncMore: v["syncMore"],
     syncMoreFromMs: v["syncMoreFromMs"],
+    deletionDueMs: v["deletionDueMs"],
   };
 }
 
@@ -249,6 +254,17 @@ export async function confirmReset(email: string, code: string, newPassword: str
   await call("account_reset_password", { step: { stage: "confirm", email, code, newPassword } });
 }
 
-export async function deleteAccount(password: string): Promise<void> {
-  await call("account_delete", { password });
+/** Asks for the account's deletion (ADR-069); returns when the service
+ * carries it out, a week later. */
+export async function deleteAccount(password: string): Promise<number> {
+  const due = await call("account_delete", { password });
+  if (typeof due !== "number") {
+    throw invalid("deletion date", due);
+  }
+  return due;
+}
+
+/** Cancels a pending deletion of the account (ADR-069). */
+export async function cancelDeletion(): Promise<void> {
+  await call("account_cancel_deletion");
 }

@@ -139,7 +139,7 @@ state and the gold, no overwriting
 uploads (other than folder sync replacing the version it synced), ZIP downloads, permanent deletion of versions, content search, transfer queue UI or download history, no
 online-only (on-demand) files, selective folder sync, bandwidth limits or exclusion
 patterns, no background (periodic) sync of the sotyware account, no billing data from a provider, no custom Tauri events, no feature-management UI, no third-party
-plugins, and no custom command other than the 168 listed in
+plugins, and no custom command other than the 169 listed in
 [overview.md](../architecture/overview.md#components-and-boundaries).
 
 ## Validation matrix
@@ -158,6 +158,27 @@ about another.
 "Native Windows 2026-11-10" means it ran on the Windows 11 machine described below.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
+
+### Deleting an account needs the key proof and waits a week (2026-12-16)
+
+`DELETE /v1/account` now needs the key proof once sync is set up and
+schedules the deletion 7 days later; the hourly purge carries it out, and
+any signed-in computer can cancel it from the Account page (ADR-069,
+migration 4, command `account_cancel_deletion`). Run on native Ubuntu
+26.04 (Rust 1.100.1 in the `sotyware-rust-env` container, Node 24 on the
+host): in `server/`, `cargo fmt --check`, `cargo clippy --all-targets --
+-D warnings`, `cargo test` (46 passed; new: a password alone or a wrong
+proof refused, the date reported and never postponed, cancel from a
+computer that is not unlocked, nothing deleted a millisecond before the
+date, everything deleted at it, the three mails, an account without sync
+deleted with its password; the mail date format); in `src-tauri/`, the
+same three (988 passed, 35 ignored; new: the deletion asked, shown,
+cancelled and carried out against the service in process, a computer
+that is not unlocked refused); `npm run check` (0 errors, 0 warnings),
+Vitest (525; new: the confirmation, the date shown, the notice and
+**Cancel deletion**). Not run: the app itself, Windows, macOS, the
+deployed service (it still deletes at once until a release installs this
+version), an old client against the new service.
 
 ### Volume mixer without `pactl` (2026-12-16)
 

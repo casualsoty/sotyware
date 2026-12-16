@@ -540,6 +540,7 @@ pub fn run() {
             account::account_change_password,
             account::account_reset_password,
             account::account_delete,
+            account::account_cancel_deletion,
             updates::update_status,
             updates::check_for_update,
             updates::install_update,
@@ -1579,7 +1580,7 @@ mod tests {
         let cap = read_json("capabilities/default.json");
         assert_eq!(cap["windows"], serde_json::json!([DASHBOARD_LABEL]));
         // Widening the frontend's permissions is a design decision (ADR-013,
-        // ADR-014, ADR-018, ADR-019, ADR-020, ADR-022, ADR-030, ADR-031, ADR-032, ADR-033, ADR-035, ADR-036, ADR-040, ADR-041, ADR-043, ADR-049, ADR-050, ADR-052, ADR-058, ADR-063); update this test together with decisions.md. Hiding is granted
+        // ADR-014, ADR-018, ADR-019, ADR-020, ADR-022, ADR-030, ADR-031, ADR-032, ADR-033, ADR-035, ADR-036, ADR-040, ADR-041, ADR-043, ADR-049, ADR-050, ADR-052, ADR-058, ADR-063, ADR-069); update this test together with decisions.md. Hiding is granted
         // at runtime, in tray mode only (TRAY_MODE_CAPABILITY), and the window controls on Windows only
         // (title_bar::CAPABILITY).
         assert_eq!(
@@ -1667,6 +1668,7 @@ mod tests {
                 "allow-account-change-password",
                 "allow-account-reset-password",
                 "allow-account-delete",
+                "allow-account-cancel-deletion",
                 "allow-update-status",
                 "allow-check-for-update",
                 "allow-install-update",

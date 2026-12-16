@@ -25,6 +25,7 @@ function make(over: Partial<AccountStatus> = {}): AccountStatus {
     storageError: null,
     syncMore: true,
     syncMoreFromMs: Date.UTC(2027, 0, 2),
+    deletionDueMs: null,
     ...over,
   };
 }

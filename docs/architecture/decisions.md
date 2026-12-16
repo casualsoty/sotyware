@@ -4045,3 +4045,50 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   more to find its nodes. Run on real PipeWire 1.6.2 (Ubuntu 26.04, a
   Bluetooth headset and a `pw-play` stream) through the opt-in test
   ([status](../status/status.md#volume-mixer-without-pactl-2026-12-16)).
+
+## ADR-069: Deleting an account needs the key proof and is carried out a week later
+
+- **Status:** accepted, 2026-12-16. Changes part of ADR-032 and ADR-048.
+- **Context:** `DELETE /v1/account` asked only for the password, from any
+  signed-in session, and deleted at once. Anyone with the password, or
+  with the mailbox (through a password reset), could remove the vault and
+  every sync item at the service in one request; the computers keep their
+  local copies, but getting the account back meant a manual restore from
+  the service's backups. Everything else that changes the vault already
+  needs the key proof.
+- **Decision:** once sync is set up (`key_proof_hash` set), the request
+  must carry the key proof, so only a computer holding the account key
+  can ask; without one the service answers `403 key-proof-needed`, with
+  a wrong one `403 wrong-key`. An account without sync has nothing
+  encrypted to protect and still needs the password only. The service
+  then does not delete: it records `accounts.deletion_due_ms` (migration
+  4) at `DELETION_GRACE_MS`, 7 days, later and answers `202
+  {deletionDueMs}`; a second request keeps the first date. Until then the
+  account works as before, `GET /v1/account` reports the date, and any
+  signed-in session can cancel it with `DELETE /v1/account/deletion` (a
+  computer that is not unlocked too: keeping an account is never
+  harmful). The hourly purge (ADR-048) deletes the accounts that are due,
+  each with a mail and an `account-deleted` event; the request and the
+  cancellation are mailed and logged too (`deletion-requested`,
+  `deletion-cancelled`). On the desktop, `AccountService::delete` sends the
+  proof when this computer holds the key and returns the date, the
+  status carries `deletionDueMs`, the Account page shows a notice with
+  **Cancel deletion** on every computer of the account (new command
+  `account_cancel_deletion`), and nothing is cleared locally until the
+  account is gone.
+- **Rejected:** deleting at once with the proof only (a computer in the
+  wrong hands, or a slip, still loses everything at once); a cancel link
+  in the mail (the service has no web pages, and whoever reads the
+  mailbox could already reset the password); signing the computer out
+  when it asks (the cancel button would then need a new sign-in first);
+  making the grace period a setting (one rule is easier to explain in the
+  privacy notice).
+- **Consequences:** an account is removed from the live database up to 7
+  days and an hour after the request, and from the backups 31 days after
+  that; the privacy notice says so. Clients from before this decision
+  (`v0.1.2` to `v0.1.11`) cannot delete an account with sync set up (they
+  show the service's message to update) and, for one without, sign out
+  locally believing it deleted while the mail gives the date. A computer
+  still signed in when the deletion is carried out finds its session
+  ended, as after a revocation. A deletion asked of the operator by email
+  (privacy notice) is not bound by the week.

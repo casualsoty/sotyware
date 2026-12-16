@@ -871,6 +871,13 @@ server only; no real provider was asked.
   age out (31 days). Expired enrollments are not purged; they end with
   their account. Tested only in process; never run on the VM.
 
+- **A deletion waits a week** (ADR-069): an account is removed up to 7
+  days and an hour after the request (the purge runs hourly). Clients
+  before it (`v0.1.2` to `v0.1.11`) cannot delete an account with sync
+  set up, and for one without they sign out as if it were deleted at once
+  (the mail gives the date). Tested in process only; the deployed service
+  deletes at once until a release installs this version.
+
 ## Accounts on the desktop (ADR-032)
 
 - **Not usable in released versions yet:** `v0.1.0` and `v0.1.1` have no
@@ -938,6 +945,10 @@ server only; no real provider was asked.
 - **Tested with in-memory secret stores only;** the OS credential store
   path (`OsSecretStore`) shares the code of the storage credentials but
   was not run with account secrets on Windows or Linux.
+- **Deleting needs an unlocked computer once sync is set up** (ADR-069):
+  a computer that is signed in but not unlocked cannot ask; any signed-in
+  computer can cancel. One still signed in when the deletion is carried
+  out says its session ended; **Sign out** clears it.
 - **Losing the recovery key and every enrolled device** makes the vault
   unrecoverable by design; storage data is unaffected.
 

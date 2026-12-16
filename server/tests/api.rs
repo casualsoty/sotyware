@@ -995,7 +995,7 @@ async fn a_password_reset_keeps_the_vault_but_every_device_must_unlock_again() {
 }
 
 #[tokio::test]
-async fn deleting_an_account_removes_everything_at_once() {
+async fn deleting_an_account_needs_the_key_proof_and_waits_a_week() {
     let s = server("delete");
     s.register_verified("d@example.org", PW).await;
     let a = s.sign_in("d@example.org", PW, "desktop", KEY_A).await;
@@ -1007,26 +1007,103 @@ async fn deleting_an_account_removes_everything_at_once() {
         Some(json!({ "wrap": "rw", "newKeyProof": "proof" })),
     )
     .await;
-    let (st, _) = s
-        .call(
-            "DELETE",
-            "/v1/account",
-            Some(&at),
-            Some(json!({ "password": "not the password!!" })),
-        )
-        .await;
+    let delete = |body: Value| s.call("DELETE", "/v1/account", Some(&at), Some(body));
+    let (st, _) = delete(json!({ "password": "not the password!!", "keyProof": "proof" })).await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
+    // A password alone (a client before ADR-069, or someone who only has the
+    // password) is refused once sync is set up; so is a wrong proof.
+    let (st, b) = delete(json!({ "password": PW })).await;
+    assert_eq!(
+        (st, b["error"].as_str()),
+        (StatusCode::FORBIDDEN, Some("key-proof-needed"))
+    );
+    let (st, b) = delete(json!({ "password": PW, "keyProof": "guess" })).await;
+    assert_eq!(
+        (st, b["error"].as_str()),
+        (StatusCode::FORBIDDEN, Some("wrong-key"))
+    );
+    let due_of = || {
+        db::account_by_email(&s.state.db.lock().unwrap(), "d@example.org")
+            .unwrap()
+            .map(|a| a.deletion_due_ms)
+    };
+    assert_eq!(due_of(), Some(None));
+
+    let t0 = s.clock.load(Ordering::SeqCst);
+    let due = t0 + db::DELETION_GRACE_MS;
+    let (st, b) = delete(json!({ "password": PW, "keyProof": "proof" })).await;
+    assert_eq!(
+        (st, b["deletionDueMs"].as_i64()),
+        (StatusCode::ACCEPTED, Some(due))
+    );
+    let warned = |subject: &str| {
+        s.mails()
+            .iter()
+            .filter(|(t, sub, _)| t == "d@example.org" && sub == subject)
+            .count()
+    };
+    assert_eq!(warned("Your sotyware account will be deleted"), 1);
+    // The account keeps working and shows the date; asking again never
+    // postpones it nor mails again.
+    let (_, v) = s.call("GET", "/v1/account", Some(&at), None).await;
+    assert_eq!(v["deletionDueMs"].as_i64(), Some(due));
+    s.advance(1000);
+    let (_, b) = delete(json!({ "password": PW, "keyProof": "proof" })).await;
+    assert_eq!(b["deletionDueMs"].as_i64(), Some(due));
+    assert_eq!(warned("Your sotyware account will be deleted"), 1);
+
+    // Any signed-in computer can cancel it, even one never unlocked.
+    let other = s.sign_in("d@example.org", PW, "laptop", KEY_B).await;
     let (st, _) = s
         .call(
             "DELETE",
-            "/v1/account",
-            Some(&at),
-            Some(json!({ "password": PW })),
+            "/v1/account/deletion",
+            Some(&tok(&other, "accessToken")),
+            None,
         )
         .await;
     assert_eq!(st, StatusCode::NO_CONTENT);
+    assert_eq!(due_of(), Some(None));
+    assert_eq!(warned("Your sotyware account will not be deleted"), 1);
+    let (st, _) = s
+        .call("DELETE", "/v1/account/deletion", Some(&at), None)
+        .await;
+    assert_eq!(
+        st,
+        StatusCode::NO_CONTENT,
+        "nothing pending is not an error"
+    );
+    assert_eq!(warned("Your sotyware account will not be deleted"), 1);
+    s.advance(db::DELETION_GRACE_MS);
+    sotyware_server::purge_now(&s.state).await.unwrap();
+    assert!(
+        due_of().is_some(),
+        "a cancelled deletion is not carried out"
+    );
+
+    // Asked again, it is carried out by the purge once due, not before.
+    let t1 = s.clock.load(Ordering::SeqCst);
+    let again = s.sign_in("d@example.org", PW, "desktop", KEY_A).await;
+    let (st, _) = s
+        .call(
+            "DELETE",
+            "/v1/account",
+            Some(&tok(&again, "accessToken")),
+            Some(json!({ "password": PW, "keyProof": "proof" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::ACCEPTED);
+    s.clock
+        .store(t1 + db::DELETION_GRACE_MS - 1, Ordering::SeqCst);
+    let p = sotyware_server::purge_now(&s.state).await.unwrap();
+    assert_eq!(p.deleted_accounts, 0);
+    assert!(due_of().is_some());
+    s.advance(1);
+    let p = sotyware_server::purge_now(&s.state).await.unwrap();
+    assert_eq!(p.deleted_accounts, 1);
+    assert_eq!(due_of(), None);
+    assert_eq!(warned("Your sotyware account was deleted"), 1);
     let c = s.state.db.lock().unwrap();
-    assert!(db::account_by_email(&c, "d@example.org").unwrap().is_none());
     let n: i64 = c
         .query_row("SELECT count(*) FROM devices", [], |r| r.get(0))
         .unwrap();
@@ -1034,6 +1111,30 @@ async fn deleting_an_account_removes_everything_at_once() {
         .query_row("SELECT count(*) FROM sessions", [], |r| r.get(0))
         .unwrap();
     assert_eq!((n, m), (0, 0));
+}
+
+#[tokio::test]
+async fn an_account_without_sync_is_deleted_with_its_password_after_a_week() {
+    let s = server("delete-no-sync");
+    s.register_verified("n@example.org", PW).await;
+    let a = s.sign_in("n@example.org", PW, "desktop", KEY_A).await;
+    let (st, _) = s
+        .call(
+            "DELETE",
+            "/v1/account",
+            Some(&tok(&a, "accessToken")),
+            Some(json!({ "password": PW })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::ACCEPTED);
+    s.advance(db::DELETION_GRACE_MS);
+    let p = sotyware_server::purge_now(&s.state).await.unwrap();
+    assert_eq!(p.deleted_accounts, 1);
+    assert!(
+        db::account_by_email(&s.state.db.lock().unwrap(), "n@example.org")
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -1355,15 +1456,22 @@ async fn security_log_events_are_kept_a_year_and_a_deleted_accounts_for_31_days(
             Some(json!({ "password": PW })),
         )
         .await;
-    assert_eq!(st, StatusCode::NO_CONTENT);
+    assert_eq!(st, StatusCode::ACCEPTED);
+    let deleted_at = t0 + db::DELETION_GRACE_MS;
+    s.clock.store(deleted_at, Ordering::SeqCst);
+    let p = sotyware_server::purge_now(&s.state).await.unwrap();
+    assert_eq!(p.deleted_accounts, 1);
     let gone_events = events(&gone_id);
-    assert!(gone_events >= 4, "register, verified, sign-in, deleted");
+    assert!(
+        gone_events >= 5,
+        "register, verified, sign-in, deletion requested, deleted"
+    );
     s.clock
-        .store(t0 + db::DELETED_AUDIT_KEEP_MS, Ordering::SeqCst);
+        .store(deleted_at + db::DELETED_AUDIT_KEEP_MS, Ordering::SeqCst);
     sotyware_server::purge_now(&s.state).await.unwrap();
     assert_eq!(events(&gone_id), gone_events);
     s.clock
-        .store(t0 + db::DELETED_AUDIT_KEEP_MS + 1, Ordering::SeqCst);
+        .store(deleted_at + db::DELETED_AUDIT_KEEP_MS + 1, Ordering::SeqCst);
     let p = sotyware_server::purge_now(&s.state).await.unwrap();
     assert_eq!(p.audit_events, usize::try_from(gone_events).unwrap());
     assert_eq!(events(&gone_id), 0);
@@ -1551,10 +1659,12 @@ async fn sync_items_are_immutable_need_the_key_and_go_with_the_account() {
             "DELETE",
             "/v1/account",
             Some(&at),
-            Some(json!({ "password": PW })),
+            Some(json!({ "password": PW, "keyProof": "proof" })),
         )
         .await;
-    assert_eq!(st, StatusCode::NO_CONTENT);
+    assert_eq!(st, StatusCode::ACCEPTED);
+    s.advance(db::DELETION_GRACE_MS);
+    sotyware_server::purge_now(&s.state).await.unwrap();
     let c = s.state.db.lock().unwrap();
     let n: i64 = c
         .query_row("SELECT count(*) FROM items", [], |r| r.get(0))

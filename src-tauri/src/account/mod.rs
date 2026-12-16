@@ -163,6 +163,9 @@ pub struct AccountStatus {
     pub sync_more: bool,
     /// From when they sync for every account.
     pub sync_more_from_ms: i64,
+    /// When a deletion asked for is carried out (ADR-069); none pending, or
+    /// the service could not be asked, gives `None`.
+    pub deletion_due_ms: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -543,10 +546,12 @@ impl AccountService {
             Err(e) => (None, Some(e.message)),
         };
         let mut vault_access = "unknown".to_owned();
+        let mut deletion_due_ms = None;
         if state.is_some()
             && self.http.is_some()
             && let Ok((_, a)) = self.api("GET", "/v1/account", None).await
         {
+            deletion_due_ms = a["deletionDueMs"].as_i64();
             vault_access = match (a["device"]["state"].as_str(), a["syncSetUp"].as_bool()) {
                 (Some("enrolled"), _) => "enrolled".into(),
                 (_, Some(true)) => "pending".into(),
@@ -568,6 +573,7 @@ impl AccountService {
             storage_error: storage_error.or_else(|| self.config_error.clone()),
             sync_more: self.syncs_more(),
             sync_more_from_ms: self.sync_more_from.load(Ordering::SeqCst),
+            deletion_due_ms,
         }
     }
 
@@ -1066,20 +1072,33 @@ impl AccountService {
         Ok(())
     }
 
-    /// Deletes the account at the service. Local storage accounts stay.
-    pub async fn delete(&self, password: &str) -> Result<(), CommandError> {
-        self.signed_in()?;
-        self.api(
-            "DELETE",
-            "/v1/account",
-            Some(json!({ "password": password })),
-        )
-        .await?;
-        for name in [REFRESH, ACCOUNT_KEY] {
-            self.secrets.delete(name).map_err(secret_error)?;
+    /// Asks the service to delete the account (ADR-069): it is carried out a
+    /// week later, until then the account works as before and
+    /// [`cancel_deletion`](Self::cancel_deletion) keeps it. Once sync is set
+    /// up only a computer holding the account key may ask, so the key proof
+    /// is sent when this one has it. Returns when it is carried out. Local
+    /// storage accounts stay either way.
+    pub async fn delete(&self, password: &str) -> Result<i64, CommandError> {
+        let state = self.signed_in()?;
+        let mut body = json!({ "password": password });
+        if let Some(ak) = self.account_key()? {
+            body["keyProof"] = json!(crypto::key_proof(&ak, &state.account_id));
         }
-        *self.access.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        self.clear_local()
+        let (_, v) = self.api("DELETE", "/v1/account", Some(body)).await?;
+        v["deletionDueMs"].as_i64().ok_or_else(|| {
+            CommandError::new(
+                ErrorKind::Provider,
+                "the account service did not say when the account is deleted",
+            )
+        })
+    }
+
+    /// Cancels a deletion asked for on any computer (ADR-069).
+    pub async fn cancel_deletion(&self) -> Result<(), CommandError> {
+        self.signed_in()?;
+        self.api("DELETE", "/v1/account/deletion", None)
+            .await
+            .map(drop)
     }
 
     // --------------------------------------------------------------- sync
@@ -2426,9 +2445,15 @@ pub async fn account_reset_password(svc: S<'_>, step: ResetStep) -> Result<(), C
     }
 }
 
+/// Returns when the deletion is carried out (ADR-069).
 #[tauri::command]
-pub async fn account_delete(svc: S<'_>, password: String) -> Result<(), CommandError> {
+pub async fn account_delete(svc: S<'_>, password: String) -> Result<i64, CommandError> {
     svc.delete(&password).await
+}
+
+#[tauri::command]
+pub async fn account_cancel_deletion(svc: S<'_>) -> Result<(), CommandError> {
+    svc.cancel_deletion().await
 }
 
 #[cfg(test)]

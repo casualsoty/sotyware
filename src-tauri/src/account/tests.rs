@@ -700,10 +700,41 @@ async fn signing_out_and_deleting_the_account_keep_local_storage_accounts() {
             .contains_key("account-key")
     );
     assert_eq!(a.labels(), ["Photos"], "local configuration stays");
+    // Signed in again but not unlocked: no key proof, so no deletion.
     a.svc.sign_in(EMAIL, PW, "Desktop").await.unwrap();
-    a.svc.delete(PW).await.unwrap();
-    assert!(!a.svc.status().await.signed_in);
-    assert_eq!(a.labels(), ["Photos"]);
+    let e = a.svc.delete(PW).await.unwrap_err();
+    assert_eq!(e.kind, ErrorKind::AccessDenied, "{e:?}");
+    assert_eq!(a.svc.status().await.deletion_due_ms, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_the_account_waits_a_week_and_can_be_cancelled() {
+    let s = service().await;
+    let a = device(&s, "a");
+    signed_up(&s, &a).await;
+    a.add_storage_account("Photos");
+    a.svc.set_up_sync().await.unwrap();
+    let due = a.svc.delete(PW).await.unwrap();
+    let status = a.svc.status().await;
+    assert!(status.signed_in, "the account works until the deletion");
+    assert_eq!(status.deletion_due_ms, Some(due));
+    a.svc.sync().await.unwrap();
+    a.svc.cancel_deletion().await.unwrap();
+    assert_eq!(a.svc.status().await.deletion_due_ms, None);
+
+    assert!(
+        a.svc.delete(PW).await.unwrap() >= due,
+        "asked again after the cancel"
+    );
+    s.offset
+        .store(sotyware_server::db::DELETION_GRACE_MS, Ordering::SeqCst);
+    sotyware_server::purge_now(&s.state).await.unwrap();
+    assert!(
+        a.svc.sync().await.is_err(),
+        "the session ended with the account"
+    );
+    assert_eq!(a.labels(), ["Photos"], "local configuration stays");
+    a.svc.sign_out().await.unwrap();
     assert!(a.svc.sign_in(EMAIL, PW, "Desktop").await.is_err());
 }
 

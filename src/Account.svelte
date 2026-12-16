@@ -232,10 +232,17 @@
 
   const doDelete = (): Promise<void> =>
     run(async () => {
-      await acc.deleteAccount(deletePassword);
+      const due = await acc.deleteAccount(deletePassword);
       clearSecrets();
       confirm = null;
-      notice = "The sotyware account was deleted. Your storage accounts on this computer stay.";
+      notice = `The sotyware account will be deleted on ${formatDateTime(new Date(due))}. Until then you can cancel the deletion here or on any of your computers. Your storage accounts on this computer stay.`;
+      await load();
+    });
+
+  const doCancelDeletion = (): Promise<void> =>
+    run(async () => {
+      await acc.cancelDeletion();
+      notice = "The deletion was cancelled; the sotyware account stays.";
       await load();
     });
 
@@ -334,6 +341,16 @@
   {:else if status}
     <div class="signed-in" data-vault={status.vaultAccess}>
       <p>Signed in as <strong>{status.email}</strong>.</p>
+
+      {#if status.deletionDueMs !== null}
+        <div class="callout warning" role="alert" data-account="deletion">
+          <p>
+            This sotyware account will be deleted on <strong>{formatDateTime(new Date(status.deletionDueMs))}</strong>, with its
+            devices and its encrypted vault. If you did not ask for this, cancel it, then change your password and rotate your keys.
+          </p>
+          <button type="button" class="primary" disabled={busy} onclick={() => void doCancelDeletion()}>Cancel deletion</button>
+        </div>
+      {/if}
 
       {#if status.vaultAccess === "none"}
         <h3>Set up sync</h3>
@@ -468,9 +485,12 @@
 
       <div class="actions">
         <button type="button" disabled={busy} onclick={() => void doSignOut()}>Sign out</button>
-        {#if confirm === "delete"}
+        {#if status.deletionDueMs !== null}
+          <!-- Pending: cancelled from the notice above. -->
+        {:else if confirm === "delete"}
           <span class="confirm"
-            >Delete the sotyware account? Your synced vault is deleted at the service; storage accounts on your computers stay.
+            >Delete the sotyware account? It and your synced vault are deleted at the service in 7 days; until then you can
+            cancel. Storage accounts on your computers stay.
             <label for="ac-delete">Password</label>
             <input id="ac-delete" type="password" bind:value={deletePassword} autocomplete="current-password" />
             <button type="button" class="danger" disabled={busy || deletePassword === ""} onclick={() => void doDelete()}>Delete account</button>

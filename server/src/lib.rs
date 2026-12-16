@@ -137,10 +137,15 @@ pub async fn purge_now(state: &Arc<AppState>) -> Result<db::Purged, String> {
 pub async fn run_purge(state: Arc<AppState>) {
     loop {
         match purge_now(&state).await {
-            Ok(p) if !p.is_empty() => eprintln!(
-                "sotyware-server: purged {} sessions, {} codes, {} unverified accounts, {} audit events",
-                p.sessions, p.codes, p.unverified_accounts, p.audit_events
-            ),
+            Ok(p) if !p.is_empty() => {
+                eprintln!(
+                    "sotyware-server: purged {} sessions, {} codes, {} unverified accounts, {} audit events, {} accounts due for deletion",
+                    p.sessions, p.codes, p.unverified_accounts, p.audit_events, p.deleted_accounts
+                );
+                if p.deleted_accounts > 0 {
+                    state.mail_queued.notify_one();
+                }
+            }
             Ok(_) => {}
             Err(e) => eprintln!("sotyware-server: cannot purge: {e}"),
         }

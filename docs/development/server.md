@@ -110,7 +110,7 @@ restored one). Accounts registered after the backup must register again.
 
 | Data | Kept until |
 | --- | --- |
-| Account (email, password hash), devices, sessions, enrollments, recovery wrap, device wraps, vault | the account is deleted (`DELETE /v1/account`): removed immediately from the live database (`secure_delete` overwrites the pages) |
+| Account (email, password hash), devices, sessions, enrollments, recovery wrap, device wraps, vault | the account is deleted: 7 days after `DELETE /v1/account` asked for it (cancelled with `DELETE /v1/account/deletion`, ADR-069), the purge removes it from the live database (`secure_delete` overwrites the pages) |
 | The same in service backups | the backups age out: 7 days on the VM, 31 days in the backup bucket (ADR-047) |
 | Audit events (event name, account id, device id, time) | 365 days; after the account is deleted, with its account id only (pseudonymous), until its last event is 31 days old (ADR-048) |
 | Expired or revoked sessions | removed a day after their refresh token expires (ADR-048) |
@@ -120,7 +120,7 @@ restored one). Accounts registered after the backup must register again.
 
 The service applies these periods itself: `db::purge` runs at start and
 every hour (`run_purge`) in one transaction and logs counts only
-(`sotyware-server: purged 3 sessions, 1 codes, 0 unverified accounts, 12 audit events`).
+(`sotyware-server: purged 3 sessions, 1 codes, 0 unverified accounts, 12 audit events, 0 accounts due for deletion`).
 
 Nothing in the service can decrypt the vault or the wraps: deleting an
 account removes ciphertext only. Devices keep their local configuration.
@@ -259,7 +259,9 @@ or the recovery key in plaintext.
 Registration and verification (`POST /v1/accounts`,
 `/v1/accounts/verify`), sessions (`POST /v1/sessions`,
 `/v1/sessions/refresh`, `DELETE /v1/sessions/current`), the account
-(`GET`/`DELETE /v1/account`, `POST /v1/account/password`,
+(`GET`/`DELETE /v1/account`, a deletion 7 days later that needs the key
+proof once sync is set up, `DELETE /v1/account/deletion` cancels it,
+ADR-069; `POST /v1/account/password`,
 `GET /v1/account/events`), password reset (`/v1/password-reset/request`,
 `/confirm`), the recovery wrap (`GET`/`PUT /v1/recovery`), the vault
 (`GET`/`PUT /v1/vault` with optimistic concurrency), sync items

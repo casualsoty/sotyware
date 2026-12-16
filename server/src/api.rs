@@ -161,6 +161,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/sessions/refresh", post(refresh))
         .route("/v1/sessions/current", delete(sign_out))
         .route("/v1/account", get(account).delete(delete_account))
+        .route("/v1/account/deletion", delete(cancel_deletion))
         .route("/v1/account/password", post(change_password))
         .route("/v1/account/events", get(events))
         .route("/v1/password-reset/request", post(reset_request))
@@ -591,6 +592,7 @@ async fn account(
             "email": a.email,
             "createdMs": a.created_ms,
             "syncSetUp": a.key_proof_hash.is_some(),
+            "deletionDueMs": a.deletion_due_ms,
             "vault": a.vault.as_ref().map(|_| json!({
                 "revision": a.vault_revision,
                 "updatedMs": a.vault_updated_ms,
@@ -651,29 +653,89 @@ async fn change_password(
 }
 
 #[derive(Deserialize)]
-struct Password {
+#[serde(rename_all = "camelCase")]
+struct DeleteRequest {
     password: String,
+    /// Required once sync is set up: only a computer holding the account key
+    /// may ask (ADR-069). Clients before it send none.
+    key_proof: Option<String>,
 }
 
-/// Deletes the account and everything stored with it, at once. Server
-/// backups keep it until they expire (docs/development/server.md).
+/// Schedules the account's deletion `DELETION_GRACE_MS` from now (ADR-069);
+/// the hourly purge carries it out, until then the account works as before
+/// and `DELETE /v1/account/deletion` cancels it. Asking again keeps the
+/// first date. Server backups keep the account until they expire
+/// (docs/development/server.md).
 async fn delete_account(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
-    Json(body): Json<Password>,
-) -> ApiResult<StatusCode> {
+    Json(body): Json<DeleteRequest>,
+) -> ApiResult<(StatusCode, Json<serde_json::Value>)> {
     let result = authed(&state, &headers, move |c, now, who| {
         if !security::verify_password(&body.password, &who.account.password_hash) {
             return Err(ApiError::credentials());
         }
-        db::delete_account(c, &who.account.id)?;
-        db::queue_mail(c, now, &who.account.email, "Your sotyware account was deleted", "Your sotyware account, its devices and its encrypted vault were deleted. Storage accounts configured on your computers keep working locally.")?;
-        db::audit(c, now, Some(&who.account.id), None, "account-deleted");
+        if who.account.key_proof_hash.is_some() {
+            match body.key_proof.as_deref() {
+                Some(p) => check_proof(&who.account, p)?,
+                None => {
+                    return Err(ApiError::forbidden(
+                        "key-proof-needed",
+                        "deleting an account with sync set up needs a computer that holds the account key: update sotyware, unlock this computer and try again",
+                    ));
+                }
+            }
+        }
+        let pending = who.account.deletion_due_ms;
+        let due = db::schedule_deletion(c, &who.account.id, now + db::DELETION_GRACE_MS)?;
+        if pending.is_none() {
+            db::queue_mail(c, now, &who.account.email, "Your sotyware account will be deleted", &format!("You asked to delete your sotyware account. It, its devices and its encrypted vault will be deleted in 7 days ({} UTC). To keep the account, open Account in sotyware on any of your computers and choose Cancel deletion before then. If this was not you, cancel the deletion, change your password and rotate your keys.", utc(due)))?;
+            db::audit(c, now, Some(&who.account.id), Some(&who.device.id), "deletion-requested");
+        }
+        Ok((StatusCode::ACCEPTED, Json(json!({ "deletionDueMs": due }))))
+    })
+    .await;
+    state.mail_queued.notify_one();
+    result
+}
+
+/// Cancels a pending deletion. Any signed-in computer may: keeping an
+/// account is never harmful. Nothing pending is not an error.
+async fn cancel_deletion(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> ApiResult<StatusCode> {
+    let result = authed(&state, &headers, |c, now, who| {
+        if db::cancel_deletion(c, &who.account.id)? {
+            db::queue_mail(c, now, &who.account.email, "Your sotyware account will not be deleted", "The deletion of your sotyware account was cancelled; it stays as it was. If this was not you, someone signed in with your password: change it now.")?;
+            db::audit(c, now, Some(&who.account.id), Some(&who.device.id), "deletion-cancelled");
+        }
         Ok(StatusCode::NO_CONTENT)
     })
     .await;
     state.mail_queued.notify_one();
     result
+}
+
+/// `YYYY-MM-DD HH:MM` in UTC, for mails (no date crate in the service).
+fn utc(ms: i64) -> String {
+    let secs = ms.div_euclid(1000);
+    let (days, rest) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    // Howard Hinnant's days-to-civil algorithm.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{y:04}-{m:02}-{d:02} {:02}:{:02}",
+        rest / 3600,
+        rest % 3600 / 60
+    )
 }
 
 #[derive(Deserialize)]
@@ -1392,4 +1454,17 @@ async fn enrollment_status(
         Ok(Json(json!({ "state": state, "sealedKey": e.sealed_key })))
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::utc;
+
+    #[test]
+    fn utc_dates_mails_correctly() {
+        assert_eq!(utc(0), "1970-01-01 00:00");
+        assert_eq!(utc(951_782_400_000), "2000-02-29 00:00");
+        // 2026-12-23 14:05 UTC
+        assert_eq!(utc(1_798_034_700_000), "2026-12-23 14:05");
+    }
 }

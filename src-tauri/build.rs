@@ -87,6 +87,7 @@ fn main() {
             "account_change_password",
             "account_reset_password",
             "account_delete",
+            "account_cancel_deletion",
             "update_status",
             "check_for_update",
             "install_update",

@@ -287,7 +287,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `settings.rs`: settings as vault records, `SettingSource` (ADR-058);
   `client.rs`:
   HTTPS to the service (loopback HTTP only for development); `mod.rs`:
-  `AccountService`, 21 commands); secrets in the OS store through
+  `AccountService`, 22 commands); secrets in the OS store through
   `cloud::keyring::OsSecretStore` (entries `sotyware-account/<name>`),
   local state in `account.sqlite3`; `PRODUCTION_SERVER` is
   `https://accounts.sotyware.com` (ADR-045; test-profile builds have none);
@@ -457,7 +457,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/Gw2BackupForm.svelte`, `src/Account.svelte`, `src/Updates.svelte`, `src/Autoclicker.svelte` and
   its tabs, `src/VolumeMixer.svelte`;
   pure list logic in `src/fileList.ts`). Its only access to Rust is the
-  168 custom commands listed in
+  169 custom commands listed in
   [overview.md](docs/architecture/overview.md#components-and-boundaries)
   (one `allow-<command>` permission each in
   `src-tauri/capabilities/default.json`; the overlay's window gets its
@@ -537,7 +537,7 @@ window in front (processes running, launch commands), backups of
 folders other than Guild Wars 2's, a backup when the game closes on Linux
 or macOS, restoring a Guild Wars 2 backup into the game's folders in
 place, a volume mixer on macOS, for an output device other than the
-default one or that follows changes made elsewhere while it is open, or custom command besides the 168 listed above. Never describe these as existing.
+default one or that follows changes made elsewhere while it is open, or custom command besides the 169 listed above. Never describe these as existing.
 
 ## Coding conventions
 

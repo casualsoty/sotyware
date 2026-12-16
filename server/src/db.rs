@@ -96,6 +96,9 @@ pub const MIGRATIONS: &[&str] = &[
         created_ms INTEGER NOT NULL,
         PRIMARY KEY (account_id, id)
     ) STRICT;",
+    // 4: a deletion the user asked for is carried out at this time, by the
+    // hourly purge (ADR-069); NULL while none is pending.
+    "ALTER TABLE accounts ADD COLUMN deletion_due_ms INTEGER;",
 ];
 
 /// Opens (creating it if needed) the database, checks it and migrates it. A
@@ -212,6 +215,8 @@ pub struct Account {
     pub vault_revision: i64,
     pub vault_updated_ms: Option<i64>,
     pub vault_updated_by: Option<String>,
+    /// When a requested deletion is carried out (ADR-069).
+    pub deletion_due_ms: Option<i64>,
 }
 
 fn account_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Account> {
@@ -229,12 +234,13 @@ fn account_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Account> {
         vault_revision: r.get(10)?,
         vault_updated_ms: r.get(11)?,
         vault_updated_by: r.get(12)?,
+        deletion_due_ms: r.get(13)?,
     })
 }
 
 const ACCOUNT_COLUMNS: &str = "id, email, password_hash, verified, created_ms, failed_logins,
     locked_until_ms, recovery_wrap, key_proof_hash, vault, vault_revision, vault_updated_ms,
-    vault_updated_by";
+    vault_updated_by, deletion_due_ms";
 
 pub fn account_by_email(c: &Connection, email: &str) -> rusqlite::Result<Option<Account>> {
     c.query_row(
@@ -297,6 +303,26 @@ pub fn record_failure(
 pub fn delete_account(c: &Connection, id: &str) -> rusqlite::Result<()> {
     c.execute("DELETE FROM accounts WHERE id = ?1", [id])
         .map(drop)
+}
+
+/// Schedules the account's deletion at `due`, unless one is already pending:
+/// asking again never postpones it. Returns the time it is carried out.
+pub fn schedule_deletion(c: &Connection, id: &str, due: i64) -> rusqlite::Result<i64> {
+    c.query_row(
+        "UPDATE accounts SET deletion_due_ms = coalesce(deletion_due_ms, ?2) WHERE id = ?1
+         RETURNING deletion_due_ms",
+        params![id, due],
+        |r| r.get(0),
+    )
+}
+
+/// Cancels a pending deletion; false if none was pending.
+pub fn cancel_deletion(c: &Connection, id: &str) -> rusqlite::Result<bool> {
+    c.execute(
+        "UPDATE accounts SET deletion_due_ms = NULL WHERE id = ?1 AND deletion_due_ms IS NOT NULL",
+        [id],
+    )
+    .map(|n| n == 1)
 }
 
 pub fn set_recovery(
@@ -676,6 +702,10 @@ pub const AUDIT_KEEP_MS: i64 = 365 * DAY_MS;
 /// The events of a deleted account are kept until its last event is this
 /// old: as long as the account itself stays in the backups (ADR-047).
 pub const DELETED_AUDIT_KEEP_MS: i64 = 31 * DAY_MS;
+/// A requested deletion is carried out this long after the request
+/// (ADR-069), so a computer or a password in the wrong hands cannot remove
+/// the account at once, and the user has time to cancel it.
+pub const DELETION_GRACE_MS: i64 = 7 * DAY_MS;
 
 /// What one `purge` removed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -684,6 +714,8 @@ pub struct Purged {
     pub codes: usize,
     pub unverified_accounts: usize,
     pub audit_events: usize,
+    /// Accounts whose requested deletion was due (ADR-069).
+    pub deleted_accounts: usize,
 }
 
 impl Purged {
@@ -696,9 +728,26 @@ impl Purged {
 /// sessions a day after they expired, expired codes, accounts never
 /// verified within `UNVERIFIED_KEEP_MS`, security log events older than
 /// `AUDIT_KEEP_MS`, and a deleted account's events once its last one is
-/// older than `DELETED_AUDIT_KEEP_MS`. One transaction.
+/// older than `DELETED_AUDIT_KEEP_MS`. Accounts whose requested deletion is
+/// due are deleted first, each with a mail and an `account-deleted` event
+/// (ADR-069). One transaction.
 pub fn purge(c: &Connection, now: i64) -> rusqlite::Result<Purged> {
     let tx = c.unchecked_transaction()?;
+    let due: Vec<(String, String)> = tx
+        .prepare("SELECT id, email FROM accounts WHERE deletion_due_ms <= ?1")?
+        .query_map([now], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, email) in &due {
+        delete_account(&tx, id)?;
+        queue_mail(
+            &tx,
+            now,
+            email,
+            "Your sotyware account was deleted",
+            "Your sotyware account, its devices and its encrypted vault were deleted, as you asked a week ago. Storage accounts configured on your computers keep working locally.",
+        )?;
+        audit(&tx, now, Some(id), None, "account-deleted");
+    }
     let sessions = tx.execute(
         "DELETE FROM sessions WHERE refresh_expires_ms < ?1",
         [now - SESSION_GRACE_MS],
@@ -727,6 +776,7 @@ pub fn purge(c: &Connection, now: i64) -> rusqlite::Result<Purged> {
         codes,
         unverified_accounts,
         audit_events: old + deleted,
+        deleted_accounts: due.len(),
     })
 }
 
