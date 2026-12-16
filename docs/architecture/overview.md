@@ -165,10 +165,10 @@ Boundaries that hold today:
   `move_note` (both windows: the dashboard's Notes page edits the same
   notes), `select_note`, `close_note`, `keep_notes_for_program` (the
   overlay's window only, capability `notes-overlay`;
-  [notes-overlay.md](notes-overlay.md#commands)), and the three gold
-  commands of ADR-063: `gold_status`, `gold_next_coin` (Rust chooses the
-  next coin and its wait), `gold_collect` (10 gold for that coin, once,
-  once it appeared; [features.md](features.md#gold-coins)), and the seven
+  [notes-overlay.md](notes-overlay.md#commands)), and the three Coins
+  commands of ADR-063: `coins_status`, `coins_next_coin` (Rust chooses the
+  next coin and its wait), `coins_collect` (10 Coins for that coin, once,
+  once it appeared; [features.md](features.md#coins)), and the seven
   calendar commands of ADR-064: `calendar_status`, `calendar_link` (Google's
   sign-in in the browser, its answer received by Rust on 127.0.0.1),
   `calendar_cancel_link`, `calendar_unlink`, `calendar_events` (one day),

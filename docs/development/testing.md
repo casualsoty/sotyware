@@ -3505,13 +3505,13 @@ GNOME without the AppIndicator extension):
 
 Any mode:
 
-15. Gold (ADR-063; a release or development build, where "Gold coins" is on
-    by default). The sidebar shows "0 gold" above Account; its tooltip says
-    it is kept on this computer. Within a minute a gold coin appears
+15. Coins (ADR-063; a release or development build, where "Coins" is on
+    by default). The sidebar shows "0 Coins" above Account; its tooltip says
+    they are kept on this computer. Within a minute a coin appears
     somewhere on the dashboard, never over a dialog; clicking anywhere else
     works as usual. Click it: "+10" rises and the sidebar shows 10; a
     double click adds 10, not 20. The next coin comes 1 to 60 s later.
-    Settings › Features › Gold coins off: the coin goes and none comes, the
+    Settings › Features › Coins off: the coin goes and none comes, the
     amount stays; on again: coins come back. Quit and start: the amount is
     kept. With a sotyware account that syncs everything, on two computers:
     collect on both before either syncs, then sync both (Account › Sync

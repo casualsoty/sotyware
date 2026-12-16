@@ -105,8 +105,8 @@ anyone used, and not signed ([docs/development/macos.md](docs/development/macos.
   notes overlay, on 2026-11-26, `v0.1.7`, with the overlay's notes
   for each game and its notes in sotyware's window, on 2026-12-02,
   `v0.1.8`, with notes, macros and settings synced through the sotyware
-  account once turned on, on 2026-12-03, `v0.1.9`, with gold coins
-  on the dashboard, on 2026-12-10, `v0.1.10`, with a Google
+  account once turned on, on 2026-12-03, `v0.1.9`, with coins to collect
+  on the dashboard (the currency then called gold, now Coins), on 2026-12-10, `v0.1.10`, with a Google
   Calendar card on the Overview, on 2026-12-14, and `v0.1.11`, with a
   volume mixer and Guild Wars 2 add-on backups, on 2026-12-15; the
   maintainer's own Windows 11

@@ -1,7 +1,7 @@
-# Gold coin picture
+# Coin picture
 
-`coin.png` (256 × 256 PNG with transparency) is the gold coin drawn by
-`src/GoldCoin.svelte` (ADR-063): in the sidebar beside the amount and as
+`coin.png` (256 × 256 PNG with transparency) is the coin drawn by
+`src/Coin.svelte` (ADR-063): in the sidebar beside the amount and as
 the clickable coin on the dashboard.
 
 - **Source:** supplied by the maintainer on 2026-12-13 and copied

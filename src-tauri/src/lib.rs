@@ -47,10 +47,10 @@ pub(crate) mod automation;
 pub(crate) mod backup;
 pub(crate) mod calendar;
 pub mod cloud;
+pub(crate) mod coins;
 mod features;
 pub(crate) mod folder_sync;
 mod github_page;
-pub(crate) mod gold;
 pub(crate) mod gw2;
 pub(crate) mod journal;
 pub(crate) mod mixer;
@@ -614,9 +614,9 @@ pub fn run() {
             overlay::select_note,
             overlay::close_note,
             overlay::keep_notes_for_program,
-            gold::gold_status,
-            gold::gold_next_coin,
-            gold::gold_collect,
+            coins::coins_status,
+            coins::coins_next_coin,
+            coins::coins_collect,
             calendar::calendar_status,
             calendar::calendar_link,
             calendar::calendar_cancel_link,
@@ -1020,19 +1020,19 @@ pub fn run() {
         account_link.with_settings(Arc::new(synced::BackupRuns(Arc::clone(&backups))));
         backups.on_edit(changed(&account_link));
     }
-    // Gold (ADR-063): kept with the sotyware account signed in, else on
+    // Coins (ADR-063): kept with the sotyware account signed in, else on
     // this computer; each computer's wallet syncs as a per-device record,
     // and a coin collected for an account starts a sync shortly after. The
     // `gold-coins` feature lets coins appear through this link.
-    let gold = gold::Gold::load(storage::open_gold_store(clone_dir(&data_dir)));
+    let coins = coins::Coins::load(storage::open_coin_store(clone_dir(&data_dir)));
     let account = Arc::downgrade(&account_link);
-    gold.identify_with(move || account.upgrade()?.signed_in_account());
+    coins.identify_with(move || account.upgrade()?.signed_in_account());
     let account = Arc::downgrade(&account_link);
-    gold.opted_with(move || account.upgrade().is_some_and(|a| a.sync_more_turned_on()));
-    gold.on_edit(changed(&account_link));
-    account_link.with_settings(Arc::new(synced::GoldWallets(Arc::clone(&gold))));
-    let _ = gold::LINK.set(Arc::clone(&gold));
-    app.manage(gold);
+    coins.opted_with(move || account.upgrade().is_some_and(|a| a.sync_more_turned_on()));
+    coins.on_edit(changed(&account_link));
+    account_link.with_settings(Arc::new(synced::CoinWallets(Arc::clone(&coins))));
+    let _ = coins::LINK.set(Arc::clone(&coins));
+    app.manage(coins);
     // The calendar (ADR-064): the Google link in the OS credential store
     // (same namespace, its own entry), synced with the sotyware account as
     // a setting; linking or unlinking starts a sync. The `calendar`
@@ -1078,7 +1078,7 @@ pub fn run() {
             storage::SYNC_FILE_NAME,
             storage::AUTOMATION_FILE_NAME,
             storage::NOTES_FILE_NAME,
-            storage::GOLD_FILE_NAME,
+            storage::COINS_FILE_NAME,
         ]
         .map(|name| dir.join(name));
         if let Err(e) = test_profile::write_ack(&profile, &stores) {
@@ -1736,9 +1736,9 @@ mod tests {
                 "allow-duplicate-note",
                 "allow-set-note-pinned",
                 "allow-move-note",
-                "allow-gold-status",
-                "allow-gold-next-coin",
-                "allow-gold-collect",
+                "allow-coins-status",
+                "allow-coins-next-coin",
+                "allow-coins-collect",
                 "allow-calendar-status",
                 "allow-calendar-link",
                 "allow-calendar-cancel-link",

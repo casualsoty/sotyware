@@ -1,43 +1,45 @@
-//! The `gold-coins` built-in feature (ADR-063): while it runs, gold coins
+//! The `gold-coins` built-in feature (ADR-063): while it runs, coins
 //! appear on the dashboard now and then, and clicking one collects 10
-//! gold. On by default, except in a test-profile build (ADR-027): its
+//! Coins. On by default, except in a test-profile build (ADR-027): its
 //! desktop drivers click by screen position, and a coin there would take
 //! the click. Switched off, no coin appears and the one waiting
-//! goes; the gold collected stays, and the sidebar still shows it.
+//! goes; the Coins collected stay, and the sidebar still shows them.
 //!
-//! The service lives in `crate::gold` ([`Gold`]); this feature only turns
+//! The service lives in `crate::coins` ([`Coins`]); this feature only turns
 //! its coins on and off through the link `run()` sets before the event
 //! loop. Without that link (unit tests), starting and stopping do nothing.
 //!
-//! [`Gold`]: crate::gold::Gold
+//! [`Coins`]: crate::coins::Coins
 
 use super::{Feature, FeatureError, FeatureMetadata};
-use crate::gold::LINK;
+use crate::coins::LINK;
 
 #[derive(Default)]
-pub struct GoldCoins;
+pub struct CoinsFeature;
 
-impl Feature for GoldCoins {
+impl Feature for CoinsFeature {
     fn metadata(&self) -> FeatureMetadata {
         FeatureMetadata {
+            // The id keeps the currency's old name (ADR-071): saved choices
+            // are keyed by it.
             id: "gold-coins",
-            name: "Gold coins",
-            description: "Gold coins appear on the dashboard now and then; click one to collect 10 gold. Signed in, your gold is kept with your sotyware account.",
+            name: "Coins",
+            description: "Coins appear on the dashboard now and then; click one to collect 10 Coins. Signed in, your Coins are kept with your sotyware account.",
             version: "0.1.0",
             enabled_by_default: !cfg!(feature = "test-profile"),
         }
     }
 
     fn start(&mut self) -> Result<(), FeatureError> {
-        if let Some(gold) = LINK.get() {
-            gold.start_coins();
+        if let Some(coins) = LINK.get() {
+            coins.start_coins();
         }
         Ok(())
     }
 
     fn stop(&mut self) -> Result<(), FeatureError> {
-        if let Some(gold) = LINK.get() {
-            gold.stop_coins();
+        if let Some(coins) = LINK.get() {
+            coins.stop_coins();
         }
         Ok(())
     }

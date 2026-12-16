@@ -20,15 +20,15 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use crate::backup::{BackupStore, RunRow};
 
 mod automation;
+mod coins;
 mod folder_sync;
-mod gold;
 mod notes;
 use crate::cloud::account::{AccountConfig, AccountStore};
 use crate::features::{PreferenceStore, StoreError};
 use crate::journal::{EntryRow, JournalStore, StepRow};
 pub use automation::{AUTOMATION_FILE_NAME, SqliteAutomationStore};
+pub use coins::{COINS_FILE_NAME, SqliteCoinStore};
 pub use folder_sync::{IssueRow, SYNC_FILE_NAME, SqliteSyncStore};
-pub use gold::{GOLD_FILE_NAME, SqliteGoldStore};
 pub use notes::{NOTES_FILE_NAME, SqliteNotesStore};
 
 /// The database file inside the app's local data directory.
@@ -1000,14 +1000,14 @@ pub fn open_notes_store(
     )?))
 }
 
-/// Gold's store `run()` uses (ADR-063): [`GOLD_FILE_NAME`] in `dir`.
-pub fn open_gold_store(
+/// The Coins store `run()` uses (ADR-063): [`COINS_FILE_NAME`] in `dir`.
+pub fn open_coin_store(
     dir: tauri::Result<PathBuf>,
-) -> Result<Box<dyn crate::gold::GoldStore>, StoreError> {
+) -> Result<Box<dyn crate::coins::CoinStore>, StoreError> {
     let dir = dir.map_err(|e| StoreError::new(format!("no app data folder: {e}")))?;
     fs::create_dir_all(&dir)
         .map_err(|e| StoreError::new(format!("cannot create the folder {}: {e}", dir.display())))?;
-    Ok(Box::new(SqliteGoldStore::open(&dir.join(GOLD_FILE_NAME))?))
+    Ok(Box::new(SqliteCoinStore::open(&dir.join(COINS_FILE_NAME))?))
 }
 
 /// The operation journal (ADR-030), separate from the other databases so

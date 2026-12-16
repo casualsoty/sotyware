@@ -1,17 +1,18 @@
-//! Gold (ADR-063): a currency collected by clicking the coins that appear
-//! on the dashboard now and then. It can only be collected, not spent.
+//! Coins (ADR-063, named gold until ADR-071): a currency collected by
+//! clicking the coins that appear on the dashboard now and then. Coins can
+//! only be collected, not spent.
 //!
 //! Where it is kept:
 //!
-//! - Signed out of the sotyware account, gold is this computer's
+//! - Signed out of the sotyware account, Coins are this computer's
 //!   (*unsynced*).
 //! - Signed in, a coin goes into this computer's *wallet* in that account:
-//!   a random id and the gold this computer collected for it. At the next
-//!   sync the unsynced gold moves into the wallet too, so gold collected
+//!   a random id and the Coins this computer collected for it. At the next
+//!   sync the unsynced Coins move into the wallet too, so Coins collected
 //!   before signing in joins the account once.
 //! - Each wallet is a per-device vault record (`gold:<device>/<wallet id>`,
-//!   [`crate::account::settings::GoldWallets`]); the other computers'
-//!   wallets are recorded here after every sync. The account's gold is the
+//!   [`crate::account::settings::CoinWallets`]); the other computers'
+//!   wallets are recorded here after every sync. The account's Coins are the
 //!   sum of its wallets, each at the highest amount ever seen for it. A
 //!   wallet only grows, so two computers collecting at the same time never
 //!   lose a coin, and a computer signing in again (a new device id, the
@@ -21,9 +22,11 @@
 //! asks for the next coin and gets its id and when it appears (between
 //! [`RESPAWN_MIN`] and [`RESPAWN_MAX`] from now, at random); a click
 //! collects that coin once, and only once it has appeared. One coin at a
-//! time, and none while the `gold-coins` feature is off.
+//! time, and none while the `gold-coins` feature is off (its id, like the
+//! database file `gold.sqlite3` and the vault records `gold:`, keeps the
+//! old name: they are stored and synced with older versions, ADR-071).
 //!
-//! Gold syncs for every account from [`SYNC_FROM_MS`], 30 days after the
+//! Coins sync for every account from [`SYNC_FROM_MS`], 30 days after the
 //! privacy notice announced it, and before that only for an account whose
 //! user turned on syncing everything (ADR-060, ADR-063); until then the
 //! account's sync leaves it out and it is kept here, signed in or not.
@@ -40,7 +43,7 @@ use tauri::State;
 use crate::cloud::dashboard::{CommandError, ErrorKind};
 use crate::features::StoreError;
 
-/// From when gold syncs with every sotyware account: 2027-01-09 00:00 UTC,
+/// From when Coins sync with every sotyware account: 2027-01-09 00:00 UTC,
 /// 30 days after the privacy notice announced it on 2026-12-10, as the
 /// notice promises for every change (ADR-063). Before it, only with
 /// accounts whose user turned on syncing everything (ADR-060).
@@ -51,9 +54,9 @@ pub const COIN_VALUE: u64 = 10;
 /// The shortest and the longest wait for the next coin.
 pub const RESPAWN_MIN: Duration = Duration::from_secs(1);
 pub const RESPAWN_MAX: Duration = Duration::from_secs(60);
-/// The most gold any amount holds: far beyond what clicking reaches, and
+/// The most Coins any amount holds: far beyond what clicking reaches, and
 /// exact in the page's numbers (below 2^53). Amounts saturate there.
-pub const MAX_GOLD: u64 = 1_000_000_000_000_000;
+pub const MAX_COINS: u64 = 1_000_000_000_000_000;
 /// How much earlier than due a click is still taken (timer jitter).
 const EARLY: Duration = Duration::from_millis(100);
 
@@ -64,7 +67,7 @@ pub struct Wallet {
     pub collected: u64,
 }
 
-/// What this computer knows of the gold, for one account or none.
+/// What this computer knows of the Coins, for one account or none.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Holdings {
     /// Collected while signed out, in no account yet.
@@ -75,11 +78,11 @@ pub struct Holdings {
     pub observed: BTreeMap<String, u64>,
 }
 
-/// Where gold is kept on this computer (`storage::gold`).
-pub trait GoldStore: Send {
-    /// The unsynced gold, and with an account its wallets.
+/// Where Coins are kept on this computer (`storage::coins`).
+pub trait CoinStore: Send {
+    /// The unsynced Coins, and with an account its wallets.
     fn holdings(&mut self, account: Option<&str>) -> Result<Holdings, StoreError>;
-    /// Adds `amount` to the unsynced gold, or to the account's wallet
+    /// Adds `amount` to the unsynced Coins, or to the account's wallet
     /// (created as `new_wallet` if it has none).
     fn add(
         &mut self,
@@ -87,7 +90,7 @@ pub trait GoldStore: Send {
         new_wallet: &str,
         amount: u64,
     ) -> Result<(), StoreError>;
-    /// Moves the unsynced gold into the account's wallet (created as
+    /// Moves the unsynced Coins into the account's wallet (created as
     /// `new_wallet` if it has none), in one transaction.
     fn fold(&mut self, account: &str, new_wallet: &str) -> Result<Wallet, StoreError>;
     /// Records the account's other wallets; none ever goes down.
@@ -95,7 +98,7 @@ pub trait GoldStore: Send {
     -> Result<(), StoreError>;
 }
 
-/// The gold shown: the unsynced gold plus every wallet of the account,
+/// The Coins shown: the unsynced Coins plus every wallet of the account,
 /// each at the highest amount known for it.
 pub fn balance(h: &Holdings) -> u64 {
     let mut wallets = h.observed.clone();
@@ -106,7 +109,7 @@ pub fn balance(h: &Holdings) -> u64 {
     wallets
         .values()
         .fold(h.unsynced, |sum, n| sum.saturating_add(*n))
-        .min(MAX_GOLD)
+        .min(MAX_COINS)
 }
 
 /// A wallet id as this version writes them (32 hex digits) or a newer one
@@ -130,7 +133,7 @@ pub fn wallets_in(records: &BTreeMap<String, Value>) -> BTreeMap<String, u64> {
             continue;
         }
         let seen: &mut u64 = out.entry(id.to_owned()).or_default();
-        *seen = (*seen).max(n.min(MAX_GOLD));
+        *seen = (*seen).max(n.min(MAX_COINS));
     }
     out
 }
@@ -151,14 +154,14 @@ fn random_u64() -> u64 {
 /// What the page shows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GoldStatus {
+pub struct CoinsStatus {
     pub balance: u64,
-    /// Whether the gold is the sotyware account's (signed in) rather than
+    /// Whether the Coins are the sotyware account's (signed in) rather than
     /// this computer's.
     pub linked: bool,
     /// Whether coins appear (the `gold-coins` feature runs).
-    pub coins: bool,
-    /// Why the gold could not be read or saved, if it could not.
+    pub appearing: bool,
+    /// Why the Coins could not be read or saved, if it could not.
     pub storage_error: Option<String>,
 }
 
@@ -175,34 +178,34 @@ struct Coin {
     due: Instant,
 }
 
-/// Gold on this computer (managed state).
-pub struct Gold {
-    store: Mutex<Result<Box<dyn GoldStore>, String>>,
+/// Coins on this computer (managed state).
+pub struct Coins {
+    store: Mutex<Result<Box<dyn CoinStore>, String>>,
     /// The sotyware account signed in here, if any. Set once in `run()`.
     account: OnceLock<Box<dyn Fn() -> Option<String> + Send + Sync>>,
     /// Whether that account's user turned on syncing everything (ADR-060),
-    /// which lets gold sync before [`SYNC_FROM_MS`]. Set once in `run()`.
+    /// which lets Coins sync before [`SYNC_FROM_MS`]. Set once in `run()`.
     opted: OnceLock<Box<dyn Fn() -> bool + Send + Sync>>,
     /// Told of every coin collected for an account, so the account's sync
     /// follows (ADR-057). Set once in `run()`.
     on_edit: OnceLock<Box<dyn Fn() + Send + Sync>>,
-    coins: AtomicBool,
+    appearing: AtomicBool,
     coin: Mutex<Option<Coin>>,
     next_id: AtomicU64,
     sync_from: AtomicI64,
 }
 
 /// Lets the `gold-coins` feature reach the service; set in `run()`.
-pub static LINK: OnceLock<Arc<Gold>> = OnceLock::new();
+pub static LINK: OnceLock<Arc<Coins>> = OnceLock::new();
 
 fn storage_error(e: impl std::fmt::Display) -> CommandError {
     CommandError::new(ErrorKind::Storage, e.to_string())
 }
 
-impl Gold {
-    pub fn load(store: Result<Box<dyn GoldStore>, StoreError>) -> Arc<Self> {
+impl Coins {
+    pub fn load(store: Result<Box<dyn CoinStore>, StoreError>) -> Arc<Self> {
         let store = store.map_err(|e| {
-            eprintln!("sotyware: gold unavailable: {e}");
+            eprintln!("sotyware: coins unavailable: {e}");
             e.to_string()
         });
         Arc::new(Self {
@@ -210,14 +213,14 @@ impl Gold {
             account: OnceLock::new(),
             opted: OnceLock::new(),
             on_edit: OnceLock::new(),
-            coins: AtomicBool::new(false),
+            appearing: AtomicBool::new(false),
             coin: Mutex::new(None),
             next_id: AtomicU64::new(1),
             sync_from: AtomicI64::new(SYNC_FROM_MS),
         })
     }
 
-    /// From when gold syncs for every account: [`SYNC_FROM_MS`].
+    /// From when Coins sync for every account: [`SYNC_FROM_MS`].
     pub fn sync_from_ms(&self) -> i64 {
         self.sync_from.load(Ordering::SeqCst)
     }
@@ -239,7 +242,7 @@ impl Gold {
         let _ = self.opted.set(Box::new(f));
     }
 
-    /// Whether gold syncs now with the account signed in.
+    /// Whether Coins sync now with the account signed in.
     fn syncs(&self) -> bool {
         crate::journal::now_ms() >= self.sync_from_ms() || self.opted.get().is_some_and(|f| f())
     }
@@ -254,7 +257,7 @@ impl Gold {
 
     fn with_store<T>(
         &self,
-        f: impl FnOnce(&mut dyn GoldStore) -> Result<T, StoreError>,
+        f: impl FnOnce(&mut dyn CoinStore) -> Result<T, StoreError>,
     ) -> Result<T, String> {
         let mut guard = self.store.lock().unwrap_or_else(|e| e.into_inner());
         let store = guard.as_mut().map_err(|e| e.clone())?;
@@ -263,26 +266,26 @@ impl Gold {
 
     /// Coins appear from now on (the feature started).
     pub fn start_coins(&self) {
-        self.coins.store(true, Ordering::SeqCst);
+        self.appearing.store(true, Ordering::SeqCst);
     }
 
     /// No coin appears any more; the one waiting is gone.
     pub fn stop_coins(&self) {
-        self.coins.store(false, Ordering::SeqCst);
+        self.appearing.store(false, Ordering::SeqCst);
         *self.coin.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
-    /// The gold shown (blocking: SQLite).
-    pub fn status(&self) -> GoldStatus {
+    /// The Coins shown (blocking: SQLite).
+    pub fn status(&self) -> CoinsStatus {
         let account = self.account();
         let (balance, storage_error) = match self.with_store(|s| s.holdings(account.as_deref())) {
             Ok(h) => (balance(&h), None),
             Err(e) => (0, Some(e)),
         };
-        GoldStatus {
+        CoinsStatus {
             balance,
             linked: account.is_some(),
-            coins: self.coins.load(Ordering::SeqCst),
+            appearing: self.appearing.load(Ordering::SeqCst),
             storage_error,
         }
     }
@@ -290,7 +293,7 @@ impl Gold {
     /// Chooses the next coin, replacing the one waiting; none while coins
     /// are off.
     pub fn next_coin(&self) -> Option<CoinOffer> {
-        if !self.coins.load(Ordering::SeqCst) {
+        if !self.appearing.load(Ordering::SeqCst) {
             return None;
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
@@ -305,9 +308,9 @@ impl Gold {
         })
     }
 
-    /// Collects coin `id` (blocking: SQLite): [`COIN_VALUE`] gold, once,
+    /// Collects coin `id` (blocking: SQLite): [`COIN_VALUE`] Coins, once,
     /// and only once it has appeared.
-    pub fn collect(&self, id: u64) -> Result<GoldStatus, CommandError> {
+    pub fn collect(&self, id: u64) -> Result<CoinsStatus, CommandError> {
         {
             let mut coin = self.coin.lock().unwrap_or_else(|e| e.into_inner());
             match coin.as_ref() {
@@ -323,9 +326,9 @@ impl Gold {
         let account = self.account();
         let wallet = crate::account::crypto::random_id();
         if let Err(e) = self.with_store(|s| s.add(account.as_deref(), &wallet, COIN_VALUE)) {
-            return Err(storage_error(format!("the gold could not be saved: {e}")));
+            return Err(storage_error(format!("the Coins could not be saved: {e}")));
         }
-        // Before gold syncs, a coin gives the account nothing to send.
+        // Before Coins sync, a coin gives the account nothing to send.
         if account.is_some()
             && self.syncs()
             && let Some(f) = self.on_edit.get()
@@ -337,7 +340,7 @@ impl Gold {
 
     /// Collects a coin as if the user waited for it and clicked (tests).
     #[cfg(test)]
-    pub fn collect_coin_now(&self) -> Result<GoldStatus, CommandError> {
+    pub fn collect_coin_now(&self) -> Result<CoinsStatus, CommandError> {
         let id = self
             .next_coin()
             .ok_or_else(|| CommandError::new(ErrorKind::InvalidInput, "coins are off"))?;
@@ -348,7 +351,7 @@ impl Gold {
     }
 
     /// This computer's wallet in the signed-in account, for the account's
-    /// sync, after moving the unsynced gold into it. An error rather than
+    /// sync, after moving the unsynced Coins into it. An error rather than
     /// nothing when no account is known: nothing must read as "the wallet
     /// was deleted here".
     pub fn synced_wallet(&self) -> Result<BTreeMap<String, Value>, String> {
@@ -373,11 +376,11 @@ impl Gold {
     }
 }
 
-type S<'a> = State<'a, Arc<Gold>>;
+type S<'a> = State<'a, Arc<Coins>>;
 
 async fn blocking<T: Send + 'static>(
     state: &S<'_>,
-    f: impl FnOnce(Arc<Gold>) -> Result<T, CommandError> + Send + 'static,
+    f: impl FnOnce(Arc<Coins>) -> Result<T, CommandError> + Send + 'static,
 ) -> Result<T, CommandError> {
     let g = Arc::clone(state);
     tokio::task::spawn_blocking(move || f(g))
@@ -385,26 +388,26 @@ async fn blocking<T: Send + 'static>(
         .unwrap_or_else(|e| {
             Err(CommandError::new(
                 ErrorKind::Other,
-                format!("the gold could not be read: {e}"),
+                format!("the Coins could not be read: {e}"),
             ))
         })
 }
 
-/// The gold shown in the sidebar.
+/// The Coins shown in the sidebar.
 #[tauri::command]
-pub async fn gold_status(state: S<'_>) -> Result<GoldStatus, CommandError> {
+pub async fn coins_status(state: S<'_>) -> Result<CoinsStatus, CommandError> {
     blocking(&state, |g| Ok(g.status())).await
 }
 
 /// The next coin, or `null` while coins are off.
 #[tauri::command]
-pub fn gold_next_coin(state: S<'_>) -> Option<CoinOffer> {
+pub fn coins_next_coin(state: S<'_>) -> Option<CoinOffer> {
     state.next_coin()
 }
 
 /// Collects the coin the user clicked.
 #[tauri::command]
-pub async fn gold_collect(state: S<'_>, id: u64) -> Result<GoldStatus, CommandError> {
+pub async fn coins_collect(state: S<'_>, id: u64) -> Result<CoinsStatus, CommandError> {
     blocking(&state, move |g| g.collect(id)).await
 }
 
@@ -412,7 +415,7 @@ pub async fn gold_collect(state: S<'_>, id: u64) -> Result<GoldStatus, CommandEr
 mod tests {
     use super::*;
 
-    /// Gold kept in memory.
+    /// Coins kept in memory.
     #[derive(Default)]
     struct Memory {
         unsynced: u64,
@@ -420,7 +423,7 @@ mod tests {
         observed: BTreeMap<String, BTreeMap<String, u64>>,
     }
 
-    impl GoldStore for Memory {
+    impl CoinStore for Memory {
         fn holdings(&mut self, account: Option<&str>) -> Result<Holdings, StoreError> {
             Ok(Holdings {
                 unsynced: self.unsynced,
@@ -463,8 +466,8 @@ mod tests {
         }
     }
 
-    fn gold() -> (Arc<Gold>, Arc<Mutex<Option<String>>>, Arc<AtomicU64>) {
-        let g = Gold::load(Ok(Box::new(Memory::default())));
+    fn coins() -> (Arc<Coins>, Arc<Mutex<Option<String>>>, Arc<AtomicU64>) {
+        let g = Coins::load(Ok(Box::new(Memory::default())));
         let account = Arc::new(Mutex::new(None::<String>));
         let a = Arc::clone(&account);
         g.identify_with(move || a.lock().unwrap().clone());
@@ -478,7 +481,7 @@ mod tests {
         (g, account, edits)
     }
 
-    fn collect_now(g: &Gold) -> Result<GoldStatus, CommandError> {
+    fn collect_now(g: &Coins) -> Result<CoinsStatus, CommandError> {
         g.collect_coin_now()
     }
 
@@ -499,11 +502,11 @@ mod tests {
         };
         assert_eq!(balance(&h), 55);
         let h = Holdings {
-            unsynced: MAX_GOLD,
-            observed: BTreeMap::from([("x".into(), MAX_GOLD)]),
+            unsynced: MAX_COINS,
+            observed: BTreeMap::from([("x".into(), MAX_COINS)]),
             wallet: None,
         };
-        assert_eq!(balance(&h), MAX_GOLD);
+        assert_eq!(balance(&h), MAX_COINS);
     }
 
     #[test]
@@ -538,7 +541,7 @@ mod tests {
         assert_eq!(
             wallets_in(&records),
             BTreeMap::from([
-                ("big".into(), MAX_GOLD),
+                ("big".into(), MAX_COINS),
                 ("w1".into(), 60),
                 ("w2".into(), 7)
             ])
@@ -562,7 +565,7 @@ mod tests {
 
     #[test]
     fn a_coin_is_collected_once_only_after_it_appeared_and_only_while_coins_are_on() {
-        let (g, _, edits) = gold();
+        let (g, _, edits) = coins();
         assert_eq!(g.next_coin(), None, "off until the feature starts");
         g.start_coins();
         let offer = g.next_coin().unwrap();
@@ -573,7 +576,7 @@ mod tests {
         g.coin.lock().unwrap().as_mut().unwrap().due = Instant::now();
         assert!(g.collect(offer.id + 1).is_err(), "another coin");
         let s = g.collect(offer.id).unwrap();
-        assert_eq!((s.balance, s.linked, s.coins), (10, false, true));
+        assert_eq!((s.balance, s.linked, s.appearing), (10, false, true));
         assert!(g.collect(offer.id).is_err(), "a double click");
         assert_eq!(g.status().balance, 10);
         // A new coin replaces the one waiting.
@@ -592,12 +595,12 @@ mod tests {
     }
 
     #[test]
-    fn before_gold_syncs_a_coin_starts_no_sync_unless_the_user_turned_on_syncing_everything() {
+    fn before_coins_sync_a_coin_starts_no_sync_unless_the_user_turned_on_syncing_everything() {
         assert_eq!(
-            Gold::load(Ok(Box::new(Memory::default()))).sync_from_ms(),
+            Coins::load(Ok(Box::new(Memory::default()))).sync_from_ms(),
             SYNC_FROM_MS
         );
-        let (g, account, edits) = gold();
+        let (g, account, edits) = coins();
         let opted = Arc::new(AtomicBool::new(false));
         let o = Arc::clone(&opted);
         g.opted_with(move || o.load(Ordering::SeqCst));
@@ -621,8 +624,8 @@ mod tests {
     }
 
     #[test]
-    fn signed_in_gold_is_the_accounts_and_unsynced_gold_joins_it_at_the_next_sync() {
-        let (g, account, edits) = gold();
+    fn signed_in_coins_are_the_accounts_and_unsynced_coins_join_it_at_the_next_sync() {
+        let (g, account, edits) = coins();
         g.start_coins();
         collect_now(&g).unwrap();
         assert!(g.synced_wallet().is_err(), "no account: no wallet");
@@ -631,7 +634,7 @@ mod tests {
         let s = collect_now(&g).unwrap();
         assert_eq!((s.balance, s.linked), (20, true));
         assert_eq!(edits.load(Ordering::SeqCst), 1, "a sync follows");
-        // The sync takes the unsynced gold into the wallet.
+        // The sync takes the unsynced Coins into the wallet.
         let exported = g.synced_wallet().unwrap();
         let (id, data) = exported.iter().next().unwrap();
         assert_eq!(data["collected"], 20);
@@ -642,7 +645,7 @@ mod tests {
         )]))
         .unwrap();
         assert_eq!(g.status().balance, 120);
-        // Signed out: the account's gold stays with the account.
+        // Signed out: the account's Coins stay with the account.
         *account.lock().unwrap() = None;
         let s = g.status();
         assert_eq!((s.balance, s.linked), (0, false));
@@ -655,7 +658,7 @@ mod tests {
 
     #[test]
     fn an_unusable_store_is_reported_not_hidden() {
-        let g = Gold::load(Err(StoreError::new("damaged")));
+        let g = Coins::load(Err(StoreError::new("damaged")));
         g.start_coins();
         let s = g.status();
         assert_eq!(

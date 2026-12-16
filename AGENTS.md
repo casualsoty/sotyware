@@ -41,8 +41,8 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   shell (ADR-035, ADR-040), storage usage and costs (ADR-041), automatic
   account sync (ADR-042), folder sync (ADR-043), the autoclicker and macros
   (ADR-050), the gaming notes overlay with notes for each program
-  (ADR-052, ADR-053, ADR-055), gold coins collected on the dashboard
-  (ADR-063), today's Google Calendar on the Overview, linked through
+  (ADR-052, ADR-053, ADR-055), Coins collected on the dashboard
+  (ADR-063, named gold until ADR-071), today's Google Calendar on the Overview, linked through
   the browser and editable there (ADR-064), and Guild Wars 2 add-on
   backups, a backup job that reads folders on this computer (ADR-065),
   and a volume mixer for the output's and each program's volume (ADR-066).
@@ -90,7 +90,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
 | interactive / passive (overlay) | the overlay takes clicks and, when asked, the keyboard / clicks go through it to the window below and it never takes the keyboard (`Mode`); switched by its shortcut, never stuck |
 | open note / note set (overlay) | a note with a tab in the overlay; closing the tab keeps the note / the open notes and the one shown (`NoteSet`): the general set, and one per program (ADR-055) |
 | program (overlay) / window in front | a game or other program the overlay keeps a note set for, recognised by its file name and optionally part of its window title (`Program`, in the overlay's settings) / the window that has the keyboard, as the input backend reports it (`FrontWindow`, `Backend::watch_front`); sotyware's own windows never count |
-| gold / coin / wallet | the currency collected on the dashboard, only collected, never spent (ADR-063) / one clickable gold coin worth 10 gold, chosen by Rust (`gold_next_coin`), collected once (`gold_collect`) / this computer's gold in one sotyware account: a random id and an amount that only grows, synced as a per-device record (`gold:`); gold collected signed out is *unsynced* until the next sync moves it into the wallet |
+| Coins / coin / wallet | the currency collected on the dashboard, always written with a capital C, only collected, never spent (ADR-063; called gold until ADR-071, a name kept only where it is stored or synced: `gold.sqlite3`, the `gold:` records, the feature id `gold-coins`) / one clickable coin worth 10 Coins, chosen by Rust (`coins_next_coin`), collected once (`coins_collect`) / this computer's Coins in one sotyware account: a random id and an amount that only grows, synced as a per-device record (`gold:`); Coins collected signed out are *unsynced* until the next sync moves them into the wallet |
 | calendar / link (calendar) | the built-in feature `calendar` and the Overview's calendar card (ADR-064) / the refresh token Google gave for one Google account, with its address, in the OS credential store (entry `google-calendar`) and, from 2027-01-10, the vault record `calendar-link:google`; never a sotyware account or a storage account |
 | volume mixer / channel | the built-in feature `volume-mixer` and its **Volume Mixer** page (ADR-066) / one volume in it: the default output device's (`output`) or one program's, all its audio streams together (`app:<key>`) |
 | update manifest / version floor | `sotyware-update.json`, the minisign-signed description of a release (version, channel, per-platform installer URL, signature and SHA-256) / the highest version a verified manifest ever offered this installation; anything lower is refused as a replay (ADR-033) |
@@ -398,14 +398,14 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/Notes.svelte`, which edits the same notes whether or not the
   feature runs (each window told of the other's changes through the
   status: `notesSeq`, `dashboardNotesSeq`).
-- **Gold** (ADR-063): `src-tauri/src/gold.rs` (`Gold` managed state:
-  unsynced gold and one wallet per account, the coin Rust allows, three
+- **Coins** (ADR-063, ADR-071): `src-tauri/src/coins.rs` (`Coins` managed state:
+  unsynced Coins and one wallet per account, the coin Rust allows, three
   commands; pure rules `balance`, `wallets_in`, `coin_delay`),
-  `src-tauri/src/storage/gold.rs` (`gold.sqlite3`), the built-in feature
+  `src-tauri/src/storage/coins.rs` (`gold.sqlite3`), the built-in feature
   `gold-coins` (on by default, off in test-profile builds), the setting
-  source `account::settings::GoldWallets` (per-device `gold:` records);
-  page side `src/goldModel.svelte.ts`, `src/GoldCoins.svelte` (the coin
-  layer in `App.svelte`), `src/GoldCoin.svelte` and the amount in
+  source `account::settings::CoinWallets` (per-device `gold:` records);
+  page side `src/coinsModel.svelte.ts`, `src/CoinLayer.svelte` (the coin
+  layer in `App.svelte`), `src/Coin.svelte` and the amount in
   `src/Sidebar.svelte`.
 - **Calendar** (ADR-064, [calendar.md](docs/architecture/calendar.md)):
   `src-tauri/src/calendar/` (`model.rs` pure rules: PKCE, the sign-in
@@ -468,7 +468,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/cloudRecovery.ts`, `src/cloudUsage.ts`, `src/backup.ts`,
   `src/account.ts`, `src/updates.ts`, `src/folderSync.ts`,
   `src/githubPage.ts`, `src/automation.ts`, `src/notesOverlay.ts`,
-  `src/gold.ts`, `src/calendar.ts` and `src/volumeMixer.ts`) and
+  `src/coins.ts`, `src/calendar.ts` and `src/volumeMixer.ts`) and
   the window calls granted at runtime (tray mode: `hide()`, `setTheme()`,
   `isDecorated()`; Windows: the title bar's controls, capability
   `window-controls`, ADR-040). No other custom command, no custom events
@@ -511,7 +511,7 @@ storage accounts and their favorites and recent items, the operation
 journal, the backup jobs, the account state, the update state, the window
 placement, the storage usage measurements, the folder syncs with their
 synced state, the autoclicker's settings, profiles and macros and the
-notes overlay's notes, settings and state and the gold (the volume
+notes overlay's notes, settings and state and the Coins (the volume
 mixer stores nothing), no
 settings, autostart,
 third-party plugin system, feature-management UI, a second account service instance or failover, XEmbed
@@ -529,7 +529,7 @@ console snapshots (no API), Windows 11 Snap Layouts on the page's maximize
 button, custom event, background (periodic) sync of the sotyware account, an
 input backend for macOS or Wayland, typing text as text, scheduled or
 conditional automation (screen content, variables), relative mouse movement
-for games, spending gold or anything to buy with it, calendars other
+for games, spending Coins or anything to buy with them, calendars other
 than Google Calendar, a calendar view other than one day on the
 Overview, inviting guests, reminders or recurrence rules edited in
 sotyware, several overlay windows, images or timers in notes, see-through
@@ -657,8 +657,8 @@ Every coding agent must:
    `NotesOverlay`, `OverlayHost`, `NotesStore`, the overlay `model`
    (`Program`, `NoteSet`, `SetKey`) and `placement`, `FrontWindow`/
    `FrontEvent` with `Backend::watch_front`/`track_window`, and
-   `automation::claims` (notes overlay), `Gold`/`GoldStore`/`GoldModel`
-   (gold), `Calendar`/`Link`/`GoogleConfig` and the calendar `model`
+   `automation::claims` (notes overlay), `Coins`/`CoinStore`/`CoinsModel`
+   (Coins), `Calendar`/`Link`/`GoogleConfig` and the calendar `model`
    (calendar), `FolderSource`/`Preset`/`engine::Source` and the `gw2`
    `model` and `watch` (Guild Wars 2 backups), `VolumeMixer`/
    `AudioBackend` and the mixer `model` (volume mixer),

@@ -1,14 +1,14 @@
 <script lang="ts">
-  import GoldCoin from "./GoldCoin.svelte";
-  import { COIN_VALUE } from "./gold";
-  import type { GoldModel } from "./goldModel.svelte";
+  import Coin from "./Coin.svelte";
+  import { COIN_VALUE } from "./coins";
+  import type { CoinsModel } from "./coinsModel.svelte";
 
   // The coin on top of the dashboard (ADR-063): one at a time, at the spot
   // the model chose, until it is clicked. A layer that lets every click
   // through except on the coin; under dialogs, so it never covers one.
 
   interface Props {
-    model: GoldModel;
+    model: CoinsModel;
   }
 
   let { model }: Props = $props();
@@ -34,26 +34,26 @@
   }
 </script>
 
-<div class="gold-layer">
+<div class="coin-layer">
   {#if model.coin}
     {@const coin = model.coin}
     {#key coin.id}
       <button
         type="button"
-        class="gold-coin"
+        class="coin-button"
         style:--x={coin.x}
         style:--y={coin.y}
-        aria-label="Collect a gold coin, {COIN_VALUE} gold"
-        title="Collect {COIN_VALUE} gold"
-        data-gold-coin={coin.id}
-        onclick={collect}><GoldCoin size={40} /></button
+        aria-label="Collect a coin, {COIN_VALUE} Coins"
+        title="Collect {COIN_VALUE} Coins"
+        data-coin={coin.id}
+        onclick={collect}><Coin size={40} /></button
       >
     {/key}
   {/if}
   {#if pop}
     {@const p = pop}
     {#key p.key}
-      <span class="gold-pop" style:--x={p.x} style:--y={p.y} aria-hidden="true" onanimationend={() => popDone(p.key)}
+      <span class="coin-pop" style:--x={p.x} style:--y={p.y} aria-hidden="true" onanimationend={() => popDone(p.key)}
         >+{COIN_VALUE}</span
       >
     {/key}
@@ -61,7 +61,7 @@
 </div>
 
 <style>
-  .gold-layer {
+  .coin-layer {
     position: fixed;
     inset: 0;
     pointer-events: none;
@@ -71,14 +71,14 @@
     --margin: 24px;
   }
 
-  .gold-coin,
-  .gold-pop {
+  .coin-button,
+  .coin-pop {
     position: absolute;
     left: calc(var(--margin) + (100% - var(--coin) - 2 * var(--margin)) * var(--x));
     top: calc(var(--margin) + 32px + (100% - var(--coin) - 2 * var(--margin) - 32px) * var(--y));
   }
 
-  .gold-coin {
+  .coin-button {
     pointer-events: auto;
     display: grid;
     place-items: center;
@@ -95,17 +95,17 @@
       coin-bob 2.4s ease-in-out 300ms infinite;
   }
 
-  .gold-coin:hover {
+  .coin-button:hover {
     background: transparent;
     filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.35)) brightness(1.08);
   }
 
-  .gold-coin:focus-visible {
+  .coin-button:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 
-  .gold-pop {
+  .coin-pop {
     width: var(--coin);
     text-align: center;
     font-weight: var(--weight-semibold);
@@ -143,11 +143,11 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .gold-coin {
+    .coin-button {
       animation: none;
     }
 
-    .gold-pop {
+    .coin-pop {
       animation: pop-fade 900ms linear forwards;
     }
 

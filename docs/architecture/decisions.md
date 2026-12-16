@@ -3612,7 +3612,8 @@ its arm in the `app.run` handler of `lib.rs`; rustix's `process` feature
 
 ## ADR-063: Gold is a grow-only counter per wallet, its coins chosen by Rust
 
-Status: Accepted (2026-12-10). Code: `src-tauri/src/gold.rs`,
+Status: Accepted (2026-12-10); the currency renamed Coins by ADR-071
+(2026-12-16), the code below moved to `coins.rs`. Code: `src-tauri/src/gold.rs`,
 `src-tauri/src/storage/gold.rs` (`gold.sqlite3`),
 `src-tauri/src/features/gold.rs` (feature `gold-coins`),
 `account::settings::GoldWallets`; page side `src/gold.ts`,
@@ -4127,3 +4128,37 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   Disk space, memory and the mail relay stay unwatched. A public
   repository's schedule stops after 60 days without activity; the second
   alarm catches that.
+
+## ADR-071: The currency is called Coins; stored names keep "gold"
+
+- **Status:** accepted, 2026-12-16. Amends ADR-063.
+- **Context:** the maintainer asked for the currency collected on the
+  dashboard to be called **Coins**, with the capital letter, everywhere.
+  Its old name is also in places older versions read: the database file
+  `gold.sqlite3`, the vault records `gold:<device>/<wallet>` that every
+  version from `v0.1.9` syncs and merges, and the feature id
+  `gold-coins` that keys the saved switch in `preferences.sqlite3` and
+  in the vault.
+- **Decision:** every name a person reads, and every name in the code,
+  says Coins: the sidebar ("1,230 Coins"), the coin's button ("Collect a
+  coin, 10 Coins"), the feature ("Coins" in Settings), the Account page,
+  error messages, the documentation and the privacy notice; the modules
+  `coins.rs`, `storage/coins.rs`, `features/coins.rs`, the types `Coins`,
+  `CoinStore`, `CoinsStatus`, `CoinWallets`, `CoinsModel`, the commands
+  `coins_status`, `coins_next_coin`, `coins_collect` (their permissions
+  renamed with them; page and Rust ship together, so nothing else calls
+  the old names). The status field that says whether coins appear is
+  `appearing`, no longer `coins`. The stored names stay: `gold.sqlite3`,
+  its tables, the `gold:` record kind and the feature id `gold-coins`,
+  each with a comment that says why.
+- **Rejected:** renaming the stored names with a migration (a new
+  `coins:` record kind would hide each wallet from computers still on an
+  older version, which would show a smaller sum and could not merge the
+  two kinds; renaming the feature id would forget every saved switch and
+  split the synced one; moving the database file gains nothing the user
+  sees); keeping the code's names and changing only the text (two names
+  for one thing in every file that touches it).
+- **Consequences:** the old name stays visible only as the database's
+  file name in sotyware's data folder. The privacy notice's announcement
+  of 2026-12-10 now names the currency Coins and says it was called gold
+  then; what syncs and when is unchanged.

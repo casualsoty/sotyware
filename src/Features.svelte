@@ -34,7 +34,7 @@
   };
 
   interface Props {
-    /** Told after each switch Rust answered (the shell's gold coins follow
+    /** Told after each switch Rust answered (the shell's coins follow
      * the `gold-coins` feature). */
     onswitched?: ((feature: FeatureInfo) => void) | undefined;
   }

@@ -149,13 +149,14 @@ does not work is in [limitations.md](status/limitations.md).
   notes for each program, brought back when that program's window comes to
   the front (Windows and X11 only). The dashboard's **Notes** page edits the
   same notes. Feature `notes-overlay`, off by default.
-- **Gold** (ADR-063, [features.md](architecture/features.md#gold-coins)): gold
+- **Coins** (ADR-063, ADR-071, [features.md](architecture/features.md#coins)):
   coins appear at random spots on the dashboard every 1 to 60 s (chosen
-  by Rust); a click collects 10 gold, shown in the sidebar. Signed in,
-  gold is the sotyware account's: each computer's wallet syncs as a
+  by Rust); a click collects 10 Coins, shown in the sidebar. Signed in,
+  Coins are the sotyware account's: each computer's wallet syncs as a
   per-device record that only grows, so no coin is lost or counted twice;
-  signed out, it stays on the computer until the next sync with an
-  account. Syncs from 2027-01-09 (privacy notice), earlier with **Sync these too** (ADR-067). Cannot be spent. Feature `gold-coins`.
+  signed out, they stay on the computer until the next sync with an
+  account. Syncs from 2027-01-09 (privacy notice), earlier with **Sync these too** (ADR-067). Cannot be spent. Feature `gold-coins`
+  (the currency was called gold until ADR-071; stored names keep it).
   Released in `v0.1.9` (2026-12-10).
 - **Calendar** (ADR-064, [calendar.md](architecture/calendar.md)): one
   day of the user's Google Calendar on the Overview, today first; events

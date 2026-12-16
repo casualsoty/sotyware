@@ -1,10 +1,12 @@
-//! Gold's database (ADR-063): `gold.sqlite3`.
+//! The Coins database (ADR-063): `gold.sqlite3`, a name kept from when
+//! the currency was called gold (ADR-071): renaming it would lose what
+//! older versions collected.
 //!
-//! Three tables: the gold collected on this computer that belongs to no
+//! Three tables: the Coins collected on this computer that belong to no
 //! sotyware account yet (`unsynced`, one row), this computer's wallet in
 //! each account it collected for (`wallets`), and the other wallets of each
 //! account as the last sync saw them (`observed`). Every amount only grows;
-//! what the amounts mean is `gold`'s.
+//! what the amounts mean is `coins`'s.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -12,15 +14,15 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{open_database, sql_error};
+use crate::coins::{CoinStore, Holdings, MAX_COINS, Wallet};
 use crate::features::StoreError;
-use crate::gold::{GoldStore, Holdings, MAX_GOLD, Wallet};
 
 /// The database file inside the app's local data directory.
-pub const GOLD_FILE_NAME: &str = "gold.sqlite3";
+pub const COINS_FILE_NAME: &str = "gold.sqlite3";
 
-/// Schema of [`GOLD_FILE_NAME`]; append only.
-pub const GOLD_MIGRATIONS: &[&str] = &[
-    // 1: unsynced gold, this computer's wallets, the others' wallets seen.
+/// Schema of [`COINS_FILE_NAME`]; append only.
+pub const COINS_MIGRATIONS: &[&str] = &[
+    // 1: unsynced Coins, this computer's wallets, the others' wallets seen.
     "CREATE TABLE unsynced (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         collected INTEGER NOT NULL CHECK (collected >= 0)
@@ -38,24 +40,24 @@ pub const GOLD_MIGRATIONS: &[&str] = &[
     ) STRICT;",
 ];
 
-pub struct SqliteGoldStore {
+pub struct SqliteCoinStore {
     conn: Connection,
 }
 
-impl SqliteGoldStore {
+impl SqliteCoinStore {
     pub fn open(path: &Path) -> Result<Self, StoreError> {
-        open_database(path, GOLD_MIGRATIONS).map(|conn| Self { conn })
+        open_database(path, COINS_MIGRATIONS).map(|conn| Self { conn })
     }
 }
 
-/// An amount as SQLite stores it. Every amount is at most [`MAX_GOLD`], so
+/// An amount as SQLite stores it. Every amount is at most [`MAX_COINS`], so
 /// adding two never overflows.
 fn sql(n: u64) -> i64 {
-    i64::try_from(n.min(MAX_GOLD)).unwrap_or(i64::MAX)
+    i64::try_from(n.min(MAX_COINS)).unwrap_or(i64::MAX)
 }
 
 fn amount(n: i64) -> u64 {
-    u64::try_from(n).unwrap_or(0).min(MAX_GOLD)
+    u64::try_from(n).unwrap_or(0).min(MAX_COINS)
 }
 
 fn unsynced(conn: &Connection) -> rusqlite::Result<u64> {
@@ -81,7 +83,7 @@ fn wallet(conn: &Connection, account: &str) -> rusqlite::Result<Option<Wallet>> 
     .optional()
 }
 
-impl GoldStore for SqliteGoldStore {
+impl CoinStore for SqliteCoinStore {
     fn holdings(&mut self, account: Option<&str>) -> Result<Holdings, StoreError> {
         let read = || -> rusqlite::Result<Holdings> {
             let unsynced = unsynced(&self.conn)?;
@@ -105,7 +107,7 @@ impl GoldStore for SqliteGoldStore {
                 observed,
             })
         };
-        read().map_err(sql_error("cannot read the gold"))
+        read().map_err(sql_error("cannot read the coins"))
     }
 
     fn add(
@@ -120,7 +122,7 @@ impl GoldStore for SqliteGoldStore {
                 &format!(
                     "INSERT INTO unsynced (id, collected) VALUES (1, ?1)
                      ON CONFLICT (id) DO UPDATE SET
-                     collected = min(collected + ?1, {MAX_GOLD})"
+                     collected = min(collected + ?1, {MAX_COINS})"
                 ),
                 params![n],
             ),
@@ -128,34 +130,34 @@ impl GoldStore for SqliteGoldStore {
                 &format!(
                     "INSERT INTO wallets (account_id, wallet_id, collected) VALUES (?1, ?2, ?3)
                      ON CONFLICT (account_id) DO UPDATE SET
-                     collected = min(collected + ?3, {MAX_GOLD})"
+                     collected = min(collected + ?3, {MAX_COINS})"
                 ),
                 params![account, new_wallet, n],
             ),
         };
-        result.map(drop).map_err(sql_error("cannot save the gold"))
+        result.map(drop).map_err(sql_error("cannot save the coins"))
     }
 
     fn fold(&mut self, account: &str, new_wallet: &str) -> Result<Wallet, StoreError> {
         let tx = self
             .conn
             .transaction()
-            .map_err(sql_error("cannot move the gold"))?;
+            .map_err(sql_error("cannot move the coins"))?;
         let moved = (|| -> rusqlite::Result<Wallet> {
             let n = sql(unsynced(&tx)?);
             tx.execute(
                 &format!(
                     "INSERT INTO wallets (account_id, wallet_id, collected) VALUES (?1, ?2, ?3)
                      ON CONFLICT (account_id) DO UPDATE SET
-                     collected = min(collected + ?3, {MAX_GOLD})"
+                     collected = min(collected + ?3, {MAX_COINS})"
                 ),
                 params![account, new_wallet, n],
             )?;
             tx.execute("DELETE FROM unsynced", [])?;
             wallet(&tx, account)?.ok_or(rusqlite::Error::QueryReturnedNoRows)
         })()
-        .map_err(sql_error("cannot move the gold"))?;
-        tx.commit().map_err(sql_error("cannot move the gold"))?;
+        .map_err(sql_error("cannot move the coins"))?;
+        tx.commit().map_err(sql_error("cannot move the coins"))?;
         Ok(moved)
     }
 
@@ -167,7 +169,7 @@ impl GoldStore for SqliteGoldStore {
         let tx = self
             .conn
             .transaction()
-            .map_err(sql_error("cannot save the gold seen elsewhere"))?;
+            .map_err(sql_error("cannot save the coins seen elsewhere"))?;
         for (id, n) in wallets {
             tx.execute(
                 "INSERT INTO observed (account_id, wallet_id, collected) VALUES (?1, ?2, ?3)
@@ -175,10 +177,10 @@ impl GoldStore for SqliteGoldStore {
                  collected = max(collected, excluded.collected)",
                 params![account, id, sql(*n)],
             )
-            .map_err(sql_error("cannot save the gold seen elsewhere"))?;
+            .map_err(sql_error("cannot save the coins seen elsewhere"))?;
         }
         tx.commit()
-            .map_err(sql_error("cannot save the gold seen elsewhere"))
+            .map_err(sql_error("cannot save the coins seen elsewhere"))
     }
 }
 
@@ -195,7 +197,7 @@ mod tests {
         fn new() -> Self {
             static N: AtomicUsize = AtomicUsize::new(0);
             let dir = std::env::temp_dir().join(format!(
-                "sotyware-gold-store-{}-{}",
+                "sotyware-coin-store-{}-{}",
                 std::process::id(),
                 N.fetch_add(1, Ordering::Relaxed)
             ));
@@ -205,7 +207,7 @@ mod tests {
         }
 
         fn db(&self) -> PathBuf {
-            self.0.join(GOLD_FILE_NAME)
+            self.0.join(COINS_FILE_NAME)
         }
     }
 
@@ -216,9 +218,9 @@ mod tests {
     }
 
     #[test]
-    fn gold_is_kept_unsynced_then_moves_into_the_accounts_wallet_once() {
+    fn coins_are_kept_unsynced_then_move_into_the_accounts_wallet_once() {
         let dir = Dir::new();
-        let mut s = SqliteGoldStore::open(&dir.db()).unwrap();
+        let mut s = SqliteCoinStore::open(&dir.db()).unwrap();
         assert_eq!(s.holdings(None).unwrap(), Holdings::default());
         s.add(None, "w1", 10).unwrap();
         s.add(None, "w1", 10).unwrap();
@@ -247,7 +249,7 @@ mod tests {
         assert_eq!(s.holdings(Some("other")).unwrap().wallet.unwrap().id, "w4");
         // Kept across a reopen.
         drop(s);
-        let mut s = SqliteGoldStore::open(&dir.db()).unwrap();
+        let mut s = SqliteCoinStore::open(&dir.db()).unwrap();
         assert_eq!(
             s.holdings(Some("acct")).unwrap().wallet.unwrap().collected,
             30
@@ -257,7 +259,7 @@ mod tests {
     #[test]
     fn wallets_seen_elsewhere_never_shrink_and_amounts_are_capped() {
         let dir = Dir::new();
-        let mut s = SqliteGoldStore::open(&dir.db()).unwrap();
+        let mut s = SqliteCoinStore::open(&dir.db()).unwrap();
         let seen = |pairs: &[(&str, u64)]| {
             pairs
                 .iter()
@@ -272,9 +274,9 @@ mod tests {
             seen(&[("a", 50), ("b", 20), ("c", 5)])
         );
         s.add(None, "w", u64::MAX).unwrap();
-        s.add(None, "w", MAX_GOLD).unwrap();
-        assert_eq!(s.holdings(None).unwrap().unsynced, MAX_GOLD);
+        s.add(None, "w", MAX_COINS).unwrap();
+        assert_eq!(s.holdings(None).unwrap().unsynced, MAX_COINS);
         s.observe("acct", &seen(&[("d", u64::MAX)])).unwrap();
-        assert_eq!(s.holdings(Some("acct")).unwrap().observed["d"], MAX_GOLD);
+        assert_eq!(s.holdings(Some("acct")).unwrap().observed["d"], MAX_COINS);
     }
 }

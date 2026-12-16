@@ -34,7 +34,8 @@ operation journal, backup jobs, folder syncs, preferences and window
 position are stored in files on your computer, and so are the
 autoclicker's profiles and the macros you record, including anything you
 type while recording one (in plain text), and the notes you write in the
-notes overlay (also in plain text), and the gold you collect. Your storage keys are
+notes overlay (also in plain text), and the Coins you collect (called
+gold until 2026-12-16). Your storage keys are
 stored in your operating system's credential store (Windows Credential
 Manager, the macOS login keychain or the Linux Secret Service). None of
 this is sent to us.
@@ -202,12 +203,13 @@ anyone who does not turn it on.
 2. **How changes to this notice apply.** A change will apply when it is
    published in this file and named in the release notes of the
    sotyware version that brings it, without a waiting period.
-3. **Gold syncs.** Announced on 2026-12-10, applies from 2027-01-09 for
+3. **Coins sync** (the currency was called gold when this was announced).
+   Announced on 2026-12-10, applies from 2027-01-09 for
    every account with sync set up, and earlier for an account whose user
-   turned on **Sync these too**. Sync will also carry the gold each computer collected (an
+   turned on **Sync these too**. Sync will also carry the Coins each computer collected (an
    amount), with that computer's name, end-to-end encrypted on your
    computer like the rest of your vault. We cannot read it. Until then
-   the gold stays on each computer.
+   the Coins stay on each computer.
 4. **The Google Calendar link syncs.** Announced on 2026-12-11, applies
    from 2027-01-10 for every account with sync set up, and earlier for an
    account whose user turned on **Sync these too**. If you linked your Google Calendar in
@@ -218,7 +220,8 @@ anyone who does not turn it on.
    unlinking on one unlinks it on all. We cannot read it. Until then the
    link stays on the computer where you made it.
 
-Last changed: 2026-12-16, so that deleting an account takes effect 7
+Last changed: 2026-12-16, to call the currency Coins instead of gold
+(nothing else about it changes). Also 2026-12-16: so that deleting an account takes effect 7
 days after you ask, with a chance to cancel, and only a computer that
 holds your keys can ask (from the version after 0.1.11; before it,
 deletion was immediate). Also 2026-12-16: so that **Sync these too** also turns on

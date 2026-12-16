@@ -317,7 +317,7 @@ impl AccountService {
 
     /// Whether the account's user turned on syncing everything, on this
     /// computer or another (ADR-060), whatever the date: what also lets
-    /// gold sync before its own date (ADR-063). Reads local state only.
+    /// Coins sync before their own date (ADR-063). Reads local state only.
     pub fn sync_more_turned_on(&self) -> bool {
         let Ok(Some(state)) = self.local() else {
             return false;
@@ -1267,7 +1267,7 @@ impl AccountService {
                     || holds_sync_more(&doc.records)
                     || holds_sync_more(&vault_base);
                 let more = opted || now >= self.sync_more_from.load(Ordering::SeqCst);
-                // A kind with a later date of its own (gold, ADR-063) waits
+                // A kind with a later date of its own (Coins, ADR-063) waits
                 // for it, unless the user turned on syncing everything.
                 let setting_sources: Vec<Arc<dyn SettingSource>> = all_settings
                     .iter()

@@ -12,8 +12,8 @@
   import { mergeCheck, StartupChecks } from "./startupChecks.svelte";
   import CloudStorage from "./CloudStorage.svelte";
   import { formatSize } from "./format";
-  import GoldCoins from "./GoldCoins.svelte";
-  import { GoldModel } from "./goldModel.svelte";
+  import CoinLayer from "./CoinLayer.svelte";
+  import { CoinsModel } from "./coinsModel.svelte";
   import Icon from "./Icon.svelte";
   import { SECTION_TITLES, shellShortcut, type Section, type SettingsTab } from "./navigation";
   import Notes from "./Notes.svelte";
@@ -85,9 +85,9 @@
    * opens them here. */
   const overlay = new OverlayModel();
   overlay.onsettings = () => openSettings("overlay");
-  /** Gold (ADR-063): the sidebar's amount and the coin on the dashboard.
+  /** Coins (ADR-063): the sidebar's amount and the coin on the dashboard.
    * Read again on focus, after a sync and on every page change. */
-  const gold = new GoldModel();
+  const coins = new CoinsModel();
   const ustatus = $derived(updates.status);
   const uinstall = $derived(updates.install);
 
@@ -131,8 +131,8 @@
     if (next === "cloud-storage") {
       browsing = null;
     }
-    // Signing in or out on the Account page changes whose gold it is.
-    void gold.refresh();
+    // Signing in or out on the Account page changes whose Coins they are.
+    void coins.refresh();
     if (changed) {
       await focusPage();
     }
@@ -198,7 +198,7 @@
       void updates.load();
     }
     if (!document.hidden) {
-      void gold.refresh();
+      void coins.refresh();
       void sync("focus");
     }
   }
@@ -208,8 +208,8 @@
     if (await autoSync.run(reason)) {
       accountsGeneration += 1;
       await loadAccounts();
-      // The other computers' gold, and their switch of the gold coins.
-      void gold.refresh();
+      // The other computers' Coins, and their switch of the coins.
+      void coins.refresh();
     }
     // A sync may have brought another computer's theme (ADR-058).
     await reconcileTheme();
@@ -233,13 +233,13 @@
     void folderSyncs.start();
     void automation.start();
     void overlay.start();
-    void gold.start();
+    void coins.start();
     autoclickerPage = import("./Autoclicker.svelte");
     return () => {
       folderSyncs.stop();
       automation.stop();
       overlay.stop();
-      gold.stop();
+      coins.stop();
     };
   });
 </script>
@@ -263,7 +263,7 @@
       {folderSync}
       {syncedAccounts}
       automation={automation.indicator}
-      gold={gold.status}
+      coins={coins.status}
       {section}
       {browsing}
       {accounts}
@@ -403,13 +403,13 @@
         {overlay}
         onfeatureswitched={(f) => {
           if (f.id === "gold-coins") {
-            void gold.refresh();
+            void coins.refresh();
           }
         }}
       />
     {/if}
   </main>
-  <GoldCoins model={gold} />
+  <CoinLayer model={coins} />
 </div>
 
 <style>

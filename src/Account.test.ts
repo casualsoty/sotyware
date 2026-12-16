@@ -205,9 +205,9 @@ describe("the Account page", () => {
     expect(text(card)).toContain("the autoclicker's macros (with anything you typed while recording one)");
     expect(text(card)).toContain("folder name, not where it is");
     expect(text(card)).toContain("cannot be turned off again");
-    expect(text(card)).toContain("the gold each computer collected (an amount)");
+    expect(text(card)).toContain("the Coins each computer collected (an amount)");
     expect(text(card)).toContain("the Google Calendar link (the token Google gave");
-    expect(text(card)).toContain("From 1/2/2027 it is how sync works for everyone (gold from 1/9/2027, the calendar link from 1/10/2027)");
+    expect(text(card)).toContain("From 1/2/2027 it is how sync works for everyone (Coins from 1/9/2027, the calendar link from 1/10/2027)");
     expect(text(card)).toContain("sotyware 0.1.7 or older stop syncing");
     expect(calls.some((c) => c.cmd === "account_accept_sync_more")).toBe(false);
     await click(root, "Sync these too");

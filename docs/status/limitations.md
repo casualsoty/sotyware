@@ -1482,29 +1482,33 @@ server only; no real provider was asked.
   under the roadmap's ideas); the overlay can only be shown when sotyware
   starts.
 
-## Gold (ADR-063)
+## Coins (ADR-063)
 
-- **Only collected.** Nothing can be bought with gold, and it cannot be
+- **Only collected.** Nothing can be bought with Coins, and they cannot be
   given to another account.
 - **One coin at a time**, shown until it is clicked; while it waits no
   other coin comes. Coins appear only while the dashboard's page runs (in
   tray mode a hidden dashboard keeps its page, so a coin can be waiting
   when it is opened again).
-- **Signed out, the account's gold is not shown**: it belongs to the
-  account and comes back on signing in again. Gold collected while signed
-  out joins the next account this computer syncs with.
+- **Signed out, the account's Coins are not shown**: they belong to the
+  account and come back on signing in again. Coins collected while signed
+  out join the next account this computer syncs with.
 - **No sync before 2027-01-09**, the date the privacy notice gives,
   unless the account turned on "Sync these too" (ADR-067): until then each
-  computer shows only the gold collected on it. From then on it syncs
+  computer shows only the Coins collected on it. From then on they sync
   only when the account syncs everything (ADR-060). Between 2027-01-02 and
   2027-01-09 the opt-in is no longer offered, so an account that did not
   turn it on waits for the date.
 - **A deleted `gold.sqlite3`** (the file removed while signed in) loses the
-  gold collected here since the last sync, and this computer stops
+  Coins collected here since the last sync, and this computer stops
   counting its old wallet; the other computers keep counting it.
-- **Test-profile builds start with gold coins off**, so the desktop
+- **Test-profile builds start with the Coins feature off**, so the desktop
   drivers' clicks by screen position are never taken by a coin. No desktop
   driver tests the coins.
+- **Stored names keep "gold"** (ADR-071): the database file
+  `gold.sqlite3`, the vault records `gold:` and the feature id
+  `gold-coins`. The user never sees them, except as the file's name in
+  sotyware's data folder.
 
 ## Guild Wars 2 backups (ADR-065)
 

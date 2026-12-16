@@ -36,9 +36,9 @@ registered (where the system has them) and its window shown at once when
 the user turns it on, at startup only if its settings ask; switched off,
 the shortcuts are unregistered and the window destroyed, the notes stay;
 at exit the window is left to the process (see
-[notes-overlay.md](notes-overlay.md#lifecycle)), and `gold-coins` ("Gold
-coins", on by default, 2026-12-10, ADR-063), which lets gold coins appear
-on the dashboard ([below](#gold-coins)), and `calendar` ("Calendar", on
+[notes-overlay.md](notes-overlay.md#lifecycle)), and `gold-coins` ("Coins",
+on by default, 2026-12-10, ADR-063; "Gold coins" until ADR-071), which
+lets coins appear on the dashboard ([below](#coins)), and `calendar` ("Calendar", on
 by default, 2026-12-11, ADR-064), which lets the Overview show and edit
 the linked Google Calendar's events; switched off, the card is hidden and
 no event is read or changed, the link stays
@@ -313,23 +313,27 @@ user's switches and theme choices start a sync shortly after (ADR-057).
 | Process killed mid-save | SQLite rolls the unfinished write back on the next open; earlier saves are intact |
 | Two processes (single instance off without a D-Bus session bus) | SQLite's file locking serializes them; no corruption, last write wins. A save that cannot get the lock within the 2 s busy timeout fails with "database is locked" and changes nothing, handled like any failed save above |
 
-## Gold coins
+## Coins
 
-ADR-063. Gold is a currency collected on the dashboard and not spent
-(nothing to buy yet). `crate::gold::Gold` (managed state) keeps it in
-`gold.sqlite3`: the *unsynced* gold collected while signed out of the
+ADR-063, ADR-071. Coins (always with a capital C; called gold until
+ADR-071) are a currency collected on the dashboard and not spent
+(nothing to buy yet). `crate::coins::Coins` (managed state) keeps them in
+`gold.sqlite3`: the *unsynced* Coins collected while signed out of the
 sotyware account, and one *wallet* per account this computer collected
-for (a random id, an amount that only grows). The sidebar shows the gold
-of the account signed in (the unsynced gold plus every wallet of the
+for (a random id, an amount that only grows). The sidebar shows the Coins
+of the account signed in (the unsynced Coins plus every wallet of the
 account, each at the highest amount known) or, signed out, the unsynced
-gold, with the coin picture (`src/assets/gold/coin.png`) shown by
-`src/GoldCoin.svelte`.
+Coins, with the coin picture (`src/assets/coins/coin.png`) shown by
+`src/Coin.svelte`. Where the old name is stored or synced it stays:
+the database file `gold.sqlite3`, the vault records `gold:` and the
+feature id `gold-coins`; renaming them would lose what older versions
+collected or split an account's wallets between versions.
 
-- **Coins.** While the feature runs, the page (`src/goldModel.svelte.ts`)
-  asks `gold_next_coin`; Rust answers with a coin id and a wait drawn
+- **Coins appearing.** While the feature runs, the page (`src/coinsModel.svelte.ts`)
+  asks `coins_next_coin`; Rust answers with a coin id and a wait drawn
   uniformly between 1 and 60 s (none while the feature is off). After the
-  wait `src/GoldCoins.svelte` draws the coin at a random spot of the window,
-  above the page and under dialogs, until it is clicked; `gold_collect`
+  wait `src/CoinLayer.svelte` draws the coin at a random spot of the window,
+  above the page and under dialogs, until it is clicked; `coins_collect`
   adds 10 only for that coin, once its wait is over, and only once (a
   double click adds 10, not 20). Then the page asks for the next coin. Switched off, the coin
   waiting goes and none comes; the page learns it when it reads the
@@ -339,12 +343,12 @@ gold, with the coin picture (`src/assets/gold/coin.png`) shown by
 - **Sync.** Each wallet is a per-device setting record (`gold:<device
   id>/<wallet id>`, `{ "wallet", "collected" }`,
   [accounts.md](accounts.md#settings)); the account's sync first moves
-  the unsynced gold into the wallet, then records the other computers'
+  the unsynced Coins into the wallet, then records the other computers'
   wallets. Collecting a coin for an account starts a sync 30 s later
-  (ADR-057). Not before 2027-01-09 (`gold::SYNC_FROM_MS`, the date the
+  (ADR-057). Not before 2027-01-09 (`coins::SYNC_FROM_MS`, the date the
   privacy notice gives) unless the account turned on **Sync these too**
-  (ADR-067): until then the sync leaves gold out and each computer shows
-  its own. Signed out, the account's gold is not shown; it comes back
+  (ADR-067): until then the sync leaves Coins out and each computer shows
+  its own. Signed out, the account's Coins are not shown; they come back
   when signing in again (a new device id, the same wallet).
 
 ## Volume mixer

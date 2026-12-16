@@ -198,15 +198,15 @@
       await load();
     });
 
-  /** When gold syncs for every account (ADR-063): `gold::SYNC_FROM_MS` in Rust. */
-  const GOLD_SYNC_FROM_MS = Date.UTC(2027, 0, 9);
+  /** When Coins sync for every account (ADR-063): `coins::SYNC_FROM_MS` in Rust. */
+  const COINS_SYNC_FROM_MS = Date.UTC(2027, 0, 9);
   /** When the calendar link syncs for every account (ADR-064): `calendar::SYNC_FROM_MS` in Rust. */
   const CALENDAR_SYNC_FROM_MS = Date.UTC(2027, 0, 10);
 
   const doSyncMore = (): Promise<void> =>
     run(async () => {
       await acc.acceptSyncMore();
-      notice = "Notes, macros, settings, gold and the calendar link now sync with this account.";
+      notice = "Notes, macros, settings, Coins and the calendar link now sync with this account.";
       await load();
     });
 
@@ -385,13 +385,13 @@
 
         {#if !status.syncMore}
           <div class="callout" data-sync-more>
-            <h3>Sync notes, macros, settings, gold and the calendar link too</h3>
+            <h3>Sync notes, macros, settings, Coins and the calendar link too</h3>
             <p>
               Today sync carries your storage accounts and backup jobs. It can also carry, encrypted on this computer
               like them: the overlay's notes and which are open for each program, the autoclicker's macros (with
               anything you typed while recording one), settings and profiles, the overlay's settings and programs,
               which features are on, the theme, favorites, the storage usage history, each computer's folder
-              syncs (bucket, interval and folder name, not where it is) and backup runs, the gold each computer
+              syncs (bucket, interval and folder name, not where it is) and backup runs, the Coins each computer
               collected (an amount) and, if you linked it, the Google Calendar link (the token Google gave, which
               lets your other computers read and change your calendars' events, and your Google address). The service sees how many
               notes and macros there are and their sizes, not what they say.
@@ -400,7 +400,7 @@
               This applies to your whole account and cannot be turned off again. From {formatDate(
                 new Date(status.syncMoreFromMs),
                 { timeZone: "UTC" },
-              )} it is how sync works for everyone (gold from {formatDate(new Date(GOLD_SYNC_FROM_MS), {
+              )} it is how sync works for everyone (Coins from {formatDate(new Date(COINS_SYNC_FROM_MS), {
                 timeZone: "UTC",
               })}, the calendar link from {formatDate(new Date(CALENDAR_SYNC_FROM_MS), { timeZone: "UTC" })}). Computers with sotyware 0.1.7 or older stop syncing with this account
               until they are updated.

@@ -1,27 +1,27 @@
-// Typed access to gold (ADR-063; src-tauri/src/gold.rs). Rust keeps the
-// gold and decides which coin may be collected: the page asks for the next
+// Typed access to Coins (ADR-063; src-tauri/src/coins.rs). Rust keeps the
+// Coins and decides which coin may be collected: the page asks for the next
 // coin, shows it once its wait is over, and collects it by id. Responses are
 // checked, so a Rust/TypeScript mismatch fails loudly.
 import { call } from "./cloud";
 
-export const GOLD_STATUS = "gold_status";
-export const GOLD_NEXT_COIN = "gold_next_coin";
-export const GOLD_COLLECT = "gold_collect";
+export const COINS_STATUS = "coins_status";
+export const COINS_NEXT_COIN = "coins_next_coin";
+export const COINS_COLLECT = "coins_collect";
 
-/** What one coin is worth (`COIN_VALUE` in src-tauri/src/gold.rs). */
+/** What one coin is worth (`COIN_VALUE` in src-tauri/src/coins.rs). */
 export const COIN_VALUE = 10;
 
-/** `GoldStatus` in src-tauri/src/gold.rs. */
-export interface GoldStatus {
+/** `CoinsStatus` in src-tauri/src/coins.rs. */
+export interface CoinsStatus {
   balance: number;
-  /** The gold is the sotyware account's (signed in), not this computer's. */
+  /** The Coins are the sotyware account's (signed in), not this computer's. */
   linked: boolean;
   /** Coins appear (the `gold-coins` feature runs). */
-  coins: boolean;
+  appearing: boolean;
   storageError: string | null;
 }
 
-/** `CoinOffer` in src-tauri/src/gold.rs. */
+/** `CoinOffer` in src-tauri/src/coins.rs. */
 export interface CoinOffer {
   id: number;
   delayMs: number;
@@ -35,15 +35,15 @@ function count(v: unknown): v is number {
   return typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 }
 
-export function parseGoldStatus(value: unknown): GoldStatus {
+export function parseCoinsStatus(value: unknown): CoinsStatus {
   if (typeof value !== "object" || value === null) {
-    throw invalid("gold status", value);
+    throw invalid("coins status", value);
   }
-  const { balance, linked, coins, storageError } = value as Record<string, unknown>;
-  if (!count(balance) || typeof linked !== "boolean" || typeof coins !== "boolean" || (storageError !== null && typeof storageError !== "string")) {
-    throw invalid("gold status", value);
+  const { balance, linked, appearing, storageError } = value as Record<string, unknown>;
+  if (!count(balance) || typeof linked !== "boolean" || typeof appearing !== "boolean" || (storageError !== null && typeof storageError !== "string")) {
+    throw invalid("coins status", value);
   }
-  return { balance, linked, coins, storageError };
+  return { balance, linked, appearing, storageError };
 }
 
 export function parseCoinOffer(value: unknown): CoinOffer | null {
@@ -60,16 +60,16 @@ export function parseCoinOffer(value: unknown): CoinOffer | null {
   return { id, delayMs };
 }
 
-export async function goldStatus(): Promise<GoldStatus> {
-  return parseGoldStatus(await call(GOLD_STATUS));
+export async function coinsStatus(): Promise<CoinsStatus> {
+  return parseCoinsStatus(await call(COINS_STATUS));
 }
 
 /** The next coin, or null while coins are off. */
 export async function nextCoin(): Promise<CoinOffer | null> {
-  return parseCoinOffer(await call(GOLD_NEXT_COIN));
+  return parseCoinOffer(await call(COINS_NEXT_COIN));
 }
 
-/** Collects the coin the user clicked; the gold after it. */
-export async function collectCoin(id: number): Promise<GoldStatus> {
-  return parseGoldStatus(await call(GOLD_COLLECT, { id }));
+/** Collects the coin the user clicked; the Coins after it. */
+export async function collectCoin(id: number): Promise<CoinsStatus> {
+  return parseCoinsStatus(await call(COINS_COLLECT, { id }));
 }

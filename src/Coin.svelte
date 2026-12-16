@@ -1,7 +1,7 @@
 <script lang="ts">
-  // A gold coin (ADR-063): the picture in assets/gold/coin.png. Decoration:
+  // A coin (ADR-063): the picture in assets/coins/coin.png. Decoration:
   // whatever shows it carries the words, so it has an empty alt text.
-  import coinUrl from "./assets/gold/coin.png";
+  import coinUrl from "./assets/coins/coin.png";
 
   interface Props {
     size?: number;

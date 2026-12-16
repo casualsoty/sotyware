@@ -13,7 +13,7 @@
 //! | `usage:` | storage account id | `{ "measurements": [...] }`, the newest 30 |
 //! | `folder-sync:` | device id `/` sync id | the bucket, interval and folder name of one computer's sync |
 //! | `backup-runs:` | device id `/` job id | `{ "job", "runs": [...] }`, one computer's newest 10 finished runs |
-//! | `gold:` | device id `/` wallet id | `{ "wallet", "collected" }`, the gold one computer collected for the account (ADR-063) |
+//! | `gold:` | device id `/` wallet id | `{ "wallet", "collected" }`, the Coins one computer collected for the account (ADR-063, ADR-071: the kind keeps the currency's old name) |
 //! | `calendar-link:` | `google` | `{ "refreshToken", "email", "linkedAtMs" }`, the account's link to Google Calendar (ADR-064) |
 //!
 //! A setting a computer never set is not exported, so a computer joining
@@ -86,7 +86,7 @@ pub fn label(key: &str, data: &Value) -> Option<String> {
         "usage" => "The storage usage history".to_owned(),
         "folder-sync" => "A folder sync of another computer".to_owned(),
         "backup-runs" => "The backup history of another computer".to_owned(),
-        "gold" => "The gold collected on a computer".to_owned(),
+        "gold" => "The Coins collected on a computer".to_owned(),
         "calendar-link" => "The link to Google Calendar".to_owned(),
         _ => return None,
     })
@@ -436,11 +436,11 @@ impl SettingSource for BackupRuns {
     }
 }
 
-/// Gold (ADR-063): each computer's wallet in the account; the others'
-/// are recorded here, so every computer shows the account's whole gold.
-pub struct GoldWallets(pub Arc<crate::gold::Gold>);
+/// Coins (ADR-063): each computer's wallet in the account; the others'
+/// are recorded here, so every computer shows all of the account's Coins.
+pub struct CoinWallets(pub Arc<crate::coins::Coins>);
 
-impl SettingSource for GoldWallets {
+impl SettingSource for CoinWallets {
     fn kind(&self) -> &'static str {
         "gold:"
     }
