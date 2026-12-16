@@ -159,6 +159,20 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### The sync-after-a-change test no longer depends on the runner's speed (2026-12-16)
+
+`account::tests::a_change_syncs_by_itself_shortly_after_once_for_a_burst`
+failed on `ci / headless (windows-latest)` for `324c06a` (run
+[49802068479](https://github.com/casualsoty/sotyware/actions/runs/49802068479),
+passed on re-run), as it had in `v0.1.8`'s release run: its edits were
+50 ms apart against a 300 ms delay, and fixed sleeps decided the outcome.
+Now the delay is an hour while nothing is measured, the burst's edits are
+back to back against a 2 s delay, and the test waits (up to 60 s) for the
+vault writes the service records. Run on native Ubuntu 26.04 in the
+`sotyware-rust-env` container: `cargo fmt --check`, `cargo clippy
+--all-targets -- -D warnings`, the test 5 times, and the 56 account tests
+3 times with the container held to 0.3 CPU; all passed. Not run: Windows.
+
 ### Deleting an account needs the key proof and waits a week (2026-12-16)
 
 `DELETE /v1/account` now needs the key proof once sync is set up and

@@ -921,49 +921,72 @@ fn an_older_service_without_items_is_told_apart_from_a_missing_item() {
     );
 }
 
+/// Waits until `done` holds, at most `limit`; fails the test otherwise.
+/// Checks every 50 ms, so a fast machine does not wait for the limit.
+async fn wait_until(what: &str, limit: Duration, done: impl Fn() -> bool) {
+    let start = std::time::Instant::now();
+    while !done() {
+        assert!(start.elapsed() < limit, "{what}: not within {limit:?}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_change_syncs_by_itself_shortly_after_once_for_a_burst() {
+    // No fixed sleeps decide the outcome (they failed on slow Windows
+    // runners): while nothing is measured the delay is an hour, so the
+    // setup's own changes never sync by themselves; the burst's edits are
+    // made back to back, well within the 2 s delay, and the test waits for
+    // what the service recorded.
+    const NEVER: Duration = Duration::from_secs(3600);
+    const DELAY: Duration = Duration::from_secs(2);
+    const LIMIT: Duration = Duration::from_secs(60);
     let s = service().await;
     let a = device(&s, "a");
+    a.svc.set_change_delay(NEVER);
     signed_up(&s, &a).await;
     let id = a.add_note("Raid plan", "v1");
     let rk = a.svc.set_up_sync().await.unwrap();
     let b = device(&s, "b");
+    b.svc.set_change_delay(NEVER);
     b.svc.sign_in(EMAIL, PW, "Laptop").await.unwrap();
     b.svc.unlock(&rk).await.unwrap();
-    // Let the syncs the setup's own changes asked for pass.
-    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
     let before = s.vault_writes();
-    let b_synced = b.svc.local().unwrap().unwrap().last_sync_ms;
 
-    // Typing: several autosaves in a row, then nothing.
+    // Typing: several autosaves in a row, then nothing. Each edit starts
+    // its own delayed sync; only the last one's finds no newer change.
+    a.svc.set_change_delay(DELAY);
     for body in ["v2", "v2 and", "v2 and more"] {
         a.edit_note(&id, "Raid plan", body);
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
-    let mut waited = 0;
-    while s.vault_writes() == before && waited < 50 {
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        waited += 1;
-    }
-    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    wait_until("the sync after the burst", LIMIT, || {
+        s.vault_writes() > before
+    })
+    .await;
+    // Every earlier edit's sync was due before the one that ran; give a
+    // stray one time to show before counting.
+    tokio::time::sleep(DELAY).await;
     assert_eq!(s.vault_writes(), before + 1, "one sync for the burst");
     b.svc.sync().await.unwrap();
     assert_eq!(b.notes()[0].1, "v2 and more");
 
     // What a sync wrote is not a change of the user's: no sync follows.
+    // (A slow machine can only make this pass wrongly, never fail.)
+    b.svc.set_change_delay(Duration::from_millis(300));
+    let b_synced = b.svc.local().unwrap().unwrap().last_sync_ms;
+    b.svc.sync().await.unwrap();
     let after = b.svc.local().unwrap().unwrap().last_sync_ms;
     assert_ne!(after, b_synced);
-    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
     assert_eq!(b.svc.local().unwrap().unwrap().last_sync_ms, after);
 
     // A macro change syncs by itself too.
+    let before = s.vault_writes();
     a.add_macro("Farm", 2);
-    let mut waited = 0;
-    while s.vault_writes() == before + 1 && waited < 50 {
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        waited += 1;
-    }
+    wait_until("the sync after a macro change", LIMIT, || {
+        s.vault_writes() > before
+    })
+    .await;
     b.svc.sync().await.unwrap();
     assert_eq!(b.macro_names(), ["Farm"]);
 }
