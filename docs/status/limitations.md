@@ -183,6 +183,9 @@ affected.
 
 ## Windows installers
 
+- **A deleted desktop shortcut** came back with every MSI update up to
+  `v0.1.11`. From the first update built with ADR-073's template it
+  stays deleted; that has not been run on Windows yet.
 - **Nothing is signed.** There is no code-signing certificate; the MSI, the
   NSIS setup program and `sotyware.exe` are unsigned, so SmartScreen warns
   on every download and Smart App Control (where enabled) blocks them.

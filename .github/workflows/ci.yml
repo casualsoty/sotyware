@@ -136,6 +136,10 @@ jobs:
       # release-build.yml; its tests use fixtures built in memory.
       - name: test the installer icon check
         run: npm run test:installer-icons
+      # The MSI template's guard (ADR-073; npm run check:wix-template is
+      # part of test:headless, the built MSI is checked in release-build.yml).
+      - name: test the MSI template guard
+        run: npm run test:wix-template-guard
       # The update manifest tool (ADR-033) against the fixture the real
       # Tauri signer produced (no key needed) and keys made in the test.
       - name: test the update manifest tool

@@ -146,6 +146,8 @@ Where things are. Generated and ignored paths are listed in
 │   ├── check-desktop-isolation.test.mjs  Its tests (node --test, npm run test:desktop-isolation-guard)
 │   ├── check-installer-icons.mjs  Reads the MSI (compound file, MSI tables), the NSIS setup program (PE resources, solid LZMA data, uninstaller icon patch) and executables, and checks their icons equal src-tauri/icons/icon.ico; run by release-build.yml (docs/development/icons.md#installer-icons)
 │   ├── check-installer-icons.test.mjs  Its tests with in-memory fixtures (node --test, npm run test:installer-icons)
+│   ├── check-wix-template.mjs  Guard of the MSI template (ADR-073, npm run check:wix-template): tauri.conf.json uses it, it keeps its change, @tauri-apps/cli is the one it was copied for; with --msi, a built MSI's desktop shortcut condition
+│   ├── check-wix-template.test.mjs  Its tests (node --test, npm run test:wix-template-guard)
 │   ├── icons.mjs         The application icons from src-tauri/icons/source (npm run icons, through tauri icon; writes icon.ico itself) and their check (npm run check:icons, in test:headless)
 │   ├── icons.test.mjs    Its tests (node --test, npm run test:icons)
 │   ├── update-manifest.mjs  Creates latest.json from signed updater packages of every platform, verifies a signed manifest, its platforms, URLs and packages, checks one signed file (ADR-033, ADR-036; signing itself is tauri signer sign --app-version)
@@ -168,6 +170,7 @@ Where things are. Generated and ignored paths are listed in
 │   ├── build.rs              tauri_build with an app manifest declaring the app's commands; on Windows the linker embeds windows-app-manifest.xml into every binary (ADR-034)
 │   ├── windows-app-manifest.xml  The Common Controls v6 manifest (a copy of tauri-build's default), embedded by the linker on Windows
 │   ├── tauri.conf.json       Product name, identifier, window `main` (size, minimum size), CSP, bundles (incl. bundle.macOS), dev/build hooks
+│   ├── windows/main.wxs      The MSI template: Tauri's (tauri-bundler 2.10.4) with the desktop shortcut kept away on updates when the user deleted it (ADR-073)
 │   ├── update-key.pub        The update signing key's public half, compiled in (empty until generated; ADR-036)
 │   ├── capabilities/
 │   │   ├── default.json      Frontend permissions for window `main` (hide is added at runtime, tray mode only)

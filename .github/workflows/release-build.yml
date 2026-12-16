@@ -144,6 +144,17 @@ jobs:
           node scripts/check-installer-icons.mjs --msi $msi[0].FullName --msi-image $image --nsis $nsis[0].FullName --exe 'src-tauri\target\release\sotyware.exe'
           if ($LASTEXITCODE -ne 0) { throw "installer icon check failed (exit $LASTEXITCODE)" }
 
+      # The MSI was built from sotyware's template (ADR-073): an update keeps
+      # a desktop shortcut the user deleted deleted. Reads the file only.
+      - name: Check the MSI's desktop shortcut condition
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = @(Get-ChildItem 'src-tauri\target\release\bundle\msi\*.msi')
+          if ($msi.Count -ne 1) { throw "expected one MSI, got $($msi.Count)" }
+          node scripts/check-wix-template.mjs --msi $msi[0].FullName
+          if ($LASTEXITCODE -ne 0) { throw "MSI template check failed (exit $LASTEXITCODE)" }
+
       - name: Collect the installers for the release
         if: ${{ inputs.upload }}
         shell: pwsh

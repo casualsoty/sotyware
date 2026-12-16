@@ -103,7 +103,12 @@ and which `release.yml` reads (`update-manifest.mjs release-repository
    - Windows: the plugin writes the installer to a temporary file,
      sotyware releases what an ordinary quit releases (`release_resources`),
      the plugin starts the installer in passive mode and ends the process;
-     the installer starts the new version.
+     the installer starts the new version. Neither installer brings back
+     a desktop shortcut the user deleted: the NSIS setup creates none
+     when the updater passes `/UPDATE` (Tauri's template), and the MSI,
+     built from sotyware's template `src-tauri/windows/main.wxs`
+     (ADR-073), installs it on an update only while `sotyware.lnk` is
+     still on the desktop.
    - macOS: the plugin unpacks `sotyware.app` from the `.app.tar.gz` and
      swaps it with the installed bundle (asking for an administrator's
      password through the system if the app's folder is not writable).

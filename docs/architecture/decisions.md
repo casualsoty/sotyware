@@ -4204,3 +4204,42 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   over `http`. Nothing was run against a real NAS or a real MinIO or
   Garage server; the user guide is [user/nas.md](../user/nas.md).
 
+## ADR-073: An update does not bring back a desktop shortcut the user deleted
+
+- **Status:** accepted, 2026-12-16.
+- **Context:** the maintainer saw a desktop icon come back on Windows
+  after an update. Their installation is the MSI (`v0.1.0` at
+  `D:\Program Files\sotyware`), and an MSI installation updates through
+  the MSI (`windows-x86_64-msi`, ADR-033). Tauri's WiX template installs
+  its desktop shortcut component in every installation, and every update
+  is a major upgrade that installs the new product anew, so the shortcut
+  is created again even if the user deleted it. Tauri's NSIS template
+  already skips the desktop shortcut when the updater passes `/UPDATE`.
+  The Linux packages make no desktop icon, and on macOS the app bundle is
+  swapped in place.
+- **Decision:** the MSI is built from `src-tauri/windows/main.wxs`
+  (`bundle.windows.wix.template`), Tauri's template of tauri-bundler
+  2.10.4 (`@tauri-apps/cli` 2.12.4) with two marked changes: an AppSearch
+  property `SOTYWARE_DESKTOP_SHORTCUT` set when `sotyware.lnk` is in
+  `[DesktopFolder]` (the public desktop, as the package is per machine),
+  and the condition `NOT WIX_UPGRADE_DETECTED OR
+  SOTYWARE_DESKTOP_SHORTCUT` on the shortcut's component. A first
+  installation still creates the shortcut; an update creates it only
+  while it is there, so a kept shortcut stays owned and is removed on
+  uninstall, and a deleted one stays deleted. `scripts/check-wix-template.mjs`
+  fails in `test:headless` when the installed CLI is not the one the copy
+  was taken for (its bundler may have changed the template), and checks
+  the built MSI's tables in `release-build.yml`.
+- **Rejected:** dropping the MSI's desktop shortcut altogether (an update
+  would remove the shortcut of everyone who kept it); a custom action to
+  delete it after an update (runs code in the installer, and would remove
+  shortcuts users kept); dropping the MSI from the releases (existing MSI
+  installations would get no update); asking MSI users to switch to the
+  NSIS setup (two installations side by side).
+- **Consequences:** the template is a copy to carry over by hand when the
+  Tauri CLI changes. The change takes effect from the first update whose
+  new version was built with it (the installer of the version being
+  installed decides). Not yet run on Windows: the condition is checked in
+  the built MSI's tables by the release build, the behaviour on a real
+  update is not.
+

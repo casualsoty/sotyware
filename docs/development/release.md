@@ -108,8 +108,14 @@ Start menu shortcut icon are byte-equal to `src-tauri/icons/icon.ico`, the
 desktop shortcut takes its icon from `sotyware.exe`, and the icon groups of
 the NSIS setup program, of the uninstaller it would write (rebuilt in
 memory from the setup program's header and the uninstaller icon data) and
-of every `sotyware.exe` hold exactly `icon.ico`'s images. Neither installer
-is run. To run the same check locally after `npm run build:release`, see
+of every `sotyware.exe` hold exactly `icon.ico`'s images. Then
+`scripts/check-wix-template.mjs --msi` checks that the MSI was built from
+sotyware's template (ADR-073): the desktop shortcut's component carries
+`NOT WIX_UPGRADE_DETECTED OR SOTYWARE_DESKTOP_SHORTCUT` and a search for
+`sotyware.lnk` on the desktop sets that property. Neither installer
+is run. Without `--msi` the same script (in `test:headless`) fails when
+`@tauri-apps/cli` differs from the version the template was copied for:
+compare the template with the new bundler's `main.wxs` first. To run the same check locally after `npm run build:release`, see
 [icons.md](icons.md#installer-icons). What Windows then shows (Explorer,
 Start menu, Add/Remove Programs, other scalings) is still checked only in
 the installation test below.

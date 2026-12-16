@@ -159,6 +159,17 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Updates keep a deleted desktop shortcut deleted (2026-12-16)
+
+The MSI is built from `src-tauri/windows/main.wxs`, Tauri's template
+with the desktop shortcut installed on an update only while it is still
+on the desktop (ADR-073); the NSIS setup already created none on
+updates. New guard `scripts/check-wix-template.mjs` (in `test:headless`;
+with `--msi` in `release-build.yml`) and its tests. Run on native Ubuntu
+26.04: the guard and its 5 tests. Not run: the MSI build (WiX runs only
+on Windows; the next `release-build.yml` run builds and checks it), an
+update on Windows.
+
 ### A NAS on the local network as a storage provider (2026-12-16)
 
 A fourth provider profile, `nas` ("NAS on your network", ADR-072): an
