@@ -351,8 +351,10 @@ gold, with the coin picture (`src/assets/gold/coin.png`) shown by
 
 ADR-066. `crate::mixer::VolumeMixer` (managed state) reads and sets the
 default output device's volume and each program's through the platform's
-[`AudioBackend`]: Core Audio on Windows (`mixer/wasapi.rs`), `pactl` on
-Linux with PulseAudio or PipeWire (`mixer/pulse.rs`), none on macOS.
+[`AudioBackend`]: Core Audio on Windows (`mixer/wasapi.rs`); on Linux
+`pactl` with PulseAudio or PipeWire (`mixer/pulse.rs`), else `pw-dump` and
+`wpctl` with PipeWire and WirePlumber (`mixer/pipewire.rs`, ADR-068),
+chosen on each call by what is on `PATH`; none on macOS.
 Nothing is stored and nothing runs in the background.
 
 - **Channels.** `volume_mixer` returns the output (`id` `output`) and one

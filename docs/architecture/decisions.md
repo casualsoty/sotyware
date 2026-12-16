@@ -4009,3 +4009,39 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   records it. Between 2027-01-02 and 2027-01-09 the opt-in card is no
   longer shown (everything else syncs for everyone), so gold then waits
   for its date for accounts that did not opt in.
+
+## ADR-068: Without `pactl`, the Linux volume mixer uses `pw-dump` and `wpctl`
+
+- **Status:** accepted, 2026-12-16. Changes part of ADR-066.
+- **Context:** ADR-066's Linux backend drives `pactl`. Stock PipeWire
+  systems (Ubuntu 26.04 with GNOME, and Fedora) run `pipewire-pulse` but
+  do not install `pactl` (package `pulseaudio-utils`), so the page only
+  said it was unavailable there; the maintainer met this on their Ubuntu
+  machine.
+- **Decision:** a second Linux backend, `mixer/pipewire.rs` (`Wpctl`),
+  used when `pactl` is not on `PATH` but `wpctl` (WirePlumber) and
+  `pw-dump` (PipeWire) are; `pactl` keeps priority where it is installed.
+  The choice is made again on every call (`mixer::Linux`, a look at
+  `PATH` without starting a process), so a tool installed while sotyware
+  runs is used at the next read. `pw-dump` lists the graph as JSON: the
+  default sink from the `default` metadata, the programs as
+  `Stream/Output/Audio` nodes without a `node.link-group` (loopbacks and
+  filters are not programs), their process id from the node or else its
+  client (native PipeWire programs set it only on the client). Levels and
+  mutes go through `wpctl get-volume`, `set-volume` and `set-mute` (on
+  `@DEFAULT_AUDIO_SINK@` for the output, on each node of a program), not
+  through the nodes' `Props`: WirePlumber resolves where a volume really
+  lives (a Bluetooth output's default sink is a loopback whose own volume
+  stays at 100 % while the device's is on an internal node behind it).
+  `wpctl`'s scale is cubic, like `pactl`'s percent, so both show the same
+  levels. Without either set of tools the page names both.
+- **Rejected:** reading `channelVolumes` from `pw-dump` (wrong for
+  loopback and filter sinks, as above); `wpctl status` (text for people,
+  not for parsing); a PulseAudio or PipeWire client library (ADR-066's
+  reasons); asking users to install `pulseaudio-utils` (the page would not
+  work on a stock install).
+- **Consequences:** each read runs `pw-dump` once and `wpctl` once per
+  stream plus once for the output; a program's change runs `pw-dump` once
+  more to find its nodes. Run on real PipeWire 1.6.2 (Ubuntu 26.04, a
+  Bluetooth headset and a `pw-play` stream) through the opt-in test
+  ([status](../status/status.md#volume-mixer-without-pactl-2026-12-16)).

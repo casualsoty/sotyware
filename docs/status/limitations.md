@@ -1531,9 +1531,11 @@ server only; no real provider was asked.
   the output and a program's volume on the maintainer's Windows 11
   (2026-12-14, opt-in test), and the maintainer tried the page in the app
   there with a real mouse wheel (2026-12-15); no desktop driver checks the
-  page. The Linux backend ran against
+  page. The Linux `pactl` backend ran against
   `pactl` output shaped like PulseAudio 16's only, never against a sound
-  server (the development machine has no `pactl`).
+  server; the `wpctl` backend (ADR-068) set, muted and restored the
+  output and a program's volume on real PipeWire once (Ubuntu 26.04,
+  2026-12-16, opt-in test), and the page was not tried in the app there.
 - **Not live.** A volume changed outside sotyware (keyboard keys, the
   system's own mixer, a program) shows when the page reads again: on
   opening, window focus or **Refresh**. A program that starts playing
@@ -1545,9 +1547,11 @@ server only; no real provider was asked.
   100, and setting a program's or the output's level sets every channel
   of it alike (left/right balance is lost).
 - **Linux needs `pactl`** from PulseAudio 16 or later (or PipeWire's
-  `pipewire-pulse` with `pactl`); without it the page says why. Each read
-  runs `pactl` three times, each change once per stream and three times
-  to read back.
+  `pipewire-pulse` with `pactl`), **or `wpctl` and `pw-dump`** (PipeWire
+  with WirePlumber, ADR-068); without either the page says why. With
+  `pactl` each read runs it three times, each change once per stream and
+  three times to read back; with `wpctl` each read runs `pw-dump` once and
+  `wpctl` once per stream and once for the output.
 - **No macOS backend**: the feature fails to start there.
 
 ## Calendar (ADR-064)

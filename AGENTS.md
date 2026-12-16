@@ -432,7 +432,8 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
 - **Volume mixer** (ADR-066): `src-tauri/src/mixer/` (`model.rs` pure
   rules: channel ids, levels 0–100, one channel per program;
   `wasapi.rs`: Core Audio on Windows; `pulse.rs`: `pactl` with PulseAudio
-  or PipeWire on Linux; `mod.rs`: `VolumeMixer` managed state, the
+  or PipeWire on Linux; `pipewire.rs`: `pw-dump` and `wpctl` where `pactl`
+  is missing, ADR-068; `mod.rs`: `VolumeMixer` managed state, the
   `AudioBackend` trait, three commands), the built-in feature
   `volume-mixer` (on by default on Windows and Linux, fails to start on
   macOS); nothing runs in the background or is stored; page

@@ -447,8 +447,10 @@ layers, the first two in every `cargo test`:
   backend, lowers or raises the output and the first program by 10 % and
   toggles their mute, reads each change back, and restores both before it
   asserts anything. Sound playing dips for a moment; ask before running it
-  on a computer someone uses. Where the backend is unavailable (no
-  `pactl`, no output device) it says so and passes.
+  on a computer someone uses. Where the backend is unavailable (on Linux
+  neither `pactl` nor `wpctl` with `pw-dump`, no output device) it says so
+  and passes. Run it on the host, not in a container without the user's
+  sound server.
   `cd src-tauri && cargo test --lib mixer:: -- --include-ignored --nocapture`
 
 ## OS credential store test

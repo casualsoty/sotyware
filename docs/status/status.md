@@ -110,7 +110,7 @@ verified byte for byte; the object was deleted again by its version id
 | Autoclicker and macros (ADR-050): the clicker, recorder, editor, playback, macro library and profiles, from global shortcuts with an emergency stop, sent and recorded by Rust through native APIs on Windows and Linux X11 (`autoclicker` feature, off by default; refused on Wayland, none on macOS) — X11 with real input on private displays only; the Windows backend with real input by its opt-in test on the maintainer's Windows 11 (the page not driven there) ([validation](#autoclicker-and-macros-2026-11-17), [Windows](#the-autoclickers-windows-backend-with-real-input-2026-11-18)) | `src-tauri/src/automation/`, `storage/automation.rs`, `features/autoclicker.rs`; `src/Autoclicker*.svelte`, `src/automation.ts`, `src/automationFormat.ts`, `src/automationModel.svelte.ts` ([automation.md](../architecture/automation.md)) |
 | Gaming notes overlay (ADR-052): a second window created at runtime, frameless, transparent, always on top, interactive or passive (click-through), several Markdown notes with checklists autosaved in `notes.sqlite3`, its own global shortcuts (Ctrl+Shift+F1 to F5), Settings › Notes overlay (`notes-overlay` feature, off by default; on `main` since `fe816d1`, 2026-11-24) — Linux with real input on a private display only; native Windows 11 on a private desktop without input and with real input on the maintainer's desktop ([validation](#gaming-notes-overlay-2026-11-23)); notes for each program (ADR-055: open notes, a note set per program brought back by its window in front; on `main` since `3adbaa3`, 2026-12-02) — headless, the X11 backend on a private Xvfb, the app with real input on the private display of `cloud-ui.sh overlay`, native Windows 11 without the real desktop ([validation](#notes-for-each-program-2026-12-02)) | `src-tauri/src/overlay/`, `storage/notes.rs`, `features/notes_overlay.rs`, `automation/claims.rs`, `capabilities/overlay.json`; `overlay.html`, `src/NotesOverlay.svelte`, `src/NoteView.svelte`, `src/NotesOverlaySettings.svelte`, `src/noteMarkdown.ts`, `src/noteAutosave.ts` |
 | Gold (ADR-063): coins at random spots of the dashboard every 1 to 60 s, chosen by Rust, 10 gold each, collected once; the amount in the sidebar; signed in it is the sotyware account's (one grow-only wallet per computer, synced as per-device `gold:` records), signed out this computer's; feature `gold-coins` (on by default, off in test-profile builds) | `src-tauri/src/gold.rs`, `src-tauri/src/storage/gold.rs`, `src-tauri/src/features/gold.rs`, `account::settings::GoldWallets`; `src/gold.ts`, `src/goldModel.svelte.ts`, `src/GoldCoins.svelte`, `src/GoldCoin.svelte`, `src/Sidebar.svelte` ([features.md](../architecture/features.md#gold-coins)) |
-| Volume mixer (ADR-066): the default output's volume and each program's, read and set (and muted) from the Volume Mixer page through Core Audio on Windows and `pactl` on Linux; sliders follow the mouse wheel (1 % a notch) — the Windows backend run on real audio once and the page tried with a real wheel on Windows 11, Linux against fakes ([validation](#volume-mixer-2026-12-14)) | `src-tauri/src/mixer/`, `features/volume_mixer.rs`; `src/VolumeMixer.svelte`, `src/volumeMixer.ts` ([features.md](../architecture/features.md#volume-mixer)) |
+| Volume mixer (ADR-066): the default output's volume and each program's, read and set (and muted) from the Volume Mixer page through Core Audio on Windows and `pactl` on Linux, else `pw-dump` and `wpctl` (ADR-068); sliders follow the mouse wheel (1 % a notch) — the Windows backend run on real audio once and the page tried with a real wheel on Windows 11, the `wpctl` backend run on real PipeWire once (Ubuntu 26.04), `pactl` against fakes ([validation](#volume-mixer-2026-12-14), [without `pactl`](#volume-mixer-without-pactl-2026-12-16)) | `src-tauri/src/mixer/`, `features/volume_mixer.rs`; `src/VolumeMixer.svelte`, `src/volumeMixer.ts` ([features.md](../architecture/features.md#volume-mixer)) |
 | Guild Wars 2 backups (ADR-065): a backup job whose source is folders on this computer (the game folder, `Documents/Guild Wars 2`, `%APPDATA%/Guild Wars 2`) with the Guild Wars 2 preset (add-ons, loader and their settings; keybinds, graphics settings and screenshots if chosen), the game folder found through the registry, run by hand or 30 s after the game closes (Windows), never synced — local test servers only ([validation](#guild-wars-2-backups-2026-12-14)) | `src-tauri/src/gw2/`, `backup/model.rs`, `backup/engine.rs`, `features/backup.rs`; `src/Gw2BackupForm.svelte`, `src/Backup.svelte`, `src/backup.ts` ([backup.md](../architecture/backup.md#backups-of-folders-on-this-computer-guild-wars-2)) |
 
 Automated tests per platform: the "Hide dashboard" button with a real mouse
@@ -158,6 +158,25 @@ about another.
 "Native Windows 2026-11-10" means it ran on the Windows 11 machine described below.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
+
+### Volume mixer without `pactl` (2026-12-16)
+
+The maintainer's Ubuntu 26.04 (GNOME on Wayland, PipeWire 1.6.2 with
+WirePlumber, no `pulseaudio-utils`) showed the Volume Mixer page as
+unavailable: it needed `pactl`. Now `pw-dump` and `wpctl` are used where
+`pactl` is missing (ADR-068). Run there (Rust 1.100.1 in the
+`sotyware-rust-env` container, Node 24 on the host): `cargo fmt --check`,
+`cargo clippy --all-targets -- -D warnings`, `cargo test --lib` (987
+passed, 35 ignored; new: `pw-dump`'s default sink, streams without
+loopbacks, filters or recordings, a process id from the node or its
+client, `wpctl`'s volume text and failures, the choice of tool). Then the
+opt-in test `the_native_backend_sets_real_volumes_and_restores_them`,
+built in the container and run on the host against its real PipeWire,
+passed: it read the output (a Bluetooth headset, whose default sink is a
+loopback, at 5 %) and a silent `pw-play` stream, set each 10 % higher and
+toggled its mute, read every change back and restored both. Not run: the
+page in the app on Linux, the `pactl` backend on a sound server, Fedora
+or another distribution, Windows (the change is Linux-only code).
 
 ### "Sync these too" also turns on gold and the calendar link (2026-12-16)
 

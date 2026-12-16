@@ -3,13 +3,17 @@
 //! **Volume Mixer** page.
 //!
 //! Rust reads and sets every level through the platform's audio API (an
-//! [`AudioBackend`]): Core Audio on Windows (`wasapi`), PulseAudio or
-//! PipeWire through `pactl` on Linux (`pulse`); macOS has none yet. Nothing
+//! [`AudioBackend`]): Core Audio on Windows (`wasapi`); on Linux
+//! PulseAudio or PipeWire through `pactl` (`pulse`), else PipeWire through
+//! `pw-dump` and `wpctl` (`pipewire`), whichever is installed (`Linux`);
+//! macOS has none yet. Nothing
 //! runs in the background: the system is asked only when the page reads or
 //! changes a volume, and only while the `volume-mixer` feature runs. No
 //! level is stored; the system keeps them.
 
 pub mod model;
+#[cfg(target_os = "linux")]
+mod pipewire;
 #[cfg(target_os = "linux")]
 mod pulse;
 #[cfg(windows)]
@@ -67,12 +71,80 @@ pub fn native() -> Arc<dyn AudioBackend> {
     }
     #[cfg(target_os = "linux")]
     {
-        Arc::new(pulse::Pulse)
+        Arc::new(Linux)
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     {
         Arc::new(Unsupported)
     }
+}
+
+/// The Linux backend: `pactl` where it is installed (PulseAudio, or
+/// PipeWire with `pulseaudio-utils`), else `pw-dump` and `wpctl`, which
+/// stock PipeWire systems such as Ubuntu and Fedora ship without `pactl`.
+/// Chosen again on every call, so a tool installed while sotyware runs is
+/// used at the next read.
+#[cfg(target_os = "linux")]
+struct Linux;
+
+#[cfg(target_os = "linux")]
+impl Linux {
+    fn backend(&self) -> Result<&'static dyn AudioBackend, AudioError> {
+        match linux_tool(on_path) {
+            Some(LinuxTool::Pactl) => Ok(&pulse::Pulse),
+            Some(LinuxTool::Wpctl) => Ok(&pipewire::Wpctl),
+            None => Err(AudioError::Unavailable(NO_LINUX_TOOL.to_owned())),
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl AudioBackend for Linux {
+    fn read(&self) -> Result<Mixer, AudioError> {
+        self.backend()?.read()
+    }
+    fn set_level(&self, id: &ChannelId, level: u8) -> Result<(), AudioError> {
+        self.backend()?.set_level(id, level)
+    }
+    fn set_muted(&self, id: &ChannelId, muted: bool) -> Result<(), AudioError> {
+        self.backend()?.set_muted(id, muted)
+    }
+}
+
+#[cfg(any(target_os = "linux", test))]
+const NO_LINUX_TOOL: &str = "the volume mixer needs pactl (package pulseaudio-utils) with PulseAudio or PipeWire, or wpctl and pw-dump with PipeWire and WirePlumber";
+
+/// Which command-line tools the Linux backend drives.
+#[cfg(any(target_os = "linux", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LinuxTool {
+    Pactl,
+    Wpctl,
+}
+
+/// `pactl` first, as before; `wpctl` only with `pw-dump` beside it.
+#[cfg(any(target_os = "linux", test))]
+fn linux_tool(installed: impl Fn(&str) -> bool) -> Option<LinuxTool> {
+    if installed("pactl") {
+        Some(LinuxTool::Pactl)
+    } else if installed("wpctl") && installed("pw-dump") {
+        Some(LinuxTool::Wpctl)
+    } else {
+        None
+    }
+}
+
+/// Whether an executable file of that name is in a folder of `PATH`, as
+/// the process spawn would find it.
+#[cfg(target_os = "linux")]
+fn on_path(tool: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::env::var_os("PATH").is_some_and(|path| {
+        std::env::split_paths(&path).any(|dir| {
+            std::fs::metadata(dir.join(tool))
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+    })
 }
 
 /// What `volume_mixer` returns.
@@ -369,6 +441,26 @@ mod tests {
         assert_eq!(gone.kind, ErrorKind::InvalidInput);
         assert!(gone.message.contains("no longer"));
         assert_eq!(fake.output.lock().unwrap().level, 50);
+    }
+
+    #[test]
+    fn linux_prefers_pactl_then_wpctl_with_pw_dump() {
+        let with = |tools: &'static [&'static str]| move |t: &str| tools.contains(&t);
+        assert_eq!(
+            linux_tool(with(&["pactl", "wpctl", "pw-dump"])),
+            Some(LinuxTool::Pactl)
+        );
+        assert_eq!(
+            linux_tool(with(&["wpctl", "pw-dump"])),
+            Some(LinuxTool::Wpctl)
+        );
+        assert_eq!(
+            linux_tool(with(&["wpctl"])),
+            None,
+            "wpctl alone cannot list"
+        );
+        assert_eq!(linux_tool(with(&[])), None);
+        assert!(NO_LINUX_TOOL.contains("pactl") && NO_LINUX_TOOL.contains("wpctl"));
     }
 
     #[test]

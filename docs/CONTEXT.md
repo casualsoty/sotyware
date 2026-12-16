@@ -172,7 +172,8 @@ does not work is in [limitations.md](status/limitations.md).
   device's volume and each program's on the **Volume Mixer** page (Ctrl+6),
   changed by dragging, the arrow keys or the mouse wheel (1 % a notch) and
   muted; read and set by Rust through Core Audio (Windows) or `pactl`
-  (Linux, PulseAudio or PipeWire); none on macOS. Read when the page opens
+  (Linux, PulseAudio or PipeWire), else `wpctl` and `pw-dump` (PipeWire,
+  ADR-068); none on macOS. Read when the page opens
   or gets focus, never in the background. Windows backend run on real audio
   once and the page tried in the app with a real wheel (Windows 11);
   Linux only against fakes. Feature
