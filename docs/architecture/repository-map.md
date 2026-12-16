@@ -32,11 +32,13 @@ Where things are. Generated and ignored paths are listed in
 ├── src/                      Frontend (Svelte 5 + TypeScript)
 │   ├── main.ts               Loads the styles, applies the saved theme before the first paint, mounts App into #app
 │   ├── App.svelte            The shell (ADR-035, docs/architecture/frontend.md): sidebar + main area, navigation state, update notification, keyboard shortcuts
-│   ├── Sidebar.svelte        Sections (Overview to Volume Mixer), storage accounts (open their bucket), the Coins, Account and Settings
+│   ├── Sidebar.svelte        Sections (Overview to Volume Mixer), storage accounts (open their bucket), the Backpack with the Coins, Account and Settings
 │   ├── CoinLayer.svelte      The coin on top of the dashboard (ADR-063): one at a time, at a random spot, until clicked
 │   ├── Coin.svelte           The coin picture from assets/coins/coin.png (the sidebar's and the clickable one)
 │   ├── assets/coins/         coin.png, the coin picture, and its README.md: source
 │   ├── coins.ts              Typed wrappers of the three Coins commands (ADR-063)
+│   ├── backpack.ts           Typed wrappers of the two Backpack commands, dropAction (move, split or refuse), slotFrom (arrow keys), slotCount (ADR-074)
+│   ├── Backpack.svelte       The Backpack page: 40 slots, drag with pointer events, Alt to split, keyboard moves, tooltips (ADR-074) (+ Backpack.test.ts)
 │   ├── calendar.ts           Typed wrappers of the seven calendar commands and the local date helpers (ADR-064)
 │   ├── volumeMixer.ts        Typed wrappers of the three volume mixer commands, wheelSteps (mouse wheel to volume steps), LevelSender (one level at a time per channel) (ADR-066)
 │   ├── VolumeMixer.svelte    The Volume Mixer page: the output's and each program's volume, mute, sliders that follow the mouse wheel (ADR-066) (+ VolumeMixer.test.ts)
@@ -195,6 +197,8 @@ Where things are. Generated and ignored paths are listed in
 │       ├── updates.rs        Updates (ADR-033, ADR-036): latest.json from the latest GitHub release (bounded HTTPS redirects, one refetch), signed-manifest verification, version floor, platform choice (Windows, macOS, Linux), plugin cross-check, download with SHA-256 check, install gate, restart after an in-place install, the six commands; updates/tests.rs (test keys, local servers incl. GitHub-style redirects, the plugin on the mock runtime, the Tauri CLI fixtures)
 │       ├── coins.rs          Coins (ADR-063, ADR-071): unsynced Coins and wallets, the coin Rust allows, balance/wallets_in/coin_delay, the 3 commands + tests
 │       ├── storage/coins.rs  SqliteCoinStore: gold.sqlite3 (ADR-063, the old name kept), COINS_MIGRATIONS: unsynced, wallets, observed + tests
+│       ├── backpack.rs       The Backpack (ADR-074): the arrangement of 40 slots, arrange (checked against the Coins), apply_move, the item catalogue, the 2 commands + tests
+│       ├── storage/backpack.rs  SqliteBackpackStore: backpack.sqlite3, BACKPACK_MIGRATIONS: slots + tests
 │       ├── calendar/         Calendar (ADR-064, docs/architecture/calendar.md): mod.rs (Calendar service: the Google sign-in on a port of 127.0.0.1, the link in the credential store, access tokens, the 7 commands), model.rs (PKCE, the sign-in address and its answer, calendars, events, what may be edited, drafts; pure), google.rs (HTTPS to Google's token endpoint and Calendar API, the compiled-in client), tests.rs (against a fake Google)
 │       ├── github_page.rs    open_github_page (ADR-049): builds the GitHub URL of the feedback or bug form (version and platform prefilled) or the privacy notice and opens it in the browser + tests
 │       ├── storage.rs        SqliteStore: preferences.sqlite3, schema, MIGRATIONS, PreferenceStore impl; SqliteAccountStore: cloud-accounts.sqlite3, ACCOUNT_MIGRATIONS; SqlitePlacesStore: cloud-places.sqlite3, PLACES_MIGRATIONS; SqliteJournal: operations-journal.sqlite3, JOURNAL_MIGRATIONS (ADR-030); SqliteBackupStore: backup.sqlite3, BACKUP_MIGRATIONS (ADR-031); SqliteAccountState: account.sqlite3 (ADR-032); SqliteUpdateState: updates.sqlite3 (ADR-033); SqliteWindowState: window-state.sqlite3 (ADR-040); SqliteUsageStore: storage-usage.sqlite3 (ADR-041) + tests (incl. restarts with the built-in features)

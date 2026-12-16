@@ -110,6 +110,7 @@ verified byte for byte; the object was deleted again by its version id
 | Autoclicker and macros (ADR-050): the clicker, recorder, editor, playback, macro library and profiles, from global shortcuts with an emergency stop, sent and recorded by Rust through native APIs on Windows and Linux X11 (`autoclicker` feature, off by default; refused on Wayland, none on macOS) — X11 with real input on private displays only; the Windows backend with real input by its opt-in test on the maintainer's Windows 11 (the page not driven there) ([validation](#autoclicker-and-macros-2026-11-17), [Windows](#the-autoclickers-windows-backend-with-real-input-2026-11-18)) | `src-tauri/src/automation/`, `storage/automation.rs`, `features/autoclicker.rs`; `src/Autoclicker*.svelte`, `src/automation.ts`, `src/automationFormat.ts`, `src/automationModel.svelte.ts` ([automation.md](../architecture/automation.md)) |
 | Gaming notes overlay (ADR-052): a second window created at runtime, frameless, transparent, always on top, interactive or passive (click-through), several Markdown notes with checklists autosaved in `notes.sqlite3`, its own global shortcuts (Ctrl+Shift+F1 to F5), Settings › Notes overlay (`notes-overlay` feature, off by default; on `main` since `fe816d1`, 2026-11-24) — Linux with real input on a private display only; native Windows 11 on a private desktop without input and with real input on the maintainer's desktop ([validation](#gaming-notes-overlay-2026-11-23)); notes for each program (ADR-055: open notes, a note set per program brought back by its window in front; on `main` since `3adbaa3`, 2026-12-02) — headless, the X11 backend on a private Xvfb, the app with real input on the private display of `cloud-ui.sh overlay`, native Windows 11 without the real desktop ([validation](#notes-for-each-program-2026-12-02)) | `src-tauri/src/overlay/`, `storage/notes.rs`, `features/notes_overlay.rs`, `automation/claims.rs`, `capabilities/overlay.json`; `overlay.html`, `src/NotesOverlay.svelte`, `src/NoteView.svelte`, `src/NotesOverlaySettings.svelte`, `src/noteMarkdown.ts`, `src/noteAutosave.ts` |
 | Coins (ADR-063; called gold until ADR-071): coins at random spots of the dashboard every 1 to 60 s, chosen by Rust, 10 Coins each, collected once; the amount in the sidebar; signed in it is the sotyware account's (one grow-only wallet per computer, synced as per-device `gold:` records), signed out this computer's; feature `gold-coins` (on by default, off in test-profile builds) | `src-tauri/src/coins.rs`, `src-tauri/src/storage/coins.rs`, `src-tauri/src/features/coins.rs`, `account::settings::CoinWallets`; `src/coins.ts`, `src/coinsModel.svelte.ts`, `src/CoinLayer.svelte`, `src/Coin.svelte`, `src/Sidebar.svelte` ([features.md](../architecture/features.md#coins)) |
+| Backpack (ADR-074): 40 slots showing what was collected (for now Coins, one stack with no maximum); stacks dragged to another slot (merged with the same item, swapped with another), part of one moved with Alt held on release, the same on the keyboard; a tooltip with the item's information; the arrangement in `backpack.sqlite3`, checked against the Coins on every read, not synced | `src-tauri/src/backpack.rs`, `src-tauri/src/storage/backpack.rs`; `src/backpack.ts`, `src/Backpack.svelte`, `src/Sidebar.svelte` ([features.md](../architecture/features.md#backpack)) |
 | Volume mixer (ADR-066): the default output's volume and each program's, read and set (and muted) from the Volume Mixer page through Core Audio on Windows and `pactl` on Linux, else `pw-dump` and `wpctl` (ADR-068); sliders follow the mouse wheel (1 % a notch) — the Windows backend run on real audio once and the page tried with a real wheel on Windows 11, the `wpctl` backend run on real PipeWire once (Ubuntu 26.04), `pactl` against fakes ([validation](#volume-mixer-2026-12-14), [without `pactl`](#volume-mixer-without-pactl-2026-12-16)) | `src-tauri/src/mixer/`, `features/volume_mixer.rs`; `src/VolumeMixer.svelte`, `src/volumeMixer.ts` ([features.md](../architecture/features.md#volume-mixer)) |
 | Guild Wars 2 backups (ADR-065): a backup job whose source is folders on this computer (the game folder, `Documents/Guild Wars 2`, `%APPDATA%/Guild Wars 2`) with the Guild Wars 2 preset (add-ons, loader and their settings; keybinds, graphics settings and screenshots if chosen), the game folder found through the registry, run by hand or 30 s after the game closes (Windows), never synced — local test servers only ([validation](#guild-wars-2-backups-2026-12-14)) | `src-tauri/src/gw2/`, `backup/model.rs`, `backup/engine.rs`, `features/backup.rs`; `src/Gw2BackupForm.svelte`, `src/Backup.svelte`, `src/backup.ts` ([backup.md](../architecture/backup.md#backups-of-folders-on-this-computer-guild-wars-2)) |
 
@@ -139,7 +140,7 @@ state and the gold, no overwriting
 uploads (other than folder sync replacing the version it synced), ZIP downloads, permanent deletion of versions, content search, transfer queue UI or download history, no
 online-only (on-demand) files, selective folder sync, bandwidth limits or exclusion
 patterns, no background (periodic) sync of the sotyware account, no billing data from a provider, no custom Tauri events, no feature-management UI, no third-party
-plugins, and no custom command other than the 169 listed in
+plugins, and no custom command other than the 171 listed in
 [overview.md](../architecture/overview.md#components-and-boundaries).
 
 ## Validation matrix
@@ -158,6 +159,24 @@ about another.
 "Native Windows 2026-11-10" means it ran on the Windows 11 machine described below.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
+
+### The Backpack (2026-12-16)
+
+A **Backpack** page (ADR-074), opened from the sidebar where the Coins
+were (the amount now beside its name): 40 slots, the Coins in one stack,
+moved by dragging, split with Alt held on release, merged by dropping on
+each other, the same on the keyboard, a tooltip per item; Rust checks
+every move and keeps the arrangement in `backpack.sqlite3`. Run on native
+Ubuntu 26.04: `npm run check`, all frontend tests (new: `Backpack.test.ts`
+and the shell's Backpack link), and `cargo fmt --check`, `cargo clippy
+--all-targets -- -D warnings` and `cargo test` (new: the arrangement, the
+moves, the store) in the `sotyware-rust-env` container. The page also ran
+in headless Google Chrome on the same machine, driven over the DevTools
+protocol with real mouse events against a mocked Rust side (a temporary
+preview page, not committed): a whole stack dragged, one split with Alt
+held (the question, 200 of 1,230), the two merged again, the tooltip, the
+light and dark themes, no page error. Not run: the app itself (WebView2,
+WebKitGTK, Alt on a Linux window manager), Windows.
 
 ### sotyware's name leads to the Overview (2026-12-16)
 

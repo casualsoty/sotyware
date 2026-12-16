@@ -159,6 +159,13 @@ does not work is in [limitations.md](status/limitations.md).
   account. Syncs from 2027-01-09 (privacy notice), earlier with **Sync these too** (ADR-067). Cannot be spent. Feature `gold-coins`
   (the currency was called gold until ADR-071; stored names keep it).
   Released in `v0.1.9` (2026-12-10).
+- **Backpack** (ADR-074, [features.md](architecture/features.md#backpack)):
+  a page of 40 slots showing what was collected, for now the Coins in one
+  stack with no maximum, opened from the sidebar beside the Coins; stacks
+  dragged to another slot, split with Alt held on release, merged by
+  dropping on each other (also on the keyboard), a tooltip per item.
+  Rust checks every move; the arrangement is kept in `backpack.sqlite3`,
+  checked against the Coins on every read, not synced. Nothing is deleted.
 - **Calendar** (ADR-064, [calendar.md](architecture/calendar.md)): one
   day of the user's Google Calendar on the Overview, today first; events
   added, changed (never over a change made elsewhere: `etag`) and deleted
@@ -217,7 +224,7 @@ Full map: [repository-map.md](architecture/repository-map.md).
   `tray::unavailable_reason()` (Linux, typed `ksni`/`zbus` errors) may
   select dashboard-only mode; every other error stays fatal. No retries or
   polling.
-- The frontend reaches Rust only through **169 custom commands** (listed in
+- The frontend reaches Rust only through **171 custom commands** (listed in
   [overview.md](architecture/overview.md#components-and-boundaries)), one
   `allow-<command>` permission each, no `dialog:`/`fs:`/`updater:`
   permission and no custom events (progress goes over per-call channels),

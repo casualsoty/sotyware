@@ -4,6 +4,7 @@
   import { onMount, tick } from "svelte";
   import Account from "./Account.svelte";
   import { AutomationModel } from "./automationModel.svelte";
+  import Backpack from "./Backpack.svelte";
   import Backup from "./Backup.svelte";
   import { AutoSync, syncSummary } from "./accountSync.svelte";
   import { overallSummary, stateLabel } from "./folderSync";
@@ -393,6 +394,8 @@
       <Notes {overlay} onopensettings={() => openSettings("overlay")} />
     {:else if section === "volume-mixer"}
       <VolumeMixer onopenfeatures={() => openSettings("features")} />
+    {:else if section === "backpack"}
+      <Backpack balance={coins.status?.balance ?? null} />
     {:else if section === "account"}
       <Account />
     {:else}

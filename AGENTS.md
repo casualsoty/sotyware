@@ -42,7 +42,8 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   account sync (ADR-042), folder sync (ADR-043), the autoclicker and macros
   (ADR-050), the gaming notes overlay with notes for each program
   (ADR-052, ADR-053, ADR-055), Coins collected on the dashboard
-  (ADR-063, named gold until ADR-071), today's Google Calendar on the Overview, linked through
+  (ADR-063, named gold until ADR-071) and the Backpack that shows them
+  in slots the user arranges (ADR-074), today's Google Calendar on the Overview, linked through
   the browser and editable there (ADR-064), and Guild Wars 2 add-on
   backups, a backup job that reads folders on this computer (ADR-065),
   and a volume mixer for the output's and each program's volume (ADR-066).
@@ -91,6 +92,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
 | open note / note set (overlay) | a note with a tab in the overlay; closing the tab keeps the note / the open notes and the one shown (`NoteSet`): the general set, and one per program (ADR-055) |
 | program (overlay) / window in front | a game or other program the overlay keeps a note set for, recognised by its file name and optionally part of its window title (`Program`, in the overlay's settings) / the window that has the keyboard, as the input backend reports it (`FrontWindow`, `Backend::watch_front`); sotyware's own windows never count |
 | Coins / coin / wallet | the currency collected on the dashboard, always written with a capital C, only collected, never spent (ADR-063; called gold until ADR-071, a name kept only where it is stored or synced: `gold.sqlite3`, the `gold:` records, the feature id `gold-coins`) / one clickable coin worth 10 Coins, chosen by Rust (`coins_next_coin`), collected once (`coins_collect`) / this computer's Coins in one sotyware account: a random id and an amount that only grows, synced as a per-device record (`gold:`); Coins collected signed out are *unsynced* until the next sync moves them into the wallet |
+| Backpack / slot / stack | the inventory page showing what the user collected, for now only Coins (`Backpack`, ADR-074) / one of its 40 places / an amount of one item in one slot, with no maximum; moved, split (Alt) and merged by the user, never deleted |
 | calendar / link (calendar) | the built-in feature `calendar` and the Overview's calendar card (ADR-064) / the refresh token Google gave for one Google account, with its address, in the OS credential store (entry `google-calendar`) and, from 2027-01-10, the vault record `calendar-link:google`; never a sotyware account or a storage account |
 | volume mixer / channel | the built-in feature `volume-mixer` and its **Volume Mixer** page (ADR-066) / one volume in it: the default output device's (`output`) or one program's, all its audio streams together (`app:<key>`) |
 | update manifest / version floor | `sotyware-update.json`, the minisign-signed description of a release (version, channel, per-platform installer URL, signature and SHA-256) / the highest version a verified manifest ever offered this installation; anything lower is refused as a replay (ADR-033) |
@@ -408,6 +410,15 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   page side `src/coinsModel.svelte.ts`, `src/CoinLayer.svelte` (the coin
   layer in `App.svelte`), `src/Coin.svelte` and the amount in
   `src/Sidebar.svelte`.
+- **Backpack** (ADR-074, [features.md](docs/architecture/features.md#backpack)):
+  `src-tauri/src/backpack.rs` (`Backpack` managed state, not a feature:
+  the arrangement of 40 slots; pure rules `arrange`, checked against the
+  Coins on every read, and `apply_move`; the item catalogue
+  `item_info`; two commands), `src-tauri/src/storage/backpack.rs`
+  (`backpack.sqlite3`, never synced); page `src/Backpack.svelte` (drags
+  with pointer events, Alt to split, keyboard moves, tooltips) with
+  `src/backpack.ts`, opened from the sidebar's **Backpack** link beside
+  the Coins.
 - **Calendar** (ADR-064, [calendar.md](docs/architecture/calendar.md)):
   `src-tauri/src/calendar/` (`model.rs` pure rules: PKCE, the sign-in
   address and its loopback answer, Google's calendars and events, what may
@@ -456,9 +467,9 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/CloudBulkDownload.svelte`, `src/CloudDeleted.svelte`,
   `src/CloudRecovery.svelte`, `src/Modal.svelte`, `src/Backup.svelte`,
   `src/Gw2BackupForm.svelte`, `src/Account.svelte`, `src/Updates.svelte`, `src/Autoclicker.svelte` and
-  its tabs, `src/VolumeMixer.svelte`;
+  its tabs, `src/VolumeMixer.svelte`, `src/Backpack.svelte`;
   pure list logic in `src/fileList.ts`). Its only access to Rust is the
-  169 custom commands listed in
+  171 custom commands listed in
   [overview.md](docs/architecture/overview.md#components-and-boundaries)
   (one `allow-<command>` permission each in
   `src-tauri/capabilities/default.json`; the overlay's window gets its
@@ -469,7 +480,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/cloudRecovery.ts`, `src/cloudUsage.ts`, `src/backup.ts`,
   `src/account.ts`, `src/updates.ts`, `src/folderSync.ts`,
   `src/githubPage.ts`, `src/automation.ts`, `src/notesOverlay.ts`,
-  `src/coins.ts`, `src/calendar.ts` and `src/volumeMixer.ts`) and
+  `src/coins.ts`, `src/backpack.ts`, `src/calendar.ts` and `src/volumeMixer.ts`) and
   the window calls granted at runtime (tray mode: `hide()`, `setTheme()`,
   `isDecorated()`; Windows: the title bar's controls, capability
   `window-controls`, ADR-040). No other custom command, no custom events
@@ -512,7 +523,8 @@ storage accounts and their favorites and recent items, the operation
 journal, the backup jobs, the account state, the update state, the window
 placement, the storage usage measurements, the folder syncs with their
 synced state, the autoclicker's settings, profiles and macros and the
-notes overlay's notes, settings and state and the Coins (the volume
+notes overlay's notes, settings and state, the Coins and the Backpack's
+arrangement (the volume
 mixer stores nothing), no
 settings, autostart,
 third-party plugin system, feature-management UI, a second account service instance or failover, XEmbed
@@ -530,7 +542,9 @@ console snapshots (no API), Windows 11 Snap Layouts on the page's maximize
 button, custom event, background (periodic) sync of the sotyware account, an
 input backend for macOS or Wayland, typing text as text, scheduled or
 conditional automation (screen content, variables), relative mouse movement
-for games, spending Coins or anything to buy with them, calendars other
+for games, spending Coins or anything to buy with them, Backpack items
+other than Coins, deleting items from the Backpack or syncing its
+arrangement, calendars other
 than Google Calendar, a calendar view other than one day on the
 Overview, inviting guests, reminders or recurrence rules edited in
 sotyware, several overlay windows, images or timers in notes, see-through
@@ -540,7 +554,7 @@ window in front (processes running, launch commands), backups of
 folders other than Guild Wars 2's, a backup when the game closes on Linux
 or macOS, restoring a Guild Wars 2 backup into the game's folders in
 place, a volume mixer on macOS, for an output device other than the
-default one or that follows changes made elsewhere while it is open, or custom command besides the 169 listed above. Never describe these as existing.
+default one or that follows changes made elsewhere while it is open, or custom command besides the 171 listed above. Never describe these as existing.
 
 ## Coding conventions
 
@@ -659,7 +673,8 @@ Every coding agent must:
    (`Program`, `NoteSet`, `SetKey`) and `placement`, `FrontWindow`/
    `FrontEvent` with `Backend::watch_front`/`track_window`, and
    `automation::claims` (notes overlay), `Coins`/`CoinStore`/`CoinsModel`
-   (Coins), `Calendar`/`Link`/`GoogleConfig` and the calendar `model`
+   (Coins), `Backpack`/`BackpackStore` with `arrange`/`apply_move`
+   (Backpack), `Calendar`/`Link`/`GoogleConfig` and the calendar `model`
    (calendar), `FolderSource`/`Preset`/`engine::Source` and the `gw2`
    `model` and `watch` (Guild Wars 2 backups), `VolumeMixer`/
    `AudioBackend` and the mixer `model` (volume mixer),

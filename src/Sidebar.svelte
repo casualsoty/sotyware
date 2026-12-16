@@ -56,6 +56,9 @@
     coins = null,
   }: Props = $props();
 
+  /** Where the Coins are kept, for the Backpack's label. */
+  const where = $derived(coins?.linked ? "kept with your sotyware account" : "kept on this computer");
+
   const AUTOMATION_LABELS = { recording: "recording", running: "running", paused: "paused" } as const;
 
   // The Overview first, then the other sections alphabetically; the keys
@@ -160,13 +163,20 @@
   </div>
 
   <div class="bottom">
-    {#if coins}
-      {@const where = coins.linked ? "kept with your sotyware account" : "kept on this computer"}
-      <p class="coins" data-sidebar-coins={coins.balance} title="Coins, {where}">
-        <span class="coins-icon"><Coin size={18} /></span><span class="coins-amount">{formatCount(coins.balance)}</span>
-        Coins<span class="visually-hidden">, {where}</span>
-      </p>
-    {/if}
+    <!-- The Backpack (ADR-074) with the Coins collected (ADR-063) beside
+         its name: the Coins are its first item. -->
+    <a
+      href="#backpack"
+      class="nav-item"
+      data-sidebar-backpack
+      aria-current={section === "backpack" ? "page" : undefined}
+      aria-label={coins ? `Backpack, ${formatCount(coins.balance)} Coins, ${where}` : "Backpack"}
+      title={coins ? `Backpack: ${formatCount(coins.balance)} Coins, ${where}` : "Backpack"}
+      onclick={(e) => go(e, "backpack")}
+      ><Icon name="backpack" /><span class="grow">Backpack</span>{#if coins}<span class="coins" data-sidebar-coins={coins.balance}
+          ><span class="coins-icon"><Coin size={16} /></span><span class="coins-amount">{formatCount(coins.balance)}</span></span
+        >{/if}</a
+    >
     <a
       href="#account"
       class="nav-item"
@@ -382,19 +392,17 @@
     background: var(--warning);
   }
 
-  /* Inline, not flex: WebKitGTK leaves a flex item's text out of the
-     accessibility tree. */
+  /* The Coins beside the Backpack's name; the link's aria-label carries
+     the words. */
   .coins {
-    margin: 0 0 var(--space-1);
-    padding: var(--space-1) var(--space-2);
-    font-size: var(--text-sm);
-    color: var(--text-muted);
+    flex: none;
+    white-space: nowrap;
   }
 
   .coins-icon {
     display: inline-block;
-    vertical-align: -4px;
-    margin-right: var(--space-2);
+    vertical-align: -3px;
+    margin-right: var(--space-1);
   }
 
   .coins-amount {

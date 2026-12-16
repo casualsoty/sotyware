@@ -412,7 +412,7 @@ pub async fn coins_collect(state: S<'_>, id: u64) -> Result<CoinsStatus, Command
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Coins kept in memory.
@@ -479,6 +479,11 @@ mod tests {
         // As from 2027-01-09; the test of the time before sets it back.
         g.set_sync_from(0);
         (g, account, edits)
+    }
+
+    /// Coins kept in memory, signed out (for the Backpack's tests).
+    pub(crate) fn coins_with_memory() -> Arc<Coins> {
+        coins().0
     }
 
     fn collect_now(g: &Coins) -> Result<CoinsStatus, CommandError> {

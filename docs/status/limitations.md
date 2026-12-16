@@ -1529,6 +1529,18 @@ server only; no real provider was asked.
   `gold-coins`. The user never sees them, except as the file's name in
   sotyware's data folder.
 
+## Backpack (ADR-074)
+
+- **Only Coins**, and nothing can be deleted from it.
+- **Not synced:** the arrangement of the slots is this computer's; another
+  computer arranges the same Coins its own way.
+- **Alt with a drag** may be taken by the window manager on some Linux
+  desktops (moving the window) before the page sees it; Alt+Enter on the
+  keyboard still moves part of a stack.
+- **Not run in the app yet:** the drag, the question and the tooltip ran
+  headless (happy-dom) and in headless Chrome against a mocked Rust side,
+  not in the app's WebView2 or WebKitGTK.
+
 ## Guild Wars 2 backups (ADR-065)
 
 - **Local test servers only.** The backup of folders ran in the Rust

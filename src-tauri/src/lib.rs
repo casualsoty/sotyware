@@ -44,6 +44,7 @@
 pub(crate) mod account;
 mod app_menu;
 pub(crate) mod automation;
+pub(crate) mod backpack;
 pub(crate) mod backup;
 pub(crate) mod calendar;
 pub mod cloud;
@@ -617,6 +618,8 @@ pub fn run() {
             coins::coins_status,
             coins::coins_next_coin,
             coins::coins_collect,
+            backpack::backpack_contents,
+            backpack::backpack_move,
             calendar::calendar_status,
             calendar::calendar_link,
             calendar::calendar_cancel_link,
@@ -1032,6 +1035,12 @@ pub fn run() {
     coins.on_edit(changed(&account_link));
     account_link.with_settings(Arc::new(synced::CoinWallets(Arc::clone(&coins))));
     let _ = coins::LINK.set(Arc::clone(&coins));
+    // The Backpack (ADR-074): how the user arranged the Coins, kept on this
+    // computer and checked against the Coins every time it is read.
+    app.manage(Arc::new(backpack::Backpack::load(
+        storage::open_backpack_store(clone_dir(&data_dir)),
+        Arc::clone(&coins),
+    )));
     app.manage(coins);
     // The calendar (ADR-064): the Google link in the OS credential store
     // (same namespace, its own entry), synced with the sotyware account as
@@ -1079,6 +1088,7 @@ pub fn run() {
             storage::AUTOMATION_FILE_NAME,
             storage::NOTES_FILE_NAME,
             storage::COINS_FILE_NAME,
+            storage::BACKPACK_FILE_NAME,
         ]
         .map(|name| dir.join(name));
         if let Err(e) = test_profile::write_ack(&profile, &stores) {
@@ -1739,6 +1749,8 @@ mod tests {
                 "allow-coins-status",
                 "allow-coins-next-coin",
                 "allow-coins-collect",
+                "allow-backpack-contents",
+                "allow-backpack-move",
                 "allow-calendar-status",
                 "allow-calendar-link",
                 "allow-calendar-cancel-link",

@@ -20,6 +20,7 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use crate::backup::{BackupStore, RunRow};
 
 mod automation;
+mod backpack;
 mod coins;
 mod folder_sync;
 mod notes;
@@ -27,6 +28,7 @@ use crate::cloud::account::{AccountConfig, AccountStore};
 use crate::features::{PreferenceStore, StoreError};
 use crate::journal::{EntryRow, JournalStore, StepRow};
 pub use automation::{AUTOMATION_FILE_NAME, SqliteAutomationStore};
+pub use backpack::{BACKPACK_FILE_NAME, SqliteBackpackStore};
 pub use coins::{COINS_FILE_NAME, SqliteCoinStore};
 pub use folder_sync::{IssueRow, SYNC_FILE_NAME, SqliteSyncStore};
 pub use notes::{NOTES_FILE_NAME, SqliteNotesStore};
@@ -1008,6 +1010,19 @@ pub fn open_coin_store(
     fs::create_dir_all(&dir)
         .map_err(|e| StoreError::new(format!("cannot create the folder {}: {e}", dir.display())))?;
     Ok(Box::new(SqliteCoinStore::open(&dir.join(COINS_FILE_NAME))?))
+}
+
+/// The Backpack's store `run()` uses (ADR-074): [`BACKPACK_FILE_NAME`] in
+/// `dir`.
+pub fn open_backpack_store(
+    dir: tauri::Result<PathBuf>,
+) -> Result<Box<dyn crate::backpack::BackpackStore>, StoreError> {
+    let dir = dir.map_err(|e| StoreError::new(format!("no app data folder: {e}")))?;
+    fs::create_dir_all(&dir)
+        .map_err(|e| StoreError::new(format!("cannot create the folder {}: {e}", dir.display())))?;
+    Ok(Box::new(SqliteBackpackStore::open(
+        &dir.join(BACKPACK_FILE_NAME),
+    )?))
 }
 
 /// The operation journal (ADR-030), separate from the other databases so

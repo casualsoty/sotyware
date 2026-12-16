@@ -164,6 +164,8 @@ fn main() {
             "coins_status",
             "coins_next_coin",
             "coins_collect",
+            "backpack_contents",
+            "backpack_move",
             "calendar_status",
             "calendar_link",
             "calendar_cancel_link",

@@ -1,7 +1,7 @@
 // The dashboard's places. Navigation is local state in App.svelte: the page
 // is never reloaded, and the Overview is what the dashboard opens with.
 
-export type Section = "overview" | "autoclicker" | "backups" | "cloud-storage" | "notes" | "volume-mixer" | "account" | "settings";
+export type Section = "overview" | "autoclicker" | "backups" | "cloud-storage" | "notes" | "volume-mixer" | "backpack" | "account" | "settings";
 
 export type SettingsTab = "general" | "features" | "overlay" | "about";
 
@@ -12,6 +12,7 @@ export const SECTION_TITLES: Record<Section, string> = {
   "cloud-storage": "Cloud Storage",
   notes: "Notes",
   "volume-mixer": "Volume Mixer",
+  backpack: "Backpack",
   account: "Account",
   settings: "Settings",
 };

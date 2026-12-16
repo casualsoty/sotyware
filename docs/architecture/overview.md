@@ -79,7 +79,7 @@ chosen once at startup ([lifecycle.md](lifecycle.md#operating-modes)).
 
 Boundaries that hold today:
 
-- **Frontend ↔ Rust.** The frontend reaches Rust through 169 custom commands
+- **Frontend ↔ Rust.** The frontend reaches Rust through 171 custom commands
   and Tauri's window API. The commands are `operating_mode` (read-only, returns
   `"tray"` or `"dashboard-only"`), `list_features` (read-only),
   `set_feature_enabled` (switches one feature through the registry's lifecycle
@@ -168,7 +168,10 @@ Boundaries that hold today:
   [notes-overlay.md](notes-overlay.md#commands)), and the three Coins
   commands of ADR-063: `coins_status`, `coins_next_coin` (Rust chooses the
   next coin and its wait), `coins_collect` (10 Coins for that coin, once,
-  once it appeared; [features.md](features.md#coins)), and the seven
+  once it appeared; [features.md](features.md#coins)), the two Backpack
+  commands of ADR-074: `backpack_contents` (the slots, checked against the
+  Coins) and `backpack_move` (a stack or part of one to another slot,
+  checked by Rust and saved; [features.md](features.md#backpack)), and the seven
   calendar commands of ADR-064: `calendar_status`, `calendar_link` (Google's
   sign-in in the browser, its answer received by Rust on 127.0.0.1),
   `calendar_cancel_link`, `calendar_unlink`, `calendar_events` (one day),

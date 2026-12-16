@@ -31,6 +31,7 @@ const COINS_CMD = "coins_status"; // the sidebar's Coins (ADR-063); tested in co
 const CALENDAR_CMD = "calendar_status";
 const COINS_NEXT_CMD = "coins_next_coin";
 const COINS_COLLECT_CMD = "coins_collect";
+const BACKPACK_CMD = "backpack_contents"; // the Backpack page (ADR-074); tested in Backpack.test.ts
 const OVERLAY_WATCH_CMD = "watch_overlay"; // the notes overlay's state for Settings and the Overview (ADR-052); tested in NotesOverlaySettings.test.ts
 
 let calls: IpcCall[];
@@ -146,6 +147,12 @@ function backend(cmd: string): unknown {
       return 2;
     case COINS_CMD:
       return coins;
+    case BACKPACK_CMD:
+      return {
+        slots: Array.from({ length: 40 }, (_, i) => (i === 0 && coins.balance > 0 ? { item: "coins", count: coins.balance, total: coins.balance, name: "Coins", description: "Collected." } : null)),
+        linked: coins.linked,
+        storageError: null,
+      };
     case COINS_NEXT_CMD:
       return { id: 7, delayMs: 0 };
     case COINS_COLLECT_CMD:
@@ -332,8 +339,9 @@ describe("Coins", () => {
     coins = { ...coins, appearing: true };
     const root = await render();
     await settle();
-    const amount = root.querySelector("[data-sidebar-coins]");
-    expect(amount?.textContent?.replace(/\s+/g, " ").trim()).toBe("1,230 Coins, kept on this computer");
+    // Beside the Backpack's name, which carries the words.
+    expect(root.querySelector("[data-sidebar-coins]")?.textContent?.trim()).toBe("1,230");
+    expect(root.querySelector("[data-sidebar-backpack]")?.getAttribute("aria-label")).toBe("Backpack, 1,230 Coins, kept on this computer");
     const coin = root.querySelector<HTMLButtonElement>("[data-coin]");
     expect(coin?.getAttribute("aria-label")).toBe("Collect a coin, 10 Coins");
     coin?.click();
@@ -352,6 +360,23 @@ describe("Coins", () => {
     expect(root.querySelector("[data-sidebar-coins]")).not.toBeNull();
     expect(root.querySelector("[data-coin]")).toBeNull();
     expect(calls.some((c) => c.cmd === COINS_NEXT_CMD)).toBe(false);
+  });
+
+  it("opens the Backpack from the sidebar and reads it again when the Coins change", async () => {
+    coins = { ...coins, appearing: true };
+    const root = await render();
+    await settle();
+    expect(calls.some((c) => c.cmd === BACKPACK_CMD)).toBe(false);
+    root.querySelector<HTMLAnchorElement>("[data-sidebar-backpack]")?.click();
+    await settle();
+    expect(root.querySelector("main h1")?.textContent).toBe("Backpack");
+    expect(root.querySelector("[data-sidebar-backpack]")?.getAttribute("aria-current")).toBe("page");
+    expect(root.querySelector('[data-slot="0"]')?.getAttribute("data-count")).toBe("1230");
+    const reads = calls.filter((c) => c.cmd === BACKPACK_CMD).length;
+    root.querySelector<HTMLButtonElement>("[data-coin]")?.click();
+    await settle();
+    await settle();
+    expect(calls.filter((c) => c.cmd === BACKPACK_CMD).length).toBe(reads + 1);
   });
 });
 

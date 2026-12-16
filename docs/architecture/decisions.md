@@ -4243,3 +4243,45 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   the built MSI's tables by the release build, the behaviour on a real
   update is not.
 
+## ADR-074: The Backpack shows collected items in slots arranged by the user, kept on this computer
+
+- **Status:** accepted, 2026-12-16. Extends ADR-063.
+- **Context:** the maintainer asked for an inventory, the **Backpack**,
+  showing what the user has collected in sotyware: for now only Coins, in
+  one slot with no maximum. Stacks are dragged to other slots; Alt held on
+  release asks how many to move, so one item can fill several slots; two
+  stacks of the same item dropped on each other merge; hovering an item
+  shows its information; nothing can be deleted yet. The Coins themselves
+  are kept by `coins.rs` (unsynced Coins plus one wallet per account) and
+  change under the Backpack: a coin collected, a sync, signing in or out.
+- **Decision:** `crate::backpack::Backpack` (managed state) keeps only the
+  *arrangement*, which slot of 40 holds how many of which item, in its own
+  file `backpack.sqlite3` (table `slots`). Every read checks it against
+  the Coins shown (`arrange`): Coins collected since go into the first slot
+  holding Coins (else the first empty slot), Coins no longer there leave
+  the last slots holding Coins first, so the slots always add up to the
+  Coins and the same arrangement comes back after signing out and in.
+  Reading writes nothing. Two commands: `backpack_contents` (the slots,
+  each with the item's name, description, count and total) and
+  `backpack_move` (`from`, `to`, an optional `count`): Rust checks the move
+  (`apply_move`: a whole stack onto an empty slot, merged onto the same
+  item or swapped with another; part of one only onto an empty slot or the
+  same item) and saves the result. Not a feature: nothing runs, and the
+  Backpack shows what was collected even while coins do not appear. The
+  sidebar's Coins became the **Backpack** link with the amount beside its
+  name. The page drags with pointer events, since Tauri's file drop
+  handling takes HTML drag and drop on Windows, and has the same moves on
+  the keyboard (Enter picks up, arrows, Enter or Alt+Enter puts down).
+- **Rejected:** a table in `gold.sqlite3` (an older version refuses a
+  database with a newer schema, so going back to one would lose the
+  Coins); keeping the arrangement in the page's `localStorage` (Rust keeps
+  every other state, and could not check a move); storing every stack's
+  count and treating the Coins as their sum (the Coins are kept and synced
+  by `coins.rs`; two sources of one amount would disagree); syncing the
+  arrangement (it is per computer, and the amounts it divides differ per
+  account until Coins sync for everyone); HTML drag and drop.
+- **Consequences:** two more commands (171). The arrangement is not
+  synced: another computer shows its own. Alt with a drag may be taken by
+  the window manager on some Linux desktops before the page sees it; the
+  keyboard's Alt+Enter still splits. A new item needs an id, an entry in
+  `item_info`, its picture on the page and its own rule in `arrange`.

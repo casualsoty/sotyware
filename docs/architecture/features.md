@@ -351,6 +351,33 @@ collected or split an account's wallets between versions.
   its own. Signed out, the account's Coins are not shown; they come back
   when signing in again (a new device id, the same wallet).
 
+## Backpack
+
+ADR-074. The **Backpack** shows what the user has collected in sotyware,
+in a grid of 40 slots (8 by 5); for now the only item is Coins.
+`crate::backpack::Backpack` (managed state, not a feature: nothing runs)
+keeps only how the user arranged them, which slot holds how many of which
+item, in `backpack.sqlite3`; the amounts are `Coins`'s. Each read checks
+the arrangement against the Coins shown: Coins collected since go into the
+first slot holding Coins (or the first empty slot), Coins no longer there
+(an account with fewer) leave the last slots first. A stack has no
+maximum.
+
+- **Moves.** `backpack_move` moves a whole stack to an empty slot, onto the
+  same item (merged) or onto another item (swapped), or part of one
+  (`count`) to an empty slot or onto the same item. Rust checks the move
+  against the arrangement as it is now and saves it; nothing is deleted.
+- **The page** (`src/Backpack.svelte`, `src/backpack.ts`): opened from
+  **Backpack** in the sidebar, beside the Coins collected. A stack is
+  dragged with the mouse (pointer events; HTML drag and drop is taken by
+  Tauri's file drop handling on Windows); Alt held on release asks how
+  many to move (half by default). Enter picks a stack up, the arrow keys
+  choose a slot, Enter puts it down, Alt+Enter asks how many, Escape puts
+  it back. Hovering or focusing a stack shows its name, how many are in
+  the slot and in the Backpack, its description and where the Coins are
+  kept. The page reads the Backpack again whenever the Coins change.
+- **Not synced:** each computer keeps its own arrangement.
+
 ## Volume mixer
 
 ADR-066. `crate::mixer::VolumeMixer` (managed state) reads and sets the
