@@ -160,6 +160,52 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Release 0.1.12 prepared (2026-12-18)
+
+The maintainer asked to release `v0.1.12` (`/release 0.1.12`) with what
+`main` holds since `v0.1.11`: the Backpack
+([the change](#the-backpack-2026-12-16), ADR-074), the currency renamed
+Coins ([the change](#the-currency-is-called-coins-2026-12-16), ADR-071), a
+NAS on the local network as a storage provider
+([the change](#a-nas-on-the-local-network-as-a-storage-provider-2026-12-16),
+ADR-072), the MSI keeping a deleted desktop shortcut deleted
+([the change](#updates-keep-a-deleted-desktop-shortcut-deleted-2026-12-16),
+ADR-073), sotyware's name leading to the Overview, the features listed
+alphabetically, the Linux volume mixer through `wpctl`
+([the change](#volume-mixer-without-pactl-2026-12-16), ADR-068), account
+deletion needing the key proof and waiting a week
+([the change](#deleting-an-account-needs-the-key-proof-and-waits-a-week-2026-12-16),
+ADR-069), "Sync these too" turning on the Coins and the calendar link
+early, and the account service's uptime check (ADR-070). No branch but
+`main` existed, locally or on GitHub, so none was merged; `main` equalled
+`origin/main` at `273ed26`, whose `ci.yml`, `macos.yml` and
+`isolation-guard.yml` runs had passed. The version is 0.1.12 in the five
+files `release.yml` compares (they agree, checked with its own commands
+for the tag `v0.1.12`); the account service keeps 0.1.0. Since `v0.1.11`
+no locked dependency changed (`windows-sys` gained the
+`Win32_UI_Accessibility` feature, already compiled in the tree); the
+workflows `ci.yml` and `release-build.yml` gained steps and `uptime.yml`
+is new.
+
+Run on WSL2 on Windows 11 (Rust 1.99.1, Node 24.22.0) at `273ed26`, its
+version files still at 0.1.11: `npm ci`, `npm run check` (941 files, 0
+errors, 0 warnings), `npm run build`, `cargo fmt --check`, `cargo clippy
+--all-targets -- -D warnings` and the same for the test-profile build in
+`target/test-profile`, every `test:headless` guard (the new WiX template
+guard included), Vitest 545/545, `cargo test` (1002 passed, 0 failed, 35
+ignored), `npm run test:update-manifest` (21/21), `npm run
+test:release-assemble` (5/5), `update-manifest.mjs check-key`
+(`3A6E8F2D58D68E0D`) and `release-repository --expect
+casualsoty/sotyware`, `npm run build:release -- --bundles deb` (no test
+build, no local path, `.deb` bundled), actionlint 1.7.12 with shellcheck
+0.11.0 on every workflow (no finding), and `server/`'s `cargo fmt
+--check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo
+test --locked` (46 passed) and the uptime script's test. Not run: the
+deploy script's container test, Windows and macOS (left to the hosted
+runs). Not done when this was written: the push, which waits for the
+maintainer's approval, the hosted runs of this commit, the tag and its
+release notes, the installation test.
+
 ### The Backpack (2026-12-16)
 
 A **Backpack** page (ADR-074), opened from the sidebar where the Coins
