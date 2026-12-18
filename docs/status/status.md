@@ -206,6 +206,20 @@ runs). Not done when this was written: the push, which waits for the
 maintainer's approval, the hosted runs of this commit, the tag and its
 release notes, the installation test.
 
+Once pushed (`e240ade`, with the maintainer's approval), `ci.yml` (run
+50179471015) and `macos.yml` (run 50179470958) passed. The release dry
+run on it (run 50198463170) built and packaged everything, but its Apple
+Silicon test job failed in
+`without_the_wait_a_handed_over_part_lands_after_the_abort`, on a race in
+the test: its hook called `cancel()` and only then recorded the time, and
+on the slow runner the upload returned and the test read the time in
+between (`expect("cancelled")`, then the hook's lock poisoned). The hook
+now holds the lock across the cancel. WSL2: with a 200 ms sleep added
+after the cancel (diagnostic, not committed) the old code failed the same
+way and the fixed one passed; the three tests that cancel from that hook
+8 of 8 runs pinned to 2 CPUs; `cargo fmt --check`, `cargo clippy
+--all-targets -- -D warnings`, `cargo test` (1002 passed, 35 ignored).
+
 ### The Backpack (2026-12-16)
 
 A **Backpack** page (ADR-074), opened from the sidebar where the Coins

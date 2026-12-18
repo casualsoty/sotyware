@@ -1445,10 +1445,14 @@ async fn cancel_after_part_2_was_handed_over(
     let cancelled_at = Arc::new(Mutex::new(None::<Instant>));
     let at = Arc::clone(&cancelled_at);
     control.handed_over(2, move || {
+        // Held across the cancel: once cancelled, the upload can return and
+        // be read below before this closure records the time (seen on a
+        // slow Apple Silicon runner), so the reader must wait for it.
+        let mut at = at.lock().unwrap();
         if let Some(c) = weak.upgrade()
             && c.cancel()
         {
-            *at.lock().unwrap() = Some(Instant::now());
+            *at = Some(Instant::now());
         }
     });
     let result = s
