@@ -312,10 +312,10 @@
       <p class="muted" role="status">Loading…</p>
     {/if}
   {:else}
-    <section class="card" aria-labelledby="backpack-slots">
+    <section class="card slots" aria-labelledby="backpack-slots">
       <h2 id="backpack-slots" class="section-title">Slots</h2>
       {#if empty}
-        <p class="muted small-text">Nothing collected yet. Coins you collect on the dashboard appear here.</p>
+        <p class="muted small-text empty-note">Nothing collected yet. Coins you collect on the dashboard appear here.</p>
       {/if}
       <ul class="grid" style:--columns={COLUMNS} bind:this={grid} class:dragging={drag?.active}>
         {#each slots as stack, i (i)}
@@ -430,6 +430,19 @@
 <style>
   .section-title {
     margin-bottom: var(--space-3);
+  }
+
+  /* The card is as wide as its grid of slots, not the page, so its border
+     sits evenly around them. */
+  .slots {
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  /* Wraps within the grid's width instead of widening the card. */
+  .empty-note {
+    width: 0;
+    min-width: 100%;
   }
 
   .grid {
