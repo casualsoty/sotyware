@@ -184,8 +184,8 @@ affected.
 ## Windows installers
 
 - **A deleted desktop shortcut** came back with every MSI update up to
-  `v0.1.11`. From the first update built with ADR-073's template it
-  stays deleted; that has not been run on Windows yet.
+  `v0.1.11`. From the first update built with ADR-073's template (released
+  in `v0.1.12`) it stays deleted; that has not been run on Windows yet.
 - **Nothing is signed.** There is no code-signing certificate; the MSI, the
   NSIS setup program and `sotyware.exe` are unsigned, so SmartScreen warns
   on every download and Smart App Control (where enabled) blocks them.
@@ -900,7 +900,8 @@ server only; no real provider was asked.
   before it (`v0.1.2` to `v0.1.11`) cannot delete an account with sync
   set up, and for one without they sign out as if it were deleted at once
   (the mail gives the date). Tested in process only; the deployed service
-  deletes at once until a release installs this version.
+  runs this version since `v0.1.12`'s release installed it (2026-12-18),
+  but no deletion has been asked of it.
 
 ## Accounts on the desktop (ADR-032)
 

@@ -160,6 +160,61 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Release 0.1.12 (2026-12-18)
+
+**`v0.1.12` is published**, with the Backpack, the currency called
+Coins, a NAS on the local network as a storage provider, the MSI keeping
+a deleted desktop shortcut deleted, the Linux volume mixer through
+`wpctl`, account deletion that needs the key proof and waits a week, and
+"Sync these too" turning on the Coins and the calendar link early. The
+version commit `e240ade`, pushed with the maintainer's approval, passed
+`ci.yml`
+([50179471015](https://github.com/casualsoty/sotyware/actions/runs/50179471015))
+and `macos.yml`
+([50179470958](https://github.com/casualsoty/sotyware/actions/runs/50179470958)).
+The release dry run the maintainer chose on it
+([50198463170](https://github.com/casualsoty/sotyware/actions/runs/50198463170))
+failed in the Apple Silicon tests on a race in a test; the fix `3a089a8`
+([below](#release-0112-prepared-2026-12-18)), pushed with the
+maintainer's approval, passed `ci.yml`
+([50254784782](https://github.com/casualsoty/sotyware/actions/runs/50254784782))
+and `macos.yml`
+([50254784749](https://github.com/casualsoty/sotyware/actions/runs/50254784749)),
+and a second dry run
+([50256996239](https://github.com/casualsoty/sotyware/actions/runs/50256996239))
+passed every job, `rehearse` included. The annotated tag `v0.1.12` on
+`3a089a8`, its message the release notes the maintainer approved (not
+GPG-signed, as `v0.1.11`), was pushed with the maintainer's approval.
+
+`release.yml` run
+[50261792459](https://github.com/casualsoty/sotyware/actions/runs/50261792459)
+passed at the first attempt, no job re-run. `server` built
+`sotyware-server 0.1.0` with a new SHA-256 (`b307c8b1…`: the account
+deletion change, migration 4) and `sotyware-deploy` installed and started
+it (09:20 to 09:22 UTC); `https://accounts.sotyware.com/healthz` answers
+`{"api":"v1","database":"ok","items":true,"status":"ok"}` and
+`/v1/items` 401 without a session. `publish` waited in the `release`
+environment until the maintainer approved it on GitHub and passed in
+41 s (09:56:26 to 09:57:07 UTC); published at 09:56:58 UTC.
+
+GitHub's latest release is `v0.1.12`, not a draft or pre-release,
+immutable, with 13 assets (no macOS package: nothing is signed and
+notarized yet).
+
+Checked on WSL2 without a token: every asset equals GitHub's SHA-256
+digest, `SHA256SUMS` matches all 12 files,
+`releases/latest/download/latest.json` and its `.sig` are this release's
+own, byte for byte, and `update-manifest.mjs verify` passed with the
+committed key against the assets (`--current 0.1.11`; Windows NSIS and
+MSI, Linux AppImage, deb and rpm, every package signed for 0.1.12); the
+notes in `latest.json` are the tag's message.
+
+Not done: the installation test of the installers, an update to 0.1.12
+seen on any computer, the Backpack or the NAS provider in the release
+build on any desktop, an MSI update on Windows keeping a deleted
+shortcut deleted, a NAS's S3 server on a LAN address, an account
+deletion asked of the deployed service.
+
 ### Release 0.1.12 prepared (2026-12-18)
 
 The maintainer asked to release `v0.1.12` (`/release 0.1.12`) with what

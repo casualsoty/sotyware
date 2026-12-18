@@ -107,8 +107,10 @@ anyone used, and not signed ([docs/development/macos.md](docs/development/macos.
   `v0.1.8`, with notes, macros and settings synced through the sotyware
   account once turned on, on 2026-12-03, `v0.1.9`, with coins to collect
   on the dashboard (the currency then called gold, now Coins), on 2026-12-10, `v0.1.10`, with a Google
-  Calendar card on the Overview, on 2026-12-14, and `v0.1.11`, with a
-  volume mixer and Guild Wars 2 add-on backups, on 2026-12-15; the
+  Calendar card on the Overview, on 2026-12-14, `v0.1.11`, with a
+  volume mixer and Guild Wars 2 add-on backups, on 2026-12-15, and
+  `v0.1.12`, with the Backpack and a NAS on the local network as a storage
+  provider, on 2026-12-18; the
   maintainer's own Windows 11
   installation updated itself from 0.1.0 to 0.1.1 this way.
 

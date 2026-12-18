@@ -21,7 +21,8 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   2026-11-15), `v0.1.1` (2026-11-16), `v0.1.2` (2026-11-17), `v0.1.3`
   (2026-11-19), `v0.1.4` (2026-11-25), `v0.1.5` (2026-11-25), `v0.1.6`
   (2026-11-26), `v0.1.7` (2026-12-02), `v0.1.8` (2026-12-03), `v0.1.9`
-  (2026-12-10), `v0.1.10` (2026-12-14) and `v0.1.11` (2026-12-15), target
+  (2026-12-10), `v0.1.10` (2026-12-14), `v0.1.11` (2026-12-15) and `v0.1.12`
+  (2026-12-18), target
   Windows 11 only, and their
   installers have not yet been through the installation test; Windows 10 is not validated, Linux has
   run on a real desktop only driven by a script without a person

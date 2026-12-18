@@ -12,9 +12,9 @@ a dashboard window on demand. On Linux without a tray host it runs as a plain
 window (dashboard-only mode). Built with Tauri 2 (Rust) and Svelte 5 +
 TypeScript.
 
-- **Version 0.1.11**, released on 2026-12-15 as `v0.1.11`
-  ([status](status/status.md#release-0111-2026-12-15)). Earlier releases:
-  `v0.1.10` 2026-12-14, `v0.1.9` 2026-12-10, `v0.1.8` 2026-12-03, `v0.1.7` 2026-12-02, `v0.1.6` 2026-11-26, `v0.1.5` and `v0.1.4` 2026-11-25, `v0.1.3`
+- **Version 0.1.12**, released on 2026-12-18 as `v0.1.12`
+  ([status](status/status.md#release-0112-2026-12-18)). Earlier releases:
+  `v0.1.11` 2026-12-15, `v0.1.10` 2026-12-14, `v0.1.9` 2026-12-10, `v0.1.8` 2026-12-03, `v0.1.7` 2026-12-02, `v0.1.6` 2026-11-26, `v0.1.5` and `v0.1.4` 2026-11-25, `v0.1.3`
   2026-11-19, `v0.1.2` 2026-11-17 (the first with sotyware accounts),
   `v0.1.1` 2026-11-16, `v0.1.0` 2026-11-15
   ([first release](status/status.md#first-release-v010-2026-11-15)).
@@ -166,6 +166,7 @@ does not work is in [limitations.md](status/limitations.md).
   dropping on each other (also on the keyboard), a tooltip per item.
   Rust checks every move; the arrangement is kept in `backpack.sqlite3`,
   checked against the Coins on every read, not synced. Nothing is deleted.
+  Released in `v0.1.12` (2026-12-18).
 - **Calendar** (ADR-064, [calendar.md](architecture/calendar.md)): one
   day of the user's Google Calendar on the Overview, today first; events
   added, changed (never over a change made elsewhere: `etag`) and deleted
