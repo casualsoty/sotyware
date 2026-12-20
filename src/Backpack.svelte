@@ -437,6 +437,8 @@
   .slots {
     width: fit-content;
     max-width: 100%;
+    /* Below the slots' smallest size the grid scrolls instead of cropping. */
+    overflow-x: auto;
   }
 
   /* Wraps within the grid's width instead of widening the card. */
@@ -447,11 +449,13 @@
 
   .grid {
     --slot: 64px;
+    /* Room for the longest count beside its insets. */
+    --slot-min: 56px;
     list-style: none;
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(var(--columns), minmax(0, var(--slot)));
+    grid-template-columns: repeat(var(--columns), minmax(var(--slot-min), var(--slot)));
     gap: var(--space-2);
   }
 
@@ -471,7 +475,7 @@
     padding: 0;
     background: var(--surface-2);
     border: 1px solid var(--border);
-    border-radius: var(--radius-md);
+    border-radius: 0;
     box-shadow: inset 0 1px 2px rgb(0 0 0 / 6%);
     touch-action: none;
     user-select: none;
@@ -512,10 +516,15 @@
     outline-offset: 2px;
   }
 
+  /* Kept clear of the slot's border (and of the ghost's); line-height 1
+     puts the digits where the offsets say. The longest count ("999.9K")
+     fits the narrowest slot, so it is never cut. */
   .count {
     position: absolute;
-    right: 4px;
-    bottom: 2px;
+    right: 6px;
+    bottom: 5px;
+    white-space: nowrap;
+    line-height: 1;
     font-size: var(--text-xs);
     font-weight: var(--weight-semibold);
     font-variant-numeric: tabular-nums;
@@ -542,7 +551,7 @@
     transform: translate(-50%, -50%);
     background: var(--surface-raised);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius-md);
+    border-radius: 0;
     box-shadow: var(--shadow-md);
     pointer-events: none;
   }
