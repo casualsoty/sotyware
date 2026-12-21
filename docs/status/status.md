@@ -160,6 +160,22 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### The 3D coin's shadow and fall (2026-12-21)
+
+After the maintainer tried the 3D coin in the app (Windows 11): the frames'
+square edges showed, a new coin appeared out of nowhere, and the shadow of
+a coin carried in the Backpack looked wrong. The coin and its shadow are
+now rendered and played as separate layers (ADR-075): only the key light
+casts the shadow, faded out before the frame's edges (no frame now has
+more than 11 of 255 alpha on its border); a new coin falls from above the
+top of the window to its spot while its shadow grows there; a dragged
+stack has no shadow, and a landing fades it in. Run on WSL2: `npm run
+check`, `npm run test:headless` (552 frontend tests, new: the fall, the
+shadow sheets, the ghost without a shadow) and the Rust checks; in Chrome
+on Windows 11 against a mocked Rust side, the coin's frame measured every
+60 ms coming down from above the window to its spot in about 0.45 s, its
+shadow still, then `idle`. Not run: the app itself.
+
 ### The 3D coin (2026-12-21)
 
 The dashboard's coin and the Backpack's are now a 3D coin (ADR-075),

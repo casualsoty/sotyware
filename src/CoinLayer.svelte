@@ -7,7 +7,8 @@
   // the model chose, until it is clicked. A layer that lets every click
   // through except on the coin; under dialogs, so it never covers one.
   //
-  // The 3D coin's animations (ADR-075): it falls in (spawn), waits (idle),
+  // The 3D coin's animations (ADR-075): it falls in from the top of the
+  // window, its shadow growing on its spot (spawn), waits (idle),
   // rises toward the pointer or the keyboard focus (hover, reversed when
   // they leave) and is tossed away when collected (collect, played by a
   // copy left where the coin was, since the model forgets the coin at once).
@@ -76,6 +77,7 @@
           animation={hovered === null ? "spawn" : "hover"}
           reverse={hovered === false}
           then={hovered === true ? null : "idle"}
+          fallFromTop
         /></button
       >
     {/key}

@@ -2,13 +2,14 @@
 // reversed animation picks up, and where the frame goes around the coin.
 import { describe, expect, it } from "vitest";
 import meta from "./assets/coins/sprites/sprites.json";
-import { COIN_ANIMATIONS, SHEETS, frameAt, frameBox, framePosition, lastFrame, sheetHeight, startStep } from "./coinSprite";
+import { COIN_ANIMATIONS, SHEETS, fallOffset, frameAt, frameBox, framePosition, lastFrame, sheetHeight, startStep } from "./coinSprite";
 
 describe("coin sprite sheets", () => {
   it("has a sheet with frames for every animation the app plays", () => {
     for (const name of COIN_ANIMATIONS) {
       expect(SHEETS[name].frames, name).toBeGreaterThan(1);
       expect(SHEETS[name].url, name).toBeTruthy();
+      expect(SHEETS[name].shadowUrl, name).toContain(`shadow-${name}`);
     }
     expect(COIN_ANIMATIONS.filter((n) => SHEETS[n].loop)).toEqual(["idle", "held"]);
   });
@@ -35,6 +36,17 @@ describe("coin sprite sheets", () => {
     expect(startStep("drop", false, { name: "drop", reverse: false, shown: SHEETS.drop.frames - 1 })).toBe(0);
     expect(startStep("hover", false, { name: "idle", reverse: false, shown: 40 })).toBe(0);
     expect(startStep("spawn", false, null)).toBe(0);
+  });
+
+  it("continues spawn's fall above the frame with the rendered ease, and lands with it", () => {
+    const span = meta.spawnFallSpan;
+    expect(span).toBeGreaterThan(1);
+    expect(span).toBeLessThan(SHEETS.spawn.frames);
+    expect(fallOffset(0, 600)).toBe(-600);
+    expect(fallOffset(span / 2, 600)).toBeCloseTo(-450);
+    expect(fallOffset(span, 600)).toBeCloseTo(0);
+    expect(fallOffset(span + 5, 600)).toBeCloseTo(0);
+    expect(fallOffset(3, 0)).toBeCloseTo(0);
   });
 
   it("shows a one-shot's end and a loop's first frame when nothing moves", () => {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { FPS, SHEETS, frameAt, frameBox, framePosition, lastFrame, sheetHeight, startStep, type CoinAnimation } from "./coinSprite";
+  import { FPS, SHEETS, fallOffset, frameAt, frameBox, framePosition, lastFrame, sheetHeight, startStep, type CoinAnimation } from "./coinSprite";
 
   // The 3D coin (ADR-075), played from its sprite sheets: a box `size` pixels
   // wide where the coin sits at rest, with the frame (shadow, falls, tosses)
@@ -9,8 +9,11 @@
   //
   // A one-shot holds its last frame, then plays `then` (a loop) if given.
   // Reversing the same animation (hover, then leave) carries on from the
-  // frame shown. With reduced motion nothing moves: each animation shows its
-  // last frame at once.
+  // frame shown. The shadow is its own layer: shown, hidden (a coin carried
+  // over the page) or faded in (a coin landing after being carried). With
+  // `fallFromTop`, spawn's coin comes down from above the window while its
+  // shadow grows on the spot. With reduced motion nothing moves: each
+  // animation shows its last frame at once.
 
   interface Props {
     /** Width of the coin itself, in CSS pixels. */
@@ -23,9 +26,13 @@
     still?: boolean;
     /** Called once the one-shot `animation` has ended. */
     onend?: () => void;
+    /** The shadow under the coin: shown, hidden, or faded in when this appears. */
+    shadow?: "on" | "off" | "fade-in";
+    /** `spawn` only: the coin falls from above the top of the window. */
+    fallFromTop?: boolean;
   }
 
-  let { size = 40, animation = "idle", reverse = false, then = null, still = false, onend }: Props = $props();
+  let { size = 40, animation = "idle", reverse = false, then = null, still = false, onend, shadow = "on", fallFromTop = false }: Props = $props();
 
   /** What is on screen: which sheet, which frame. */
   let shownName = $state<CoinAnimation>(untrack(() => animation));
@@ -33,8 +40,19 @@
   /** The direction of what is on screen (not shown, so not reactive). */
   let shownReverse = false;
   let raf: number | null = null;
+  /** How far above its place the coin is drawn while it falls in, in px. */
+  let fall = $state(0);
+  let root: HTMLElement | undefined = $state();
 
   const box = $derived(frameBox(size));
+
+  /** From how far above its frame the coin starts so it comes from above the window. */
+  function fallDistance(): number {
+    if (!root) {
+      return 0;
+    }
+    return Math.max(0, root.getBoundingClientRect().top + box.top + box.frame * 0.6);
+  }
 
   function reducedMotion(): boolean {
     return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -51,11 +69,16 @@
     stop();
     shownName = name;
     shownReverse = rev;
+    const falls = name === "spawn" && fallFromTop && !rev;
+    const distance = falls ? fallDistance() : 0;
+    fall = falls ? fallOffset(from, distance) : 0;
     let started: number | null = null;
     const step = (now: number): void => {
       started ??= now;
-      const at = frameAt(name, rev, from + Math.floor(((now - started) / 1000) * FPS));
+      const exact = from + ((now - started) / 1000) * FPS;
+      const at = frameAt(name, rev, Math.floor(exact));
       shown = at.shown;
+      fall = falls ? fallOffset(exact, distance) : 0;
       if (at.done) {
         raf = null;
         ended?.();
@@ -78,12 +101,14 @@
     untrack(() => {
       if (isStill) {
         stop();
+        fall = 0;
         shownName = name;
         shown = 0;
         return;
       }
       if (reducedMotion()) {
         stop();
+        fall = 0;
         const settled = !SHEETS[name].loop && next !== null ? next : name;
         shownName = settled;
         shown = settled === name ? lastFrame(name, rev) : 0;
@@ -100,17 +125,26 @@
   onDestroy(stop);
 </script>
 
-<span class="coin-sprite" style:width="{size}px" style:height="{size}px" aria-hidden="true">
+{#snippet layer(kind: "shadow" | "coin", url: string)}
   <span
-    class="frame"
+    class="frame {kind}"
+    class:fade-in={kind === "shadow" && shadow === "fade-in"}
     style:left="{box.left}px"
     style:top="{box.top}px"
     style:width="{box.frame}px"
     style:height="{box.frame}px"
-    style:background-image="url({SHEETS[shownName].url})"
+    style:transform={kind === "coin" && fall !== 0 ? `translateY(${fall}px)` : undefined}
+    style:background-image="url({url})"
     style:background-size="{box.sheetWidth}px {sheetHeight(shownName, box.frame)}px"
     style:background-position={framePosition(shown, box.frame)}
   ></span>
+{/snippet}
+
+<span class="coin-sprite" style:width="{size}px" style:height="{size}px" aria-hidden="true" bind:this={root}>
+  {#if shadow !== "off"}
+    {@render layer("shadow", SHEETS[shownName].shadowUrl)}
+  {/if}
+  {@render layer("coin", SHEETS[shownName].url)}
 </span>
 
 <style>
@@ -126,5 +160,21 @@
     position: absolute;
     background-repeat: no-repeat;
     pointer-events: none;
+  }
+
+  .fade-in {
+    animation: shadow-in 300ms var(--ease) both;
+  }
+
+  @keyframes shadow-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fade-in {
+      animation: none;
+    }
   }
 </style>

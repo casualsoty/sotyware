@@ -345,11 +345,12 @@ describe("Coins", () => {
     const coin = root.querySelector<HTMLButtonElement>("[data-coin]");
     expect(coin?.getAttribute("aria-label")).toBe("Collect a coin, 10 Coins");
     // The 3D coin falls in; the one collected is tossed away where it was.
-    expect(coin?.querySelector<HTMLElement>(".frame")?.style.backgroundImage).toContain("coin-spawn");
+    expect(coin?.querySelector<HTMLElement>(".frame.coin")?.style.backgroundImage).toContain("coin-spawn");
+    expect(coin?.querySelector<HTMLElement>(".frame.shadow")?.style.backgroundImage).toContain("shadow-spawn");
     coin?.click();
     coin?.click();
     await settle();
-    expect(root.querySelector<HTMLElement>(".coin-leaving .frame")?.style.backgroundImage).toContain("coin-collect");
+    expect(root.querySelector<HTMLElement>(".coin-leaving .frame.coin")?.style.backgroundImage).toContain("coin-collect");
     await settle();
     expect(calls.filter((c) => c.cmd === COINS_COLLECT_CMD).map((c) => c.payload)).toEqual([{ id: 7 }]);
     expect(root.querySelector("[data-sidebar-coins]")?.getAttribute("data-sidebar-coins")).toBe("1240");

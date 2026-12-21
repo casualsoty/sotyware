@@ -10,7 +10,7 @@ is generated (see `.gitignore`).
 | File | What |
 | --- | --- |
 | `build_coin.py` | Builds everything: model, materials, animations, baked textures, `coin.glb`, `coin.blend`, renders |
-| `export_app_sprites.py` | The app's sheets (192 px, the seven animations it plays) and `sprites.json` into `src/assets/coins/sprites/` |
+| `export_app_sprites.py` | The app's sheets into `src/assets/coins/sprites/`: for the seven animations it plays, the coin alone (192 px) and its shadow alone (96 px), and `sprites.json` |
 | `make_previews.py`, `preview_template.html` | Sprite sheets, animated WebPs and `preview.html` (the model, every animation, both playgrounds) from the renders |
 | `coin.glb` | The model with its eight animations and baked textures (glTF 2.0, Y up) |
 | `coin.blend` | The Blender scene (lights, camera, shadow catcher, actions as NLA tracks) |

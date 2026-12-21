@@ -2,10 +2,15 @@
 
     python export_app_sprites.py <render out dir> <repo>/src/assets/coins/sprites
 
-Needs Pillow. Only the animations the app uses, at FRAME px (the renders are
-256 px), as WebP grids COLUMNS wide, read left to right and top to bottom, and
-sprites.json: frame size, columns, fps, each animation's frame count and
-whether it loops, and where the coin sits in a frame at rest (its centre and
+Needs Pillow. For each animation the app uses, two WebP grids COLUMNS wide,
+read left to right and top to bottom: `coin-<name>.webp`, the coin alone
+(FRAME px), and `shadow-<name>.webp`, its shadow alone (SHADOW_FRAME px: it
+is soft, and the page scales it to the coin's frame). build_coin.py renders
+them as two passes so the page can move the coin without its shadow (the
+fall from the top of the window) or show it without one (carried in the
+Backpack). sprites.json gives the frame sizes, columns, fps, each
+animation's frame count and whether it loops, how long `spawn`'s fall
+lasts (in frames), and where the coin sits in a frame at rest (its centre and
 width), so src/CoinSprite.svelte can place and scale it.
 """
 
@@ -13,58 +18,78 @@ import json
 import os
 import sys
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 SRC, DEST = sys.argv[1:3]
 FRAMES = os.path.join(SRC, "frames")
 FRAME = 192
+SHADOW_FRAME = 96
 COLUMNS = 10
 FPS = 30
+SPAWN_FALL = 0.4  # build_coin.py's SPAWN_FALL: the share of spawn that is the fall
 # name: loops
 APP = {"spawn": False, "idle": True, "hover": False, "collect": False, "lift": False, "held": True, "drop": False}
 
-# The shadow catcher leaves a few percent of alpha over the whole floor, which
-# shows as a box around the sprite on a dark page: drop it, rescale the rest.
-ALPHA_FLOOR = 14
+# Renders leave a few stray pixels of low alpha (noise, the floor far from
+# the coin): drop them, rescale the rest.
+ALPHA_FLOOR = 18
 LUT = [0 if a <= ALPHA_FLOOR else round((a - ALPHA_FLOOR) * 255 / (255 - ALPHA_FLOOR)) for a in range(256)]
 
 
-def frames_of(name):
+def edge_fade(size, border):
+    """A mask that is 255 inside and fades to 0 over `border` px at the edges,
+    so nothing in a frame ever ends on its square border."""
+    m = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(m).rectangle((border, border, size - 1 - border, size - 1 - border), fill=255)
+    return m.filter(ImageFilter.GaussianBlur(border / 2))
+
+
+def load(name, size, border):
     d = os.path.join(FRAMES, name)
+    fade = edge_fade(size, border)
     out = []
     for f in sorted(os.listdir(d)):
         if f.endswith(".png"):
-            img = Image.open(os.path.join(d, f)).convert("RGBA")
+            img = Image.open(os.path.join(d, f)).convert("RGBA").resize((size, size), Image.LANCZOS)
             r, g, b, a = img.split()
-            img = Image.merge("RGBA", (r, g, b, a.point(LUT)))
-            out.append(img.resize((FRAME, FRAME), Image.LANCZOS))
+            a = Image.composite(a.point(LUT), Image.new("L", (size, size), 0), fade)
+            out.append(Image.merge("RGBA", (r, g, b, a)))
     return out
 
 
-os.makedirs(DEST, exist_ok=True)
-meta = {"frameSize": FRAME, "columns": COLUMNS, "fps": FPS, "animations": {}}
-for name, loops in APP.items():
-    frames = frames_of(name)
+def sheet(frames, size):
     rows = (len(frames) + COLUMNS - 1) // COLUMNS
-    sheet = Image.new("RGBA", (COLUMNS * FRAME, rows * FRAME), (0, 0, 0, 0))
+    img = Image.new("RGBA", (COLUMNS * size, rows * size), (0, 0, 0, 0))
     for i, f in enumerate(frames):
-        sheet.paste(f, ((i % COLUMNS) * FRAME, (i // COLUMNS) * FRAME))
-    sheet.save(os.path.join(DEST, f"coin-{name}.webp"), "WEBP", quality=86, method=6)
-    meta["animations"][name] = {"frames": len(frames), "loop": loops}
+        img.paste(f, ((i % COLUMNS) * size, (i // COLUMNS) * size))
+    return img
 
-# The coin's gold pixels (not its shadow) in the first idle frame: the rest pose.
-rest = frames_of("idle")[0]
-px = rest.load()
-xs, ys = [], []
-for y in range(rest.height):
-    for x in range(rest.width):
-        r_, g_, b_, a_ = px[x, y]
-        if a_ > 240 and r_ > 60:
-            xs.append(x)
-            ys.append(y)
-meta["rest"] = {"x": (min(xs) + max(xs) + 1) / 2, "y": (min(ys) + max(ys) + 1) / 2, "width": max(xs) - min(xs) + 1}
+
+os.makedirs(DEST, exist_ok=True)
+meta = {"frameSize": FRAME, "shadowFrameSize": SHADOW_FRAME, "columns": COLUMNS, "fps": FPS, "animations": {}}
+sizes = {}
+for name, loops in APP.items():
+    coin = load(name, FRAME, 4)
+    shadow = load(name + "-shadow", SHADOW_FRAME, 8)
+    if len(coin) != len(shadow):
+        raise SystemExit(f"{name}: {len(coin)} coin frames but {len(shadow)} shadow frames")
+    sheet(coin, FRAME).save(os.path.join(DEST, f"coin-{name}.webp"), "WEBP", quality=86, method=6)
+    sheet(shadow, SHADOW_FRAME).save(os.path.join(DEST, f"shadow-{name}.webp"), "WEBP", quality=80, method=6)
+    meta["animations"][name] = {"frames": len(coin), "loop": loops}
+    sizes[name] = sum(os.path.getsize(os.path.join(DEST, f"{k}-{name}.webp")) for k in ("coin", "shadow")) // 1024
+
+# The fall lasts this many frames (build_coin.py: u = t / SPAWN_FALL with
+# t = frame / (frames - 1)); the page continues it above the frame with the
+# same ease, height * (1 - u^2).
+n = meta["animations"]["spawn"]["frames"]
+meta["spawnFallSpan"] = (n - 1) * SPAWN_FALL
+
+# The coin's opaque pixels in the first idle frame: the rest pose.
+rest = load("idle", FRAME, 4)[0].getchannel("A").point(lambda v: 255 if v > 200 else 0)
+x0, y0, x1, y1 = rest.getbbox()
+meta["rest"] = {"x": (x0 + x1) / 2, "y": (y0 + y1) / 2, "width": x1 - x0}
 
 with open(os.path.join(DEST, "sprites.json"), "w") as fh:
     json.dump(meta, fh, indent=2)
     fh.write("\n")
-print("app sprites:", {n: os.path.getsize(os.path.join(DEST, f"coin-{n}.webp")) // 1024 for n in APP}, "KiB")
+print("app sprites (coin + shadow):", sizes, "KiB, total", sum(sizes.values()), "KiB")

@@ -380,12 +380,16 @@ def turntable(t):
     return on_floor(add(REST_ROT, (0.0, 0.0, 2 * math.pi * t)))
 
 
+SPAWN_FALL = 0.4  # share of spawn spent falling (the page continues the fall above the frame)
+SPAWN_HEIGHT = 1.7  # where the fall starts: the whole coin still inside the frame
+
+
 def spawn(t):
-    fall_end = 0.36
+    fall_end = SPAWN_FALL
     if t < fall_end:
         u = t / fall_end
         rot = add(REST_ROT, (D(-150) * (1 - ease_out_cubic(u)), D(25) * (1 - u), D(-200) * (1 - ease_out_cubic(u))))
-        return on_floor(rot, dz=2.8 * (1 - u * u), s=lerp(0.6, 1.0, ease_out_cubic(u)))
+        return on_floor(rot, dz=SPAWN_HEIGHT * (1 - u * u))
     u = (t - fall_end) / (1 - fall_end)
     dz = 0.0
     for a, b, h in ((0.0, 0.30, 0.30), (0.30, 0.48, 0.07)):
@@ -439,7 +443,7 @@ def drop(t):
 ANIMATIONS = {
     "idle": (idle, 90, True),
     "turntable": (turntable, 72, True),
-    "spawn": (spawn, 30, False),
+    "spawn": (spawn, 36, False),
     "hover": (hover, 10, False),
     "collect": (collect, 22, False),
     "lift": (lift, 9, False),
@@ -625,6 +629,9 @@ def light(name, loc, energy, size, color=(1, 1, 1)):
     data.energy, data.color, data.size = energy, color, size
     obj = bpy.data.objects.new(name, data)
     obj.location = loc
+    # Lit and reflected, never seen: the overhead softbox would otherwise
+    # show faintly in the frame's top.
+    obj.visible_camera = False
     scene.collection.objects.link(obj)
     c = obj.constraints.new("TRACK_TO")
     c.target = coin
@@ -633,7 +640,10 @@ def light(name, loc, energy, size, color=(1, 1, 1)):
 
 # Key from the upper right, behind: the shadow falls toward the lower left, as
 # in the picture; a warm light from the front left keeps the face bright.
-light("Key", (3.0, 3.5, 6.0), 950, 1.0, (1.0, 0.95, 0.85))
+# Nearly overhead, a little behind and to the right: the shadow falls just
+# to the lower left as in the picture, and stays under a coin falling from
+# high up instead of leaving the frame.
+light("Key", (1.6, 2.0, 8.0), 950, 1.0, (1.0, 0.95, 0.85))
 light("Front", (-3.0, -4.5, 4.0), 260, 3.0, (1.0, 0.9, 0.75))
 light("Rim", (4.5, -1.0, 1.5), 140, 1.5, (1.0, 0.85, 0.6))
 # An overhead softbox: what the face mirrors when it tilts toward the viewer
@@ -642,6 +652,11 @@ light("Rim", (4.5, -1.0, 1.5), 140, 1.5, (1.0, 0.85, 0.6))
 softbox = light("Softbox", (0.0, -1.2, 7.0), 1400, 9.0, (1.0, 0.93, 0.8))
 softbox.data.shape = "RECTANGLE"
 softbox.data.size_y = 6.0
+# Only the key light casts a shadow: the others are large and low, and their
+# soft shadows spread to the edges of the frame, where the frame's square
+# border showed on the page.
+for name in ("Front", "Rim", "Softbox"):
+    bpy.data.lights[name].use_shadow = False
 
 bpy.ops.mesh.primitive_plane_add(size=40, location=(0, 0, 0))
 floor = bpy.context.active_object
@@ -701,14 +716,24 @@ if MODEL_ONLY:
 frame_camera(4.4, 0.75)
 r.resolution_x = r.resolution_y = SIZE
 cy.samples = 160
+# Two passes per animation, so the page can move or hide the shadow on its
+# own (the falling coin, a coin carried in the Backpack): the coin alone (the
+# floor still lights and reflects in it, unseen), then the shadow alone (the
+# coin unseen, still casting it).
 for name, (fn, frames, loops) in ANIMATIONS.items():
     if ONLY and name not in ONLY:
         continue
     coin.animation_data.action = actions[name]
     coin.animation_data.action_slot = actions[name].slots[0]
     scene.frame_start, scene.frame_end = 1, frames
-    r.filepath = os.path.join(OUT, "frames", name, "")
-    bpy.ops.render.render(animation=True)
+    for suffix, coin_seen in (("", True), ("-shadow", False)):
+        coin.visible_camera = coin_seen
+        floor.visible_camera = not coin_seen
+        cy.samples = 160 if coin_seen else 128
+        r.filepath = os.path.join(OUT, "frames", name + suffix, "")
+        bpy.ops.render.render(animation=True)
+coin.visible_camera = True
+floor.visible_camera = True
 
 coin.animation_data.action = actions["idle"]
 coin.animation_data.action_slot = actions["idle"].slots[0]

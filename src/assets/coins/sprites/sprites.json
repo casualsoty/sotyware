@@ -1,10 +1,11 @@
 {
   "frameSize": 192,
+  "shadowFrameSize": 96,
   "columns": 10,
   "fps": 30,
   "animations": {
     "spawn": {
-      "frames": 30,
+      "frames": 36,
       "loop": false
     },
     "idle": {
@@ -32,9 +33,10 @@
       "loop": false
     }
   },
+  "spawnFallSpan": 14.0,
   "rest": {
     "x": 96.0,
-    "y": 107.0,
+    "y": 106.5,
     "width": 88
   }
 }

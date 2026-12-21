@@ -337,7 +337,8 @@ collected or split an account's wallets between versions.
   adds 10 only for that coin, once its wait is over, and only once (a
   double click adds 10, not 20). Then the page asks for the next coin.
   The coin is the 3D coin's animations (ADR-075, `src/CoinSprite.svelte`):
-  it falls in (`spawn`), waits (`idle`), rises toward the pointer or the
+  it falls in from the top of the window while its shadow grows on its
+  spot (`spawn`), waits (`idle`), rises toward the pointer or the
   focus (`hover`, reversed when they leave) and is tossed away when
   collected (`collect`). Switched off, the coin
   waiting goes and none comes; the page learns it when it reads the
@@ -381,8 +382,9 @@ maximum.
   the slot and in the Backpack, its description and where the Coins are
   kept. The page reads the Backpack again whenever the Coins change.
   Coins are drawn as the 3D coin (ADR-075): at rest in their slot, rising
-  when picked up (`lift`, then `held` while carried) and landing where
-  they are put down (`drop`).
+  when picked up (`lift`, then `held` while carried, without a shadow when
+  dragged) and landing where they are put down (`drop`, the shadow fading
+  in).
 - **Not synced:** each computer keeps its own arrangement.
 
 ## Volume mixer

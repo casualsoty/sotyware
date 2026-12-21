@@ -241,10 +241,21 @@ describe("the Backpack page", () => {
 
   it("shows Coins as the 3D coin: at rest, rising when picked up, landing when put down", async () => {
     const root = await render();
-    const sheet = (i: number): string => slot(root, i).querySelector<HTMLElement>(".frame")?.style.backgroundImage ?? "";
+    const sheet = (i: number): string => slot(root, i).querySelector<HTMLElement>(".frame.coin")?.style.backgroundImage ?? "";
     expect(sheet(0)).toContain("coin-idle");
-    await dragTo(root, 0, 9);
+    // Carried over the page, the coin has no shadow; landing, it fades in.
+    const source = slot(root, 0);
+    document.elementFromPoint = vi.fn(() => slot(root, 9));
+    source.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, clientX: 10, clientY: 10 }));
+    source.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 60, clientY: 10 }));
+    flushSync();
+    const ghost = document.querySelector(".ghost-stack");
+    expect(ghost?.querySelector<HTMLElement>(".frame.coin")?.style.backgroundImage).toContain("coin-lift");
+    expect(ghost?.querySelector(".frame.shadow")).toBeNull();
+    source.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 60, clientY: 10 }));
+    await settle();
     expect(sheet(9)).toContain("coin-drop");
+    expect(slot(root, 9).querySelector(".frame.shadow.fade-in")).not.toBeNull();
     await key(slot(root, 9), " ");
     expect(sheet(9)).toContain("coin-lift");
     await key(slot(root, 9), "Escape");

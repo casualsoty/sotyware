@@ -18,8 +18,8 @@
   // asks how many), Escape puts it back.
   //
   // Coins are the 3D coin (ADR-075), at rest in their slot: a stack picked
-  // up rises (lift, then held while it is carried) and one put down lands
-  // in its slot (drop).
+  // up rises (lift, then held while it is carried; dragged, without a
+  // shadow) and one put down lands in its slot (drop), its shadow fading in.
 
   interface Props {
     /** The Coins shown in the sidebar: when they change, the slots are
@@ -303,14 +303,15 @@
   });
 </script>
 
-{#snippet picture(stack: Stack, size: number, motion: "rest" | "lift" | "drop", key = 0)}
+{#snippet picture(stack: Stack, size: number, motion: "rest" | "lift" | "carried" | "drop", key = 0)}
   {#if stack.item === "coins"}
     {#if motion === "drop"}
       {#key key}
-        <CoinSprite {size} animation="drop" onend={() => landingDone(key)} />
+        <CoinSprite {size} animation="drop" shadow="fade-in" onend={() => landingDone(key)} />
       {/key}
-    {:else if motion === "lift"}
-      <CoinSprite {size} animation="lift" then="held" />
+    {:else if motion === "lift" || motion === "carried"}
+      <!-- Carried over the page, a coin casts no shadow on it. -->
+      <CoinSprite {size} animation="lift" then="held" shadow={motion === "carried" ? "off" : "on"} />
     {:else}
       <CoinSprite {size} still />
     {/if}
@@ -412,7 +413,7 @@
 {#if drag?.active && slots[drag.from]}
   {@const stack = slots[drag.from]!}
   <div class="ghost-stack" aria-hidden="true" style:left="{drag.x}px" style:top="{drag.y}px">
-    {@render picture(stack, COIN_SIZE, "lift")}
+    {@render picture(stack, COIN_SIZE, "carried")}
     <span class="count">{slotCount(stack.count)}</span>
   </div>
 {/if}

@@ -2,6 +2,11 @@
 // design/coin-3d/build_coin.py and exported by export_app_sprites.py into
 // src/assets/coins/sprites/. Pure rules here; src/CoinSprite.svelte plays them.
 //
+// Each animation has two sheets: the coin alone and its shadow alone, so the
+// page can move the coin without its shadow (falling from the top of the
+// window) or hide the shadow (a coin carried in the Backpack). The shadow's
+// sheet has smaller frames; both are drawn at the same size.
+//
 // Every animation starts and ends on a pose another one picks up from, so
 // they chain without a jump:
 //   spawn: above → rest     idle: rest (loops)    hover: rest → hover
@@ -16,12 +21,20 @@ import hoverUrl from "./assets/coins/sprites/coin-hover.webp";
 import idleUrl from "./assets/coins/sprites/coin-idle.webp";
 import liftUrl from "./assets/coins/sprites/coin-lift.webp";
 import spawnUrl from "./assets/coins/sprites/coin-spawn.webp";
+import collectShadowUrl from "./assets/coins/sprites/shadow-collect.webp";
+import dropShadowUrl from "./assets/coins/sprites/shadow-drop.webp";
+import heldShadowUrl from "./assets/coins/sprites/shadow-held.webp";
+import hoverShadowUrl from "./assets/coins/sprites/shadow-hover.webp";
+import idleShadowUrl from "./assets/coins/sprites/shadow-idle.webp";
+import liftShadowUrl from "./assets/coins/sprites/shadow-lift.webp";
+import spawnShadowUrl from "./assets/coins/sprites/shadow-spawn.webp";
 
 export const COIN_ANIMATIONS = ["spawn", "idle", "hover", "collect", "lift", "held", "drop"] as const;
 export type CoinAnimation = (typeof COIN_ANIMATIONS)[number];
 
 export interface Sheet {
   url: string;
+  shadowUrl: string;
   frames: number;
   loop: boolean;
 }
@@ -36,10 +49,20 @@ const URLS: Record<CoinAnimation, string> = {
   drop: dropUrl,
 };
 
+const SHADOW_URLS: Record<CoinAnimation, string> = {
+  spawn: spawnShadowUrl,
+  idle: idleShadowUrl,
+  hover: hoverShadowUrl,
+  collect: collectShadowUrl,
+  lift: liftShadowUrl,
+  held: heldShadowUrl,
+  drop: dropShadowUrl,
+};
+
 export const SHEETS: Record<CoinAnimation, Sheet> = Object.fromEntries(
   COIN_ANIMATIONS.map((name) => {
     const a = meta.animations[name];
-    return [name, { url: URLS[name], frames: a.frames, loop: a.loop }];
+    return [name, { url: URLS[name], shadowUrl: SHADOW_URLS[name], frames: a.frames, loop: a.loop }];
   }),
 ) as Record<CoinAnimation, Sheet>;
 
@@ -60,6 +83,18 @@ export function frameBox(size: number): { frame: number; left: number; top: numb
     top: size / 2 - meta.rest.y * scale,
     sheetWidth: meta.columns * frame,
   };
+}
+
+/**
+ * How far above its place the falling coin is drawn, `step` frames (a
+ * fraction, for a smooth fall) into `spawn`, when it starts `distance` CSS
+ * pixels above the frame: the rendered fall happens inside the frame, and
+ * the page continues it above with the same ease, so the coin comes from
+ * the top of the window. 0 once it has landed.
+ */
+export function fallOffset(step: number, distance: number): number {
+  const u = Math.min(1, Math.max(0, step / meta.spawnFallSpan));
+  return -distance * (1 - u * u);
 }
 
 /** The CSS background position that shows frame `index` of a sheet. */
