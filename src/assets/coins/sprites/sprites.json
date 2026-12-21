@@ -1,0 +1,40 @@
+{
+  "frameSize": 192,
+  "columns": 10,
+  "fps": 30,
+  "animations": {
+    "spawn": {
+      "frames": 30,
+      "loop": false
+    },
+    "idle": {
+      "frames": 90,
+      "loop": true
+    },
+    "hover": {
+      "frames": 10,
+      "loop": false
+    },
+    "collect": {
+      "frames": 22,
+      "loop": false
+    },
+    "lift": {
+      "frames": 9,
+      "loop": false
+    },
+    "held": {
+      "frames": 48,
+      "loop": true
+    },
+    "drop": {
+      "frames": 28,
+      "loop": false
+    }
+  },
+  "rest": {
+    "x": 96.0,
+    "y": 107.0,
+    "width": 88
+  }
+}

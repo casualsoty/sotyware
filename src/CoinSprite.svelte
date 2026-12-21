@@ -1,0 +1,130 @@
+<script lang="ts">
+  import { onDestroy, untrack } from "svelte";
+  import { FPS, SHEETS, frameAt, frameBox, framePosition, lastFrame, sheetHeight, startStep, type CoinAnimation } from "./coinSprite";
+
+  // The 3D coin (ADR-075), played from its sprite sheets: a box `size` pixels
+  // wide where the coin sits at rest, with the frame (shadow, falls, tosses)
+  // drawn around it and never taking the pointer. Decoration: whatever shows
+  // it carries the words.
+  //
+  // A one-shot holds its last frame, then plays `then` (a loop) if given.
+  // Reversing the same animation (hover, then leave) carries on from the
+  // frame shown. With reduced motion nothing moves: each animation shows its
+  // last frame at once.
+
+  interface Props {
+    /** Width of the coin itself, in CSS pixels. */
+    size?: number;
+    animation?: CoinAnimation;
+    reverse?: boolean;
+    /** Played, looping, once a one-shot `animation` ends. */
+    then?: CoinAnimation | null;
+    /** Show the animation's first frame and play nothing (a coin at rest). */
+    still?: boolean;
+    /** Called once the one-shot `animation` has ended. */
+    onend?: () => void;
+  }
+
+  let { size = 40, animation = "idle", reverse = false, then = null, still = false, onend }: Props = $props();
+
+  /** What is on screen: which sheet, which frame. */
+  let shownName = $state<CoinAnimation>(untrack(() => animation));
+  let shown = $state(0);
+  /** The direction of what is on screen (not shown, so not reactive). */
+  let shownReverse = false;
+  let raf: number | null = null;
+
+  const box = $derived(frameBox(size));
+
+  function reducedMotion(): boolean {
+    return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function stop(): void {
+    if (raf !== null) {
+      cancelAnimationFrame(raf);
+      raf = null;
+    }
+  }
+
+  function play(name: CoinAnimation, rev: boolean, from: number, next: CoinAnimation | null, ended: (() => void) | undefined): void {
+    stop();
+    shownName = name;
+    shownReverse = rev;
+    let started: number | null = null;
+    const step = (now: number): void => {
+      started ??= now;
+      const at = frameAt(name, rev, from + Math.floor(((now - started) / 1000) * FPS));
+      shown = at.shown;
+      if (at.done) {
+        raf = null;
+        ended?.();
+        if (next !== null) {
+          play(next, false, 0, null, undefined);
+        }
+        return;
+      }
+      raf = requestAnimationFrame(step);
+    };
+    shown = frameAt(name, rev, from).shown;
+    raf = requestAnimationFrame(step);
+  }
+
+  $effect(() => {
+    const name = animation;
+    const rev = reverse;
+    const next = then;
+    const isStill = still;
+    untrack(() => {
+      if (isStill) {
+        stop();
+        shownName = name;
+        shown = 0;
+        return;
+      }
+      if (reducedMotion()) {
+        stop();
+        const settled = !SHEETS[name].loop && next !== null ? next : name;
+        shownName = settled;
+        shown = settled === name ? lastFrame(name, rev) : 0;
+        if (!SHEETS[name].loop) {
+          queueMicrotask(() => onend?.());
+        }
+        return;
+      }
+      const from = startStep(name, rev, { name: shownName, reverse: shownReverse, shown });
+      play(name, rev, from, next, onend);
+    });
+  });
+
+  onDestroy(stop);
+</script>
+
+<span class="coin-sprite" style:width="{size}px" style:height="{size}px" aria-hidden="true">
+  <span
+    class="frame"
+    style:left="{box.left}px"
+    style:top="{box.top}px"
+    style:width="{box.frame}px"
+    style:height="{box.frame}px"
+    style:background-image="url({SHEETS[shownName].url})"
+    style:background-size="{box.sheetWidth}px {sheetHeight(shownName, box.frame)}px"
+    style:background-position={framePosition(shown, box.frame)}
+  ></span>
+</span>
+
+<style>
+  .coin-sprite {
+    position: relative;
+    display: block;
+    flex: none;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .frame {
+    position: absolute;
+    background-repeat: no-repeat;
+    pointer-events: none;
+  }
+</style>

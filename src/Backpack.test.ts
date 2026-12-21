@@ -239,6 +239,18 @@ describe("the Backpack page", () => {
     expect(first.getAttribute("aria-label")).toBe("Slot 1, 100 Coins");
   });
 
+  it("shows Coins as the 3D coin: at rest, rising when picked up, landing when put down", async () => {
+    const root = await render();
+    const sheet = (i: number): string => slot(root, i).querySelector<HTMLElement>(".frame")?.style.backgroundImage ?? "";
+    expect(sheet(0)).toContain("coin-idle");
+    await dragTo(root, 0, 9);
+    expect(sheet(9)).toContain("coin-drop");
+    await key(slot(root, 9), " ");
+    expect(sheet(9)).toContain("coin-lift");
+    await key(slot(root, 9), "Escape");
+    expect(sheet(9)).toContain("coin-drop");
+  });
+
   it("says why nothing can be moved when the backpack cannot be kept", async () => {
     storageError = "cannot read the backpack: disk I/O error";
     const root = await render();

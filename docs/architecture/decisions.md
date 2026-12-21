@@ -4285,3 +4285,53 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   the window manager on some Linux desktops before the page sees it; the
   keyboard's Alt+Enter still splits. A new item needs an id, an entry in
   `item_info`, its picture on the page and its own rule in `arrange`.
+
+## ADR-075: The coin is a 3D model played as pre-rendered sprite sheets
+
+- **Status:** accepted, 2026-12-21. Extends ADR-063 and ADR-074.
+- **Context:** the maintainer asked for a 3D coin made in Blender, looking
+  as close as possible to `src/assets/coins/coin.png`, with animations for
+  what happens to a coin in sotyware: appearing on the dashboard, waiting,
+  the pointer over it, being collected, and in the Backpack being picked
+  up, carried and put down. The page had a flat picture with CSS
+  animations (`coin-in`, `coin-bob`, a brighter hover).
+- **Decision:** the model is built by a script,
+  `design/coin-3d/build_coin.py` (Blender 5.3.1, run headless): a thick,
+  slightly irregular coin with a low rim, worn relief, scratches, the
+  picture's gouge and a dark edge, in the picture's pose, with seven
+  animations that start and end on shared poses (rest, hover, held) so
+  they chain without a jump: `spawn`, `idle` (loops), `hover`, `collect`,
+  `lift`, `held` (loops), `drop`. Cycles renders them with a shadow
+  catcher; `export_app_sprites.py` writes them to
+  `src/assets/coins/sprites/` as WebP sprite sheets (192 px frames, 10 a
+  row, 30 fps) with `sprites.json` (frame counts, loops, where the coin
+  sits in a frame). The page plays them, nothing is rendered at run time:
+  `src/coinSprite.ts` holds the pure rules (which frame a step shows,
+  where a reversed animation picks up, where the frame goes around the
+  coin) and `src/CoinSprite.svelte` shows one frame as a background
+  position, stepped by `requestAnimationFrame` only while an animation
+  runs or loops. `CoinLayer.svelte` plays `spawn` then `idle`, `hover`
+  while the pointer or the focus is on the coin (reversed from the frame
+  shown when it leaves), and `collect` in a copy left where the collected
+  coin was. The Backpack shows a coin at rest in its slot, `lift` then
+  `held` for a stack picked up (the dragged ghost, the keyboard's Enter)
+  and `drop` where one is put down (also after Escape). With reduced
+  motion nothing moves: each animation shows its last frame at once. The
+  sidebar keeps `coin.png` (16 px). The Blender scene, the glTF file with
+  the same animations and baked textures, and previews are generated
+  output, not committed.
+- **Rejected:** a 3D engine in the page (three.js or similar: a new
+  runtime dependency, WebGL in WebView2 and WebKitGTK for a 48 px coin,
+  and lighting that would not match the renders); CSS `steps()` on a
+  one-row strip (an `idle` strip would be 90 frames wide, beyond texture
+  limits, and CSS cannot reverse from the frame shown or chain a loop
+  after a one-shot); animated WebP or APNG (no control: cannot reverse,
+  stop on a frame or chain); video with alpha (support differs between
+  WebView2 and WebKitGTK).
+- **Consequences:** about 1.1 MB of WebP in the bundle. While a coin waits
+  on the dashboard, `idle` keeps an animation frame request running (its
+  cost in the app is not measured). Changing the coin means running the
+  script in Blender and exporting the sheets again
+  ([README](../../design/coin-3d/README.md)). The model was made to look
+  like `coin.png`, whose origin and licence are still not recorded
+  (`src/assets/coins/README.md`).

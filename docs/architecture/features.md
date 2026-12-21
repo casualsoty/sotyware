@@ -335,7 +335,11 @@ collected or split an account's wallets between versions.
   wait `src/CoinLayer.svelte` draws the coin at a random spot of the window,
   above the page and under dialogs, until it is clicked; `coins_collect`
   adds 10 only for that coin, once its wait is over, and only once (a
-  double click adds 10, not 20). Then the page asks for the next coin. Switched off, the coin
+  double click adds 10, not 20). Then the page asks for the next coin.
+  The coin is the 3D coin's animations (ADR-075, `src/CoinSprite.svelte`):
+  it falls in (`spawn`), waits (`idle`), rises toward the pointer or the
+  focus (`hover`, reversed when they leave) and is tossed away when
+  collected (`collect`). Switched off, the coin
   waiting goes and none comes; the page learns it when it reads the
   status again (on focus, after a sync, on a page change, after a switch
   in Settings › Features). A test-profile build starts with the feature
@@ -376,6 +380,9 @@ maximum.
   it back. Hovering or focusing a stack shows its name, how many are in
   the slot and in the Backpack, its description and where the Coins are
   kept. The page reads the Backpack again whenever the Coins change.
+  Coins are drawn as the 3D coin (ADR-075): at rest in their slot, rising
+  when picked up (`lift`, then `held` while carried) and landing where
+  they are put down (`drop`).
 - **Not synced:** each computer keeps its own arrangement.
 
 ## Volume mixer

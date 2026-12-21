@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { backpackContents, COLUMNS, dropAction, moveInBackpack, slotCount, slotFrom, type BackpackContents, type Stack } from "./backpack";
-  import Coin from "./Coin.svelte";
+  import CoinSprite from "./CoinSprite.svelte";
   import { formatCount } from "./format";
   import Icon from "./Icon.svelte";
 
@@ -16,6 +16,10 @@
   // release asks how many to move. The keyboard does the same: Enter picks
   // a stack up, the arrow keys choose a slot, Enter puts it down (Alt+Enter
   // asks how many), Escape puts it back.
+  //
+  // Coins are the 3D coin (ADR-075), at rest in their slot: a stack picked
+  // up rises (lift, then held while it is carried) and one put down lands
+  // in its slot (drop).
 
   interface Props {
     /** The Coins shown in the sidebar: when they change, the slots are
@@ -45,9 +49,14 @@
   let promptInput: HTMLInputElement | undefined = $state();
   /** Only the answer to the last request is shown. */
   let seq = 0;
+  /** The slot a stack was last put down in, to play its landing once. */
+  let landed = $state<{ slot: number; key: number } | null>(null);
+  let landings = 0;
 
   /** How far the pointer moves before a press becomes a drag. */
   const DRAG_THRESHOLD = 4;
+  /** Width of a coin in a slot (its frame and shadow are larger). */
+  const COIN_SIZE = 36;
 
   const slots = $derived(contents?.slots ?? []);
   const empty = $derived(contents !== null && slots.every((s) => s === null));
@@ -75,10 +84,22 @@
       const next = await moveInBackpack(from, to, count);
       if (mine === seq) {
         contents = next;
+        land(to);
       }
     } catch (e) {
       actionError = `That could not be moved: ${e instanceof Error ? e.message : String(e)}`;
       await refresh();
+    }
+  }
+
+  function land(slot: number): void {
+    landings += 1;
+    landed = { slot, key: landings };
+  }
+
+  function landingDone(key: number): void {
+    if (landed?.key === key) {
+      landed = null;
     }
   }
 
@@ -213,6 +234,7 @@
         event.preventDefault();
       } else if (held !== null) {
         announcement = "Put back.";
+        land(held);
         held = null;
         event.preventDefault();
       }
@@ -281,9 +303,17 @@
   });
 </script>
 
-{#snippet picture(stack: Stack, size: number)}
+{#snippet picture(stack: Stack, size: number, motion: "rest" | "lift" | "drop", key = 0)}
   {#if stack.item === "coins"}
-    <Coin {size} />
+    {#if motion === "drop"}
+      {#key key}
+        <CoinSprite {size} animation="drop" onend={() => landingDone(key)} />
+      {/key}
+    {:else if motion === "lift"}
+      <CoinSprite {size} animation="lift" then="held" />
+    {:else}
+      <CoinSprite {size} still />
+    {/if}
   {:else}
     <span class="unknown" aria-hidden="true"><Icon name="info" size={Math.round(size * 0.7)} /></span>
   {/if}
@@ -347,7 +377,12 @@
               onpointerleave={() => hideTooltip(i)}
             >
               {#if stack !== null}
-                {@render picture(stack, 34)}
+                {@render picture(
+                  stack,
+                  COIN_SIZE,
+                  held === i ? "lift" : landed?.slot === i ? "drop" : "rest",
+                  landed?.slot === i ? landed.key : 0,
+                )}
                 <span class="count" aria-hidden="true">{slotCount(stack.count)}</span>
               {/if}
             </button>
@@ -377,7 +412,7 @@
 {#if drag?.active && slots[drag.from]}
   {@const stack = slots[drag.from]!}
   <div class="ghost-stack" aria-hidden="true" style:left="{drag.x}px" style:top="{drag.y}px">
-    {@render picture(stack, 34)}
+    {@render picture(stack, COIN_SIZE, "lift")}
     <span class="count">{slotCount(stack.count)}</span>
   </div>
 {/if}

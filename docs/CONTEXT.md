@@ -156,7 +156,9 @@ does not work is in [limitations.md](status/limitations.md).
   Coins are the sotyware account's: each computer's wallet syncs as a
   per-device record that only grows, so no coin is lost or counted twice;
   signed out, they stay on the computer until the next sync with an
-  account. Syncs from 2027-01-09 (privacy notice), earlier with **Sync these too** (ADR-067). Cannot be spent. Feature `gold-coins`
+  account. Syncs from 2027-01-09 (privacy notice), earlier with **Sync these too** (ADR-067). Cannot be spent.
+  The coin is a 3D model rendered in Blender, played as sprite sheets
+  (falls in, waits, rises on hover, tossed when collected; ADR-075). Feature `gold-coins`
   (the currency was called gold until ADR-071; stored names keep it).
   Released in `v0.1.9` (2026-12-10).
 - **Backpack** (ADR-074, [features.md](architecture/features.md#backpack)):

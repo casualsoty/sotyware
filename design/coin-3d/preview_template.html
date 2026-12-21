@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sotyware coin: 3D model and animations</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f6f8; --card: #ffffff; --text: #1d1d22; --muted: #6b6b76; --line: #e3e3e8;
+    --accent: #b7800e; --slot: #ececf1; --slot-line: #d6d6de;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Ubuntu, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #17171b; --card: #222228; --text: #ececf0; --muted: #9a9aa6; --line: #33333b; --slot: #2b2b32; --slot-line: #3a3a43; }
+  }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; }
+  main { max-width: 1100px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 24px; margin: 0 0 4px; font-weight: 600; }
+  h2 { font-size: 16px; margin: 40px 0 4px; font-weight: 600; }
+  p.lead, p.note { color: var(--muted); margin: 0 0 16px; max-width: 70ch; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .row { display: grid; gap: 16px; }
+  .stills { grid-template-columns: repeat(4, 1fr); }
+  .stills figure, .tex figure { margin: 0; }
+  .stills img { width: 100%; aspect-ratio: 1; object-fit: contain; display: block; }
+  figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .tex { grid-template-columns: repeat(3, 160px); }
+  .tex img { width: 160px; height: 160px; border-radius: 8px; display: block; image-rendering: auto; }
+  .anims { grid-template-columns: repeat(4, 1fr); }
+  .anim canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 8px; background: var(--slot); }
+  .anim h3 { margin: 10px 0 0; font-size: 14px; font-weight: 600; font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; }
+  .anim .meta { color: var(--muted); font-size: 12px; }
+  .anim p { margin: 4px 0 0; font-size: 13px; }
+  .toolbar { display: flex; gap: 16px; align-items: center; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
+  .play { grid-template-columns: 3fr 2fr; }
+  .dash { position: relative; height: 340px; overflow: hidden; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); user-select: none; }
+  .dash .fake { position: absolute; inset: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; opacity: .55; pointer-events: none; }
+  .dash .fake div { background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+  .dash .wallet { position: absolute; left: 16px; bottom: 12px; font-weight: 600; z-index: 3; background: var(--card); padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); }
+  .sprite { position: absolute; pointer-events: none; z-index: 2; }
+  .hit { position: absolute; border-radius: 50%; cursor: pointer; z-index: 4; background: transparent; border: 0; padding: 0; }
+  .hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .pop { position: absolute; z-index: 5; color: var(--accent); font-weight: 600; pointer-events: none; animation: pop 900ms cubic-bezier(.2,.7,.2,1) forwards; text-shadow: 0 1px 0 rgb(255 255 255 / .6); }
+  @keyframes pop { to { opacity: 0; transform: translateY(-28px); } }
+  .bp { display: grid; grid-template-columns: repeat(4, 76px); gap: 8px; justify-content: center; padding: 24px 0; user-select: none; touch-action: none; }
+  .slot { position: relative; width: 76px; height: 76px; border-radius: 8px; background: var(--slot); border: 1px solid var(--slot-line); }
+  .slot.over { outline: 2px solid var(--accent); }
+  .slot canvas { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+  .slot .count { position: absolute; right: 5px; bottom: 2px; font-size: 12px; font-weight: 600; z-index: 2; text-shadow: 0 0 3px var(--card); pointer-events: none; }
+  .ghost { position: fixed; pointer-events: none; z-index: 10; }
+  code { font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>sotyware coin: 3D model and animations</h1>
+  <p class="lead">Modelled, animated and rendered in Blender 5.3.1 from <code>design/coin-3d/build_coin.py</code>, to look like the current <code>coin.png</code>. Each animation starts and ends on a pose another one picks up from, so they chain without a jump. Frames are 256 px with transparency, 30 fps.</p>
+
+  <h2>Model</h2>
+  <p class="note">Left: the current picture. Then the model in the same pose, face on, and from the edge (Cycles, 1024 px).</p>
+  <div class="row stills card">
+    <figure><img id="s-ref" alt="The current coin.png"><figcaption>coin.png (current)</figcaption></figure>
+    <figure><img id="s-rest" alt="Model at rest"><figcaption>Model: rest pose</figcaption></figure>
+    <figure><img id="s-face" alt="Model face on"><figcaption>Face</figcaption></figure>
+    <figure><img id="s-edge" alt="Model edge"><figcaption>Edge</figcaption></figure>
+  </div>
+  <p class="note" style="margin-top:12px">Textures baked for <code>coin.glb</code> (the shaders' wear, scratches and grime as base colour, roughness and a normal map):</p>
+  <div class="row tex">
+    <figure><img id="t-basecolor" alt=""><figcaption>Base colour</figcaption></figure>
+    <figure><img id="t-roughness" alt=""><figcaption>Roughness</figcaption></figure>
+    <figure><img id="t-normal" alt=""><figcaption>Normal</figcaption></figure>
+  </div>
+
+  <h2>Animations</h2>
+  <div class="toolbar">
+    <label><input type="checkbox" id="slow"> Quarter speed</label>
+  </div>
+  <div class="row anims" id="anims"></div>
+
+  <h2>Try them with sotyware's interactions</h2>
+  <p class="note">Left, the dashboard coin: it appears (<code>spawn</code>), waits (<code>idle</code>), reacts to the pointer (<code>hover</code>, reversed on leave) and is collected on click (<code>collect</code>), then another one comes. Right, the Backpack: drag the stack (<code>lift</code>, then <code>held</code> while it follows the pointer) and release it on a slot (<code>drop</code>).</p>
+  <div class="row play">
+    <div class="card"><div class="dash" id="dash"><div class="fake"><div></div><div></div><div></div><div></div></div><span class="wallet" id="wallet">0 Coins</span></div></div>
+    <div class="card"><div class="bp" id="bp"></div></div>
+  </div>
+</main>
+<script>
+const SHEETS = /*SHEETS*/{};
+const META = /*META*/{};
+const STILLS = /*STILLS*/{};
+const TEXTURES = /*TEXTURES*/{};
+
+for (const [k, v] of Object.entries(STILLS)) document.getElementById("s-" + k).src = v;
+for (const [k, v] of Object.entries(TEXTURES)) document.getElementById("t-" + k).src = v;
+
+const F = META.frameSize, COLS = META.columns;
+const images = {};
+const ready = Promise.all(Object.entries(SHEETS).map(([name, url]) => new Promise((ok) => {
+  const img = new Image();
+  img.onload = () => { images[name] = img; ok(); };
+  img.src = url;
+})));
+let speed = 1;
+document.getElementById("slow").onchange = (e) => { speed = e.target.checked ? 0.25 : 1; };
+
+function draw(ctx, name, frame) {
+  const n = META.animations[name].frames;
+  const i = Math.max(0, Math.min(n - 1, frame));
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.drawImage(images[name], (i % COLS) * F, Math.floor(i / COLS) * F, F, F, 0, 0, ctx.canvas.width, ctx.canvas.height);
+}
+
+/** Plays animations on one canvas: play(name, {reverse, loop}) resolves when a one-shot ends. */
+class Player {
+  constructor(canvas) {
+    this.ctx = canvas.getContext("2d");
+    this.name = null;
+    this.t = 0;
+    this.loop = false;
+    this.reverse = false;
+    this.done = null;
+    Player.all.add(this);
+  }
+  play(name, { loop = META.animations[name].loop, reverse = false, from = null } = {}) {
+    this.done?.(false);
+    this.name = name; this.loop = loop; this.reverse = reverse;
+    const n = META.animations[name].frames;
+    this.t = from ?? 0;
+    this.n = n;
+    return new Promise((ok) => { this.done = ok; });
+  }
+  /** Current frame index, for reversing a half-played hover from where it is. */
+  get frame() { return Math.min(this.n - 1, Math.floor(this.t)); }
+  tick(dt) {
+    if (!this.name) return;
+    this.t += dt * META.fps * speed;
+    if (this.t >= this.n) {
+      if (this.loop) this.t %= this.n;
+      else { this.t = this.n - 1; const d = this.done; this.done = null; d?.(true); }
+    }
+    const f = Math.floor(this.t);
+    draw(this.ctx, this.name, this.reverse ? this.n - 1 - f : f);
+  }
+  destroy() { Player.all.delete(this); this.done?.(false); }
+}
+Player.all = new Set();
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  for (const p of [...Player.all]) p.tick(dt);
+  requestAnimationFrame(frame);
+}
+
+/** Canvas sized so that the coin itself is `coin` px wide, positioned by its centre. */
+function spriteCanvas(coin) {
+  const scale = coin / META.rest.width;
+  const c = document.createElement("canvas");
+  const css = F * scale;
+  c.width = c.height = Math.round(css * devicePixelRatio);
+  c.style.width = c.style.height = css + "px";
+  c.dataset.ox = META.rest.x * scale;
+  c.dataset.oy = META.rest.y * scale;
+  return c;
+}
+function placeAt(c, x, y) {
+  c.style.left = x - c.dataset.ox + "px";
+  c.style.top = y - c.dataset.oy + "px";
+}
+
+ready.then(() => {
+  requestAnimationFrame(frame);
+
+  // ---- every animation on its own card
+  const grid = document.getElementById("anims");
+  for (const [name, a] of Object.entries(META.animations)) {
+    const card = document.createElement("div");
+    card.className = "anim card";
+    const c = document.createElement("canvas");
+    c.width = c.height = F;
+    const secs = (a.frames / META.fps).toFixed(2);
+    card.innerHTML = `<h3>${name}</h3><div class="meta">${a.frames} frames · ${secs} s · ${a.loop ? "loop" : "once"} · ${a.from} → ${a.to}</div><p>${a.interaction}</p>`;
+    card.prepend(c);
+    grid.append(card);
+    const p = new Player(c);
+    const again = () => p.play(name).then((ended) => { if (ended) setTimeout(again, 700); });
+    a.loop ? p.play(name) : again();
+  }
+
+  // ---- dashboard coin
+  const dash = document.getElementById("dash");
+  const walletEl = document.getElementById("wallet");
+  const COIN = 56; // the app's coin is 48 px; a little larger here
+  let wallet = 0;
+  function spawnCoin() {
+    const w = dash.clientWidth, h = dash.clientHeight;
+    const x = 60 + Math.random() * (w - 120), y = 70 + Math.random() * (h - 130);
+    const c = spriteCanvas(COIN);
+    c.className = "sprite";
+    placeAt(c, x, y);
+    dash.append(c);
+    const hit = document.createElement("button");
+    hit.type = "button";
+    hit.className = "hit";
+    hit.setAttribute("aria-label", "Collect a coin, 10 Coins");
+    Object.assign(hit.style, { left: x - COIN / 2 + "px", top: y - COIN / 2 + "px", width: COIN + "px", height: COIN + "px" });
+    dash.append(hit);
+    const p = new Player(c);
+    let state = "spawn";
+    p.play("spawn").then((ended) => { if (ended && state === "spawn") { state = "idle"; p.play("idle"); } });
+    hit.onpointerenter = () => {
+      if (state === "idle" || state === "spawn" || state === "leave") {
+        const from = state === "leave" ? p.n - 1 - p.frame : 0;
+        state = "hover";
+        p.play("hover", { from }).then((ended) => { if (ended && state === "hover") state = "hovered"; });
+      }
+    };
+    hit.onpointerleave = () => {
+      if (state === "hover" || state === "hovered") {
+        const from = state === "hover" ? p.n - 1 - p.frame : 0;
+        state = "leave";
+        p.play("hover", { reverse: true, from }).then((ended) => { if (ended && state === "leave") { state = "idle"; p.play("idle"); } });
+      }
+    };
+    hit.onclick = () => {
+      if (state === "collect") return;
+      state = "collect";
+      hit.remove();
+      p.play("collect").then(() => { p.destroy(); c.remove(); setTimeout(spawnCoin, 1200); });
+      wallet += 10;
+      walletEl.textContent = wallet.toLocaleString("en-US") + " Coins";
+      const pop = document.createElement("span");
+      pop.className = "pop";
+      pop.textContent = "+10";
+      Object.assign(pop.style, { left: x - 12 + "px", top: y - COIN / 2 - 8 + "px" });
+      pop.onanimationend = () => pop.remove();
+      dash.append(pop);
+    };
+  }
+  spawnCoin();
+
+  // ---- Backpack: one stack, dragged between slots
+  const bp = document.getElementById("bp");
+  const SLOT_COIN = 46;
+  const slots = [];
+  for (let i = 0; i < 8; i++) {
+    const s = document.createElement("div");
+    s.className = "slot";
+    bp.append(s);
+    slots.push(s);
+  }
+  let at = 1;
+  let rest = null; // { canvas, player } in the slot
+  function showInSlot(i, anim) {
+    const s = slots[i];
+    const c = spriteCanvas(SLOT_COIN);
+    c.style.transform = `translate(${-c.dataset.ox}px, ${-c.dataset.oy}px)`;
+    c.style.left = c.style.top = "50%";
+    s.append(c);
+    const count = document.createElement("span");
+    count.className = "count";
+    count.textContent = "1,250";
+    s.append(count);
+    const player = new Player(c);
+    if (anim) player.play(anim);
+    else { player.play("drop", { from: META.animations.drop.frames - 1 }); }
+    rest = { c, count, player };
+  }
+  showInSlot(at, null);
+
+  let drag = null;
+  bp.addEventListener("pointerdown", (e) => {
+    const i = slots.findIndex((s) => s.contains(e.target));
+    if (i !== at || drag) return;
+    bp.setPointerCapture(e.pointerId);
+    rest.player.destroy(); rest.c.remove(); rest.count.remove(); rest = null;
+    const c = spriteCanvas(SLOT_COIN * 1.15);
+    c.className = "ghost";
+    placeAt(c, e.clientX, e.clientY);
+    document.body.append(c);
+    const p = new Player(c);
+    drag = { c, p, over: null };
+    p.play("lift").then((ended) => { if (ended && drag?.p === p) p.play("held"); });
+  });
+  bp.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    placeAt(drag.c, e.clientX, e.clientY);
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const i = slots.findIndex((s) => s === el || s.contains(el));
+    slots.forEach((s, k) => s.classList.toggle("over", k === i));
+    drag.over = i >= 0 ? i : null;
+  });
+  const release = () => {
+    if (!drag) return;
+    const to = drag.over ?? at;
+    drag.p.destroy(); drag.c.remove(); drag = null;
+    slots.forEach((s) => s.classList.remove("over"));
+    at = to;
+    showInSlot(at, "drop");
+  };
+  bp.addEventListener("pointerup", release);
+  bp.addEventListener("pointercancel", release);
+});
+</script>
+</body>
+</html>

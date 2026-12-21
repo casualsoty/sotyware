@@ -344,9 +344,12 @@ describe("Coins", () => {
     expect(root.querySelector("[data-sidebar-backpack]")?.getAttribute("aria-label")).toBe("Backpack, 1,230 Coins, kept on this computer");
     const coin = root.querySelector<HTMLButtonElement>("[data-coin]");
     expect(coin?.getAttribute("aria-label")).toBe("Collect a coin, 10 Coins");
+    // The 3D coin falls in; the one collected is tossed away where it was.
+    expect(coin?.querySelector<HTMLElement>(".frame")?.style.backgroundImage).toContain("coin-spawn");
     coin?.click();
     coin?.click();
     await settle();
+    expect(root.querySelector<HTMLElement>(".coin-leaving .frame")?.style.backgroundImage).toContain("coin-collect");
     await settle();
     expect(calls.filter((c) => c.cmd === COINS_COLLECT_CMD).map((c) => c.payload)).toEqual([{ id: 7 }]);
     expect(root.querySelector("[data-sidebar-coins]")?.getAttribute("data-sidebar-coins")).toBe("1240");

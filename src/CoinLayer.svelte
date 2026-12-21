@@ -1,11 +1,16 @@
 <script lang="ts">
-  import Coin from "./Coin.svelte";
+  import CoinSprite from "./CoinSprite.svelte";
   import { COIN_VALUE } from "./coins";
   import type { CoinsModel } from "./coinsModel.svelte";
 
   // The coin on top of the dashboard (ADR-063): one at a time, at the spot
   // the model chose, until it is clicked. A layer that lets every click
   // through except on the coin; under dialogs, so it never covers one.
+  //
+  // The 3D coin's animations (ADR-075): it falls in (spawn), waits (idle),
+  // rises toward the pointer or the keyboard focus (hover, reversed when
+  // they leave) and is tossed away when collected (collect, played by a
+  // copy left where the coin was, since the model forgets the coin at once).
 
   interface Props {
     model: CoinsModel;
@@ -13,9 +18,16 @@
 
   let { model }: Props = $props();
 
+  /** Width of the coin itself; its frame (shadow, fall, toss) is larger. */
+  const COIN_SIZE = 40;
+
   /** Where the last collected coin was, for its "+10" (until it fades). */
   let pop = $state<{ key: number; x: number; y: number } | null>(null);
   let pops = 0;
+  /** The collected coin, tossed away where it was (until its animation ends). */
+  let leaving = $state<{ key: number; x: number; y: number } | null>(null);
+  /** The pointer or the focus on the coin: null until it first came. */
+  let hovered = $state<boolean | null>(null);
 
   function collect(): void {
     const coin = model.coin;
@@ -24,12 +36,20 @@
     }
     pops += 1;
     pop = { key: pops, x: coin.x, y: coin.y };
+    leaving = { key: pops, x: coin.x, y: coin.y };
+    hovered = null;
     void model.collect();
   }
 
   function popDone(key: number): void {
     if (pop?.key === key) {
       pop = null;
+    }
+  }
+
+  function leavingDone(key: number): void {
+    if (leaving?.key === key) {
+      leaving = null;
     }
   }
 </script>
@@ -46,7 +66,25 @@
         aria-label="Collect a coin, {COIN_VALUE} Coins"
         title="Collect {COIN_VALUE} Coins"
         data-coin={coin.id}
-        onclick={collect}><Coin size={40} /></button
+        onpointerenter={() => (hovered = true)}
+        onpointerleave={() => (hovered = false)}
+        onfocus={() => (hovered = true)}
+        onblur={() => (hovered = false)}
+        onclick={collect}
+        ><CoinSprite
+          size={COIN_SIZE}
+          animation={hovered === null ? "spawn" : "hover"}
+          reverse={hovered === false}
+          then={hovered === true ? null : "idle"}
+        /></button
+      >
+    {/key}
+  {/if}
+  {#if leaving}
+    {@const l = leaving}
+    {#key l.key}
+      <span class="coin-leaving" style:--x={l.x} style:--y={l.y} aria-hidden="true"
+        ><CoinSprite size={COIN_SIZE} animation="collect" onend={() => leavingDone(l.key)} /></span
       >
     {/key}
   {/if}
@@ -72,6 +110,7 @@
   }
 
   .coin-button,
+  .coin-leaving,
   .coin-pop {
     position: absolute;
     left: calc(var(--margin) + (100% - var(--coin) - 2 * var(--margin)) * var(--x));
@@ -89,15 +128,20 @@
     border-radius: 50%;
     background: transparent;
     cursor: pointer;
-    filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.3));
-    animation:
-      coin-in 300ms var(--ease) both,
-      coin-bob 2.4s ease-in-out 300ms infinite;
+    /* The coin's frame (its shadow, its fall) reaches past the button. */
+    overflow: visible;
   }
 
   .coin-button:hover {
     background: transparent;
-    filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.35)) brightness(1.08);
+  }
+
+  .coin-leaving {
+    display: grid;
+    place-items: center;
+    width: var(--coin);
+    height: var(--coin);
+    pointer-events: none;
   }
 
   .coin-button:focus-visible {
@@ -114,23 +158,6 @@
     animation: pop-up 900ms var(--ease) forwards;
   }
 
-  @keyframes coin-in {
-    from {
-      opacity: 0;
-      transform: scale(0.4);
-    }
-    to {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-
-  @keyframes coin-bob {
-    50% {
-      transform: translateY(-3px);
-    }
-  }
-
   @keyframes pop-up {
     from {
       opacity: 1;
@@ -143,10 +170,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .coin-button {
-      animation: none;
-    }
-
     .coin-pop {
       animation: pop-fade 900ms linear forwards;
     }
