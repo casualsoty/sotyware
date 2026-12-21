@@ -160,6 +160,49 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Release 0.1.13 (2026-12-21)
+
+**`v0.1.13` is published**, with two fixes to the Backpack's page (its
+card as wide as its slots; square slots that keep room for the longest
+count, which sits clear of the border). The version commit `8cee58d`,
+pushed with the maintainer's approval, passed `ci.yml`
+([50793760780](https://github.com/casualsoty/sotyware/actions/runs/50793760780))
+and `macos.yml`
+([50793761047](https://github.com/casualsoty/sotyware/actions/runs/50793761047)).
+The maintainer chose no dry run (no workflow had changed since
+`v0.1.12`'s). The annotated tag `v0.1.13` on `8cee58d`, its message the
+release notes the maintainer approved (not GPG-signed, as `v0.1.12`),
+was pushed with the maintainer's approval.
+
+`release.yml` run
+[50798907902](https://github.com/casualsoty/sotyware/actions/runs/50798907902)
+passed at its second attempt: in the first, the Apple Silicon test job
+never got a runner (no step ran) and was cancelled after 15 minutes;
+`gh run rerun --failed` ran it again, and it passed, the other jobs
+keeping their results. `server` built `sotyware-server 0.1.0` with the
+SHA-256 already installed (`b307c8b1…`), so `sotyware-deploy` changed
+nothing; `https://accounts.sotyware.com/healthz` answers
+`{"api":"v1","database":"ok","items":true,"status":"ok"}`. `publish`
+waited in the `release` environment until the maintainer approved it on
+GitHub and passed in 32 s (14:01:52 to 14:02:24 UTC); published at
+14:02:18 UTC.
+
+GitHub's latest release is `v0.1.13`, not a draft or pre-release,
+immutable, with 13 assets (no macOS package: nothing is signed and
+notarized yet).
+
+Checked on WSL2 without a token: every asset equals GitHub's SHA-256
+digest, `SHA256SUMS` matches all 12 files,
+`releases/latest/download/latest.json` and its `.sig` are this release's
+own, byte for byte, and `update-manifest.mjs verify` passed with the
+committed key against the assets (`--current 0.1.12`; Windows NSIS and
+MSI, Linux AppImage, deb and rpm, every package signed for 0.1.13); the
+notes in `latest.json` are the tag's message.
+
+Not done: the installation test of the installers, an update to 0.1.13
+seen on any computer, the Backpack's page in the release build on any
+desktop.
+
 ### Release 0.1.13 prepared (2026-12-21)
 
 The maintainer asked to release `v0.1.13` (`/release 0.1.13`) with what
@@ -192,7 +235,8 @@ bundled). Not run: actionlint (no workflow changed), `server/`'s checks
 (unchanged), Windows and macOS (left to the hosted runs). Not done when
 this was written: the push, which waits for the maintainer's approval,
 the hosted runs of this commit, the tag and its release notes, the
-installation test.
+installation test. The push and the release followed
+([above](#release-0113-2026-12-21)).
 
 ### Release 0.1.12 (2026-12-18)
 
