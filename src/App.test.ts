@@ -64,6 +64,9 @@ function updateStatus(over: Record<string, unknown> = {}): Record<string, unknow
 /** The storage accounts the sidebar lists. */
 let accountList: Record<string, unknown>[];
 
+/** The built-in features (Features.test.ts covers their switches). */
+let featureList: Record<string, unknown>[];
+
 /** What the window says about its native decorations (null: the default
  * answer of the mock, which keeps the native title bar). */
 let decorated: boolean | null;
@@ -109,7 +112,7 @@ let folderSyncs: Record<string, unknown>;
 function backend(cmd: string): unknown {
   switch (cmd) {
     case LIST_CMD:
-      return { features: [], storageError: null };
+      return { features: featureList, storageError: null };
     case UPDATE_CMD:
       return update;
     case ACCOUNTS_CMD:
@@ -182,6 +185,7 @@ beforeEach(() => {
   folderSyncs = { seq: 1, running: true, storageError: null, syncs: [] };
   update = updateStatus();
   accountList = [];
+  featureList = [];
   decorated = null;
   mode = "tray";
   respond = backend;
@@ -238,7 +242,7 @@ function hideCalls(): IpcCall[] {
 }
 
 describe("dashboard in tray mode", () => {
-  it("asks Rust for the mode, the accounts, the backups, the calendar, the theme, the update and account status once each, and nothing else", async () => {
+  it("asks Rust for the mode, the accounts, the backups, the calendar, the theme, the features, the update and account status once each, and nothing else", async () => {
     await render();
     expect(sentCommands()).toEqual([
       ACCOUNT_CMD,
@@ -248,6 +252,7 @@ describe("dashboard in tray mode", () => {
       COINS_CMD,
       BACKUPS_CMD,
       ACCOUNTS_CMD,
+      LIST_CMD,
       SYNCS_CMD,
       MODE_CMD,
       DECORATED_CMD,
@@ -414,6 +419,7 @@ describe("dashboard in dashboard-only mode", () => {
       COINS_CMD,
       BACKUPS_CMD,
       ACCOUNTS_CMD,
+      LIST_CMD,
       SYNCS_CMD,
       MODE_CMD,
       DECORATED_CMD,
@@ -869,6 +875,145 @@ describe("folder sync in the sidebar (ADR-043)", () => {
     channel.onmessage({ seq: 2, running: true, storageError: null, syncs: [syncStatus()] });
     await settle();
     expect(root.querySelector("[data-sidebar-folder-sync]")?.textContent?.trim()).toBe("A folder sync needs attention");
+  });
+});
+
+// Before main.ts's tests: their vi.resetModules() would give the lazily
+// imported Autoclicker page a second copy of svelte.
+function builtIn(id: string, name: string, state = "running"): Record<string, unknown> {
+  return { id, name, description: `About ${name}.`, version: "0.1.0", state, enabled: state !== "disabled", error: null };
+}
+
+const selectedTab = (root: HTMLElement): string | undefined =>
+  root.querySelector("main [role='tab'][aria-selected='true']")?.textContent?.trim();
+
+describe("every feature on the Overview and in the sidebar", () => {
+  const sectionLink = (root: HTMLElement, title: string): HTMLAnchorElement =>
+    [...root.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Sections"] a')].find((a) => a.textContent?.trim() === title)!;
+
+  it("has a card for every feature the sidebar links to", async () => {
+    const root = await render();
+    const cards = [...root.querySelectorAll("main .cards h2")].map((h) => h.textContent);
+    // The calendar's own card (CalendarCard.test.ts) needs its status.
+    const links = [...root.querySelectorAll('nav[aria-label="Sections"] a')].map((a) => a.textContent?.trim());
+    for (const title of [...links.filter((t) => t !== "Overview" && t !== "Calendar"), "Backpack", "Account"]) {
+      expect(cards).toContain(title);
+    }
+  });
+
+  it("says which features are off, the calendar included", async () => {
+    featureList = [builtIn("calendar", "Calendar", "disabled"), builtIn("network", "Network"), builtIn("volume-mixer", "Volume mixer", "failed")];
+    const root = await render();
+    const badge = (id: string): string | null | undefined => root.querySelector(`[aria-labelledby="overview-${id}"] .state`)?.textContent;
+    expect(badge("calendar")).toBe("Off");
+    expect(badge("network")).toBeUndefined();
+    expect(badge("volume-mixer")).toBe("Failed");
+  });
+
+  it("opens the notes overlay's settings and marks only that link current", async () => {
+    const root = await render();
+    sectionLink(root, "Notes Overlay").click();
+    await settle();
+    expect(selectedTab(root)).toBe("Notes overlay");
+    const current = [...root.querySelectorAll('aside [aria-current="page"]')].map((a) => a.textContent?.trim());
+    expect(current).toEqual(["Notes Overlay"]);
+    [...root.querySelectorAll<HTMLAnchorElement>("aside a")].find((a) => a.textContent?.trim() === "Settings")!.click();
+    await settle();
+    expect(selectedTab(root)).toBe("General");
+  });
+
+  it("goes to the calendar's card from another page", async () => {
+    featureList = [builtIn("calendar", "Calendar", "disabled")];
+    const root = await render();
+    sectionLink(root, "Backups").click();
+    await settle();
+    sectionLink(root, "Calendar").click();
+    await settle();
+    expect(root.querySelector("main h1")?.textContent).toBe("Overview");
+    expect(document.activeElement?.id).toBe("overview-calendar");
+  });
+
+  it("opens Cloud Storage from Folder Sync while there is no account to pick", async () => {
+    const root = await render();
+    sectionLink(root, "Folder Sync").click();
+    await settle();
+    expect(root.querySelector("main h1")?.textContent).toBe("Cloud Storage");
+  });
+});
+
+describe("search", () => {
+  const field = (root: HTMLElement): HTMLInputElement => root.querySelector<HTMLInputElement>("aside input")!;
+  const results = (root: HTMLElement): (string | null)[] =>
+    [...root.querySelectorAll("[data-search-result]")].map((r) => r.getAttribute("data-search-result"));
+
+  async function type(root: HTMLElement, text: string): Promise<void> {
+    field(root).value = text;
+    field(root).dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+  }
+
+  async function press(root: HTMLElement, key: string): Promise<void> {
+    field(root).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    await settle();
+  }
+
+  it("takes the keyboard with Ctrl+K and gives the sections back on Escape", async () => {
+    const root = await render();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, cancelable: true }));
+    await settle();
+    expect(document.activeElement).toBe(field(root));
+    await type(root, "volume");
+    expect(results(root)[0]).toBe("volume-mixer");
+    expect(root.querySelector('nav[aria-label="Sections"]')).toBeNull();
+    await press(root, "Escape");
+    expect(field(root).value).toBe("");
+    expect(root.querySelector('nav[aria-label="Sections"]')).not.toBeNull();
+  });
+
+  it("opens a setting with Enter and focuses it", async () => {
+    const root = await render();
+    await type(root, "dark mode");
+    expect(results(root)).toEqual(["theme"]);
+    await press(root, "Enter");
+    expect(selectedTab(root)).toBe("General");
+    expect(document.activeElement?.id).toBe("appearance-heading");
+    expect(field(root).value).toBe("");
+  });
+
+  it("finds a feature's switch and focuses it once the list is there", async () => {
+    featureList = [builtIn("update-check", "Automatic update checks")];
+    const root = await render();
+    await type(root, "automatic update");
+    root.querySelector<HTMLElement>('[data-search-result="feature:update-check"]')!.click();
+    await settle();
+    expect(selectedTab(root)).toBe("Features");
+    expect(document.activeElement?.id).toBe("feature-update-check");
+  });
+
+  it("walks the results with the arrows, and says when there are none", async () => {
+    const root = await render();
+    await type(root, "overlay");
+    const active = (): string | null => field(root).getAttribute("aria-activedescendant");
+    expect(active()).toBe("search-result-0");
+    await press(root, "ArrowDown");
+    expect(active()).toBe("search-result-1");
+    await press(root, "ArrowUp");
+    await press(root, "ArrowUp");
+    expect(active()).toBe(`search-result-${results(root).length - 1}`);
+    await type(root, "zzz");
+    expect(root.querySelector("aside")?.textContent).toContain("Nothing found for “zzz”.");
+    await press(root, "Enter");
+    expect(root.querySelector("main h1")?.textContent).toBe("Overview");
+  });
+
+  it("opens a tab of the Autoclicker, also while its page is shown", async () => {
+    const root = await render();
+    await type(root, "recorder");
+    await press(root, "Enter");
+    await vi.waitFor(() => expect(selectedTab(root)).toBe("Recorder"));
+    await type(root, "macros");
+    await press(root, "Enter");
+    await vi.waitFor(() => expect(selectedTab(root)).toBe("Macros"));
   });
 });
 

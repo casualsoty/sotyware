@@ -500,7 +500,8 @@ describe("features in Settings", () => {
     const root = await render(App);
     expect(root.querySelector("main h1")?.textContent).toBe("Overview");
     expect(root.querySelector("li[data-feature]")).toBeNull();
-    expect(calls.map((c) => c.cmd)).not.toContain(LIST_FEATURES);
+    // Read once by the shell, for the cards' "Off" badges and the search.
+    expect(calls.filter((c) => c.cmd === LIST_FEATURES)).toHaveLength(1);
 
     [...root.querySelectorAll<HTMLAnchorElement>("nav a, a")].find((a) => a.textContent?.trim() === "Settings")!.click();
     await settle();
@@ -508,7 +509,7 @@ describe("features in Settings", () => {
     [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent?.trim() === "Features")!.click();
     await settle();
     expect(stateText(root, "backup-scheduler")).toBe("Running");
-    expect(calls.filter((c) => c.cmd === LIST_FEATURES)).toHaveLength(1);
+    expect(calls.filter((c) => c.cmd === LIST_FEATURES)).toHaveLength(2);
     // Checkboxes, not buttons: the features panel adds no button of its own.
     const panel = root.querySelector<HTMLElement>('[role="tabpanel"]')!;
     expect(panel.querySelectorAll("button")).toHaveLength(0);

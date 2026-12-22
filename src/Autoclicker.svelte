@@ -22,19 +22,23 @@
   import { setFeatureEnabled } from "./features";
   import Icon, { type IconName } from "./Icon.svelte";
   import Modal from "./Modal.svelte";
+  import type { AutoclickerTab } from "./navigation";
 
   // The Autoclicker page (ADR-050): automates clicks, records and replays
   // mouse and keyboard input. The page shows and asks; Rust sends and
   // records input, and only while the built-in feature `autoclicker` runs
   // (off until the user turns it on here or in Settings › Features).
 
-  type Tab = "overview" | "clicker" | "recorder" | "macros" | "profiles" | "settings";
+  type Tab = AutoclickerTab;
 
   interface Props {
     model: AutomationModel;
+    /** The shell asks for a tab; answered with `ontabrequested`. */
+    requestTab?: AutoclickerTab | null;
+    ontabrequested?: () => void;
   }
 
-  let { model }: Props = $props();
+  let { model, requestTab = null, ontabrequested }: Props = $props();
 
   const TABS: { id: Tab; title: string; icon: IconName }[] = [
     { id: "overview", title: "Overview", icon: "overview" },
@@ -47,6 +51,21 @@
 
   let tab = $state<Tab>("overview");
   let editing = $state<string | null>(null);
+
+  function showTab(next: Tab): void {
+    tab = next;
+    if (next !== "macros") {
+      editing = null;
+    }
+  }
+
+  $effect(() => {
+    if (requestTab !== null) {
+      showTab(requestTab);
+      ontabrequested?.();
+    }
+  });
+
   let error = $state<string | null>(null);
   let turningOn = $state(false);
   let confirm = $state<{ message: string; retry: () => Promise<void> } | null>(null);
@@ -213,12 +232,7 @@
         aria-selected={tab === t.id}
         aria-controls="automation-panel"
         tabindex={tab === t.id ? 0 : -1}
-        onclick={() => {
-          tab = t.id;
-          if (t.id !== "macros") {
-            editing = null;
-          }
-        }}><Icon name={t.icon} size={15} />{t.title}</button
+        onclick={() => showTab(t.id)}><Icon name={t.icon} size={15} />{t.title}</button
       >
     {/each}
   </div>

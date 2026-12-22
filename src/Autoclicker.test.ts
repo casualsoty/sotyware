@@ -780,6 +780,9 @@ describe("the sidebar's indicator", () => {
       target,
       props: {
         section: "overview",
+        settingsTab: "general",
+        entries: [],
+        onopen: () => undefined,
         browsing: null,
         accounts: [],
         automation: "recording",

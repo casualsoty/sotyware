@@ -67,6 +67,7 @@
   } from "./fileList";
   import { formatCount, formatDateTime, formatSize, shownName } from "./format";
   import Icon from "./Icon.svelte";
+  import type { BucketTab } from "./navigation";
   import Modal from "./Modal.svelte";
 
   // Browser of one account's bucket, one folder level and one page at a
@@ -97,9 +98,12 @@
     onedit: () => void;
     /** The live state of folder sync (ADR-043), for the Sync tab. */
     folderSyncs?: FolderSyncModel | undefined;
+    /** The shell asks for a tab; answered with `ontabrequested`. */
+    requestTab?: BucketTab | null;
+    ontabrequested?: (() => void) | undefined;
   }
 
-  let { account, onclose, onedit, onopenbackups, folderSyncs }: Props = $props();
+  let { account, onclose, onedit, onopenbackups, folderSyncs, requestTab = null, ontabrequested }: Props = $props();
 
   // Shortcut labels as this system writes them.
   const MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
@@ -166,7 +170,6 @@
   // on this computer. The files stay mounted while another tab shows (a
   // running upload or download goes on); the other panels are mounted the
   // first time they are opened.
-  type BucketTab = "files" | "usage" | "snapshots" | "sync";
   const BUCKET_TABS: { id: BucketTab; title: string; icon: "folder" | "usage" | "snapshot" | "sync" }[] = [
     { id: "files", title: "Files", icon: "folder" },
     { id: "usage", title: "Usage & costs", icon: "usage" },
@@ -180,6 +183,13 @@
     tab = next;
     opened[next] = true;
   }
+
+  $effect(() => {
+    if (requestTab !== null) {
+      showTab(requestTab);
+      ontabrequested?.();
+    }
+  });
 
   function onTabKey(event: KeyboardEvent): void {
     const i = BUCKET_TABS.findIndex((t) => t.id === tab);

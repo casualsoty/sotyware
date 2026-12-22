@@ -158,7 +158,7 @@
       {#each shown as feature (feature.id)}
         <li data-feature={feature.id}>
           <label>
-            <input type="checkbox" checked={feature.enabled} onchange={(e) => toggle(feature, e.currentTarget)} />
+            <input type="checkbox" id="feature-{feature.id}" checked={feature.enabled} onchange={(e) => toggle(feature, e.currentTarget)} />
             {feature.name}
           </label>
           <span class="meta">{feature.version} · <span class="state badge {STATE_TONES[feature.state]}">{STATE_LABELS[feature.state]}</span></span>

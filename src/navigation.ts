@@ -5,6 +5,26 @@ export type Section = "overview" | "autoclicker" | "backups" | "cloud-storage" |
 
 export type SettingsTab = "general" | "features" | "overlay" | "about";
 
+export type AutoclickerTab = "overview" | "clicker" | "recorder" | "macros" | "profiles" | "settings";
+
+export type BucketTab = "files" | "usage" | "snapshots" | "sync";
+
+/** Somewhere the sidebar, its search or an Overview card leads: a page and,
+ * where given, the part of it to show. */
+export interface Target {
+  section: Section;
+  settingsTab?: SettingsTab;
+  autoclickerTab?: AutoclickerTab;
+  /** A tab of a bucket: `account`'s, or the one the shell picks. */
+  bucketTab?: BucketTab;
+  /** The storage account whose bucket to open. */
+  account?: string;
+  /** Open the add-account form. */
+  addAccount?: boolean;
+  /** The id of the element to scroll to and focus. */
+  anchor?: string;
+}
+
 export const SECTION_TITLES: Record<Section, string> = {
   overview: "Overview",
   autoclicker: "Autoclicker",
@@ -19,9 +39,9 @@ export const SECTION_TITLES: Record<Section, string> = {
 };
 
 /** Keyboard shortcuts of the shell, with Ctrl (Windows, Linux) or ⌘
- * (macOS): 1–7 switch sections in the sidebar's order (the Overview, then
- * the others alphabetically), comma opens Settings. Typing in a field is
- * never taken over: only modified keys count. */
+ * (macOS): 1–7 switch between the pages in the sidebar's order (its links
+ * to a part of a page have no key), comma opens Settings. Typing in a field
+ * is never taken over: only modified keys count. */
 export function shellShortcut(e: {
   key: string;
   ctrlKey: boolean;
@@ -52,4 +72,9 @@ export function shellShortcut(e: {
     default:
       return null;
   }
+}
+
+/** Ctrl+K (⌘K) goes to the sidebar's search. */
+export function searchShortcut(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): boolean {
+  return (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k";
 }

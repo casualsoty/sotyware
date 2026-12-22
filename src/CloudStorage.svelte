@@ -17,6 +17,7 @@
   } from "./cloud";
   import { CHECK_HINTS, CHECK_LABELS, checkTone, describeError } from "./cloudMessages";
   import { formatTime } from "./format";
+  import type { BucketTab } from "./navigation";
 
   // Cloud storage accounts: list, add, edit, check and remove, and the
   // browser of each account's bucket (CloudBrowser.svelte). Every operation
@@ -46,6 +47,9 @@
     /** The connection checks the shell runs at startup: their results are
      * merged into the list and the account being checked shows so. */
     startupChecks?: StartupChecks | undefined;
+    /** The shell asks for a tab of the bucket it opens. */
+    requestTab?: BucketTab | null;
+    ontabrequested?: () => void;
   }
 
   let {
@@ -58,6 +62,8 @@
     generation = 0,
     folderSyncs,
     startupChecks,
+    requestTab = null,
+    ontabrequested,
   }: Props = $props();
 
   // A sync applied other devices' changes: read the list again (not on
@@ -230,7 +236,7 @@
 
 {#if browsed}
   {#key browsed.id}
-    <CloudBrowser account={browsed} onclose={closeBrowser} onedit={() => editFromBrowser(browsed.id)} {onopenbackups} {folderSyncs} />
+    <CloudBrowser account={browsed} onclose={closeBrowser} onedit={() => editFromBrowser(browsed.id)} {onopenbackups} {folderSyncs} {requestTab} {ontabrequested} />
   {/key}
 {:else}
   <div class="page">

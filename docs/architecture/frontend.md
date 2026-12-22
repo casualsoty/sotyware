@@ -15,7 +15,7 @@ its own in its own window ([below](#the-notes-overlays-page)).
 | Part | File | What it holds |
 | --- | --- | --- |
 | Title bar (Windows only) | `src/TitleBar.svelte` | The page's own title bar across the top ([below](#title-bar-windows)). |
-| Sidebar | `src/Sidebar.svelte` | sotyware's name and mark (`src/Logo.svelte`; in the title bar instead on Windows), a link to the Overview there as in the title bar; the sections **Overview**, then the others alphabetically: **Autoclicker**, **Backups**, **Cloud Storage**, **Network** (ADR-076), **Notes**, **Volume Mixer** (ADR-066) (links, Ctrl+1 to Ctrl+7 in that order, `aria-current="page"` on the one shown; Autoclicker carries a dot while it runs something: green running, red recording, amber paused, with the words for screen readers, from the shell's one `AutomationModel` subscription, ADR-050); **Storage accounts**: one link per account, with a status dot, that opens its bucket, and a sync glyph coloured by its folder sync's state when it has one; below them one line summing every folder sync up (ADR-043; the shell's `FolderSyncModel` keeps one `watch_folder_syncs` subscription for the sidebar and the Sync tab); **Add storage account**; at the bottom **Backpack** (ADR-074) with the Coins collected beside its name (a coin and the amount; its label and tooltip say "Coins" and whether they are kept with the sotyware account or on this computer; ADR-063), **Account** (with a dot and tooltip for the sotyware account's sync state when there is an account, ADR-042) and **Settings**. Navigation only: every action belongs to a page. |
+| Sidebar | `src/Sidebar.svelte` | sotyware's name and mark (`src/Logo.svelte`; in the title bar instead on Windows), a link to the Overview there as in the title bar; the search ([below](#search)); the sections **Overview**, then every feature alphabetically: **Autoclicker**, **Backups**, **Calendar**, **Cloud Storage**, **Folder Sync**, **Network** (ADR-076), **Notes**, **Notes Overlay**, **Volume Mixer** (ADR-066) (links, `aria-current="page"` on the one shown; Ctrl+1 to Ctrl+7 for those with a page of their own, in that order; Calendar leads to its card on the Overview, Folder Sync to the Sync tab of the synced account's bucket, or the only account's, else to Cloud Storage, Notes Overlay to its Settings tab; sections and storage accounts scroll together in a low window; Autoclicker carries a dot while it runs something: green running, red recording, amber paused, with the words for screen readers, from the shell's one `AutomationModel` subscription, ADR-050); **Storage accounts**: one link per account, with a status dot, that opens its bucket, and a sync glyph coloured by its folder sync's state when it has one; below them one line summing every folder sync up (ADR-043; the shell's `FolderSyncModel` keeps one `watch_folder_syncs` subscription for the sidebar and the Sync tab); **Add storage account**; at the bottom **Backpack** (ADR-074) with the Coins collected beside its name (a coin and the amount; its label and tooltip say "Coins" and whether they are kept with the sotyware account or on this computer; ADR-063), **Account** (with a dot and tooltip for the sotyware account's sync state when there is an account, ADR-042) and **Settings**. Navigation only: every action belongs to a page. |
 | Main area | `src/App.svelte` | One update notification when a version is available or installed (never on Settings › About & updates, which shows the same thing), then the page. |
 | Coin | `src/CoinLayer.svelte` | The coin (ADR-063, ADR-071, [features.md](features.md#coins)): one button "Collect a coin, 10 Coins" at a random spot of the window, in a layer that lets every other click through, above the page and under dialogs; a "+10" rises where it was collected. The shell's one `CoinsModel` reads the Coins on startup, focus, page changes, after a sync and after a feature switch. |
 
@@ -32,6 +32,25 @@ a button in a top bar (in the title bar on Windows), closed by Escape, a
 click outside or a choice. The window's minimum size is 640×480
 (`tauri.conf.json`); where it opens and how big is decided in Rust
 ([lifecycle.md](lifecycle.md#placement-and-chrome)).
+
+### Search
+
+Since 2026-12-22. The field at the top of the sidebar (`src/Search.svelte`,
+Ctrl+K or ⌘K; in a narrow window that opens the sidebar) finds pages,
+features, settings, storage accounts and each feature's switch by title
+and keywords; every word typed must match, titles come before keywords,
+case and accents do not count. While something is typed the results take
+the place of the sidebar's links: arrows choose, Enter or a click opens,
+Escape clears. The field is a combobox whose results are a listbox.
+
+What is found is data in `src/search.ts` (`PLACES`, plus the storage
+accounts and `list_features`), so **a new page or setting needs a line
+there**. A result is a `Target` (`src/navigation.ts`): a page, with a tab
+or an element id (`anchor`) where it has one; `open` in `App.svelte` goes
+there, scrolls to the element and focuses it, waiting with a
+`MutationObserver` for pages that draw after Rust answered, until the user
+does something else. `src/search.test.ts` fails on an anchor no page has.
+Not searched: the contents of notes, macros, backups and buckets.
 
 ### Title bar (Windows)
 
@@ -65,7 +84,7 @@ the tray.
 
 | Page | File | Notes |
 | --- | --- | --- |
-| Overview | `src/Overview.svelte` | Tray mode: the hint where sotyware keeps running ("system tray", "menu bar" on a Mac) and **Hide dashboard**; dashboard-only mode: the no-tray note. The calendar (`src/CalendarCard.svelte`, ADR-064, [calendar.md](calendar.md)) across the top while the feature `calendar` runs: link Google Calendar, one day's events (previous/next day, **Today**), **Add event**, an event opened to edit or delete it (read only when the user may not change it), **Unlink**. Four summary cards, the features' alphabetically by title: backup jobs and how many need attention (`list_backups`), the notes overlay (off, or shown/hidden with its notes and shortcut; **Show/Hide overlay** and **Settings**, ADR-052), storage accounts and their last check, then sotyware's version and update state. Reads only, but for showing and hiding the overlay and the calendar's own actions. |
+| Overview | `src/Overview.svelte` | Tray mode: the hint where sotyware keeps running ("system tray", "menu bar" on a Mac) and **Hide dashboard**; dashboard-only mode: the no-tray note. The calendar (`src/CalendarCard.svelte`, ADR-064, [calendar.md](calendar.md)) across the top while the feature `calendar` runs: link Google Calendar, one day's events (previous/next day, **Today**), **Add event**, an event opened to edit or delete it (read only when the user may not change it), **Unlink**. One card for every feature, alphabetically by title, marked **Off** or **Failed** when its feature does not run (`list_features`, read by the shell at startup and when the Overview opens): the autoclicker (what it runs), the Backpack with the Coins, backup jobs and how many need attention (`list_backups`), the notes overlay (off, or shown/hidden with its notes and shortcut; **Show/Hide overlay** and **Settings**, ADR-052), the calendar while it is off (else it is the band above), storage accounts and their last check, folder syncs and their state, the network, the notes and the volume mixer; then the sotyware account's sync and sotyware's version and update state. Reads only, but for showing and hiding the overlay and the calendar's own actions. |
 | Cloud Storage | `src/CloudStorage.svelte`, `CloudAccountForm.svelte`, `CloudRecovery.svelte` | Account cards in a grid (status badge, bucket, region, endpoint, **Open bucket**, **Check connection**, Edit, Remove with confirmation), the add/edit form, interrupted work. Every account's connection is checked once at startup by the shell (`startupChecks.svelte.ts`, ADR-046). |
 | Bucket browser | `src/CloudBrowser.svelte` and its panels | Full width. Back link, title and bucket/folder line, then four tabs (ADR-041, ADR-043): **Files** (everything below; kept mounted while another tab shows, so transfers go on), **Usage & costs** (`CloudUsage.svelte`; with a sync, also what it keeps on this computer), **Snapshots & backups** (`CloudSnapshots.svelte`) and **Sync** (`CloudSync.svelte`: the bucket kept in step with a folder on this computer, [folder-sync.md](folder-sync.md#status-and-the-sync-tab)), mounted when first opened ([cloud-storage.md](cloud-storage.md#storage-usage-and-cost-estimates)); the file manager's shortcuts act only on the Files tab. Files: breadcrumb, toolbar (Up one folder, Refresh, **Upload files…**, Upload folder…, New folder…, paste, Deleted items), search row, favourites and recent items, sort and filter bar, a sticky selection bar, the file table, a context menu (also from the ⋯ button and the keyboard), transfer panels (`CloudUpload`, `CloudOperation`, `CloudBulkDownload`, the download panel), a toast for the last action, dialogs (`Modal`): new folder, rename, destination picker (`CloudFolderPicker`), review of plans, properties and preview as a side sheet (`CloudProperties`). |
 | Backups | `src/Backup.svelte` | Job cards with a health badge, the job form, task progress and results, snapshots and restore. |
@@ -228,7 +247,7 @@ followed it (the sizes, the autoclicker's counts, the details Rust writes):
 ## Interaction
 
 - **Keyboard:** Ctrl+1/2/3/4/5/6/7 (⌘ on a Mac) Overview, Autoclicker, Backups, Cloud Storage, Network, Notes, Volume Mixer (the sidebar's order);
-  Ctrl/⌘+, Settings. In a bucket: arrows and Shift+arrows, Enter, Ctrl/⌘+A,
+  Ctrl/⌘+, Settings; Ctrl/⌘+K search (in the notes editor it makes a link). In a bucket: arrows and Shift+arrows, Enter, Ctrl/⌘+A,
   Ctrl/⌘+C/X/V (sotyware's own clipboard of items), Delete or ⌘⌫, F2,
   Ctrl/⌘+R or F5, Ctrl/⌘+F (search), Escape. The context menu takes focus
   and is walked with the arrows, Home, End; Escape or Tab closes it. Settings
@@ -279,15 +298,18 @@ first three columns (Name, Size, Last modified). Changed on purpose:
 | --- | --- |
 | "← Back to accounts" | "Back to accounts" (an icon instead of the arrow) |
 | folder names "📁 name" | "name" (an SVG icon, not part of the name) |
-| features on the Overview | Settings › Features |
+| features on the Overview | Settings › Features (since 2026-12-22 the Overview has a card per feature again, its switch stays in Settings) |
 | page titles `h2` (`h3` in the browser) | `h1` |
 | the sidebar adds "Add storage account" and one link per account | |
+| the Overview's "Storage" and "Notes overlay" cards | "Cloud Storage" and "Notes Overlay", as in the sidebar (ids `overview-storage`, `overview-overlay` kept) |
+| | the search field "Search sotyware" |
 | | Settings › Notes overlay and the overlay's page (ADR-052): "Turn on", "Show overlay", "Hide overlay", "Make interactive", "Make passive", "New note", "New note (Ctrl+N)", "Edit the note", "More actions for this note", "Collapse to the title bar", "Expand", "Hide the overlay (notes are kept)", "Passive: let clicks through to the game", the "Note title" and "Note text (Markdown)" fields, the selects "Opens at" and the rest by their labels, checkboxes named by their item's text, "Click-through" in the passive badge |
 
 ## Adding a page
 
 Add the section to `Section` and `SECTION_TITLES` (`src/navigation.ts`), a
-link in `Sidebar.svelte`, a branch in `App.svelte`, and give the page a
+link in `Sidebar.svelte`, a card in `Overview.svelte`, a line in `PLACES`
+(`src/search.ts`), a branch in `App.svelte`, and give the page a
 `.page` column with a `.page-header` whose `<h1>` names it. Use the
 vocabulary above before writing styles, and add tests that mount the page
 with the IPC mocks.

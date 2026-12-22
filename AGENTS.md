@@ -476,7 +476,8 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   the shell `src/App.svelte` (sidebar `src/Sidebar.svelte`, pages
   `src/Overview.svelte`, `src/Settings.svelte`, update notification on
   `src/updatesModel.svelte.ts`; navigation types in `src/navigation.ts`),
-  the design system (`src/styles/tokens.css`, `src/styles/base.css`,
+  the sidebar's search (`src/Search.svelte`, `src/search.ts`: a new page
+  or setting gets a line in `PLACES`), the design system (`src/styles/tokens.css`, `src/styles/base.css`,
   `src/Icon.svelte`, theme in `src/theme.ts`), with `src/Features.svelte` and `src/CloudStorage.svelte`
   (+ `src/CloudAccountForm.svelte`, `src/CloudBrowser.svelte`,
   `src/CloudUpload.svelte`, `src/CloudOperation.svelte`,

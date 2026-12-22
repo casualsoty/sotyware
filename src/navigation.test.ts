@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { CHECK_STATUSES } from "./cloud";
 import { checkTone } from "./cloudMessages";
-import { shellShortcut } from "./navigation";
+import { searchShortcut, shellShortcut } from "./navigation";
 
 const none = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
 
@@ -23,6 +23,15 @@ describe("shellShortcut", () => {
     expect(shellShortcut({ ...none, key: "8", ctrlKey: true })).toBeNull();
     expect(shellShortcut({ ...none, key: "1", ctrlKey: true, shiftKey: true })).toBeNull();
     expect(shellShortcut({ ...none, key: "1", ctrlKey: true, altKey: true })).toBeNull();
+  });
+});
+
+describe("searchShortcut", () => {
+  it("is Ctrl or ⌘ with K, nothing else", () => {
+    expect(searchShortcut({ ...none, key: "k", ctrlKey: true })).toBe(true);
+    expect(searchShortcut({ ...none, key: "K", metaKey: true })).toBe(true);
+    expect(searchShortcut({ ...none, key: "k" })).toBe(false);
+    expect(searchShortcut({ ...none, key: "k", ctrlKey: true, shiftKey: true })).toBe(false);
   });
 });
 

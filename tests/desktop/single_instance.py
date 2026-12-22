@@ -1033,7 +1033,7 @@ check("12 tray mode: checking it again starts it", on,
 # unchanged.
 links = [n for n, _ in page_links(tm.pid)] if page else []
 check("12 tray mode: the sidebar has the section links (no storage account yet)",
-      links == ["sotyware, Overview", "Overview", "Autoclicker", "Backups", "Cloud Storage", "Network", "Notes", "Volume Mixer",
+      links == ["sotyware, Overview", "Overview", "Autoclicker", "Backups", "Calendar", "Cloud Storage", "Folder Sync", "Network", "Notes", "Notes Overlay", "Volume Mixer",
                 "Backpack, 0 Coins, kept on this computer", "Account", "Settings"], f"links={links}")
 to_cloud = page and click_link(tm.pid, "Cloud Storage") and wait_for(
     lambda: "No storage accounts yet" in page_text(tm.pid), 10)
@@ -1046,7 +1046,7 @@ check("12 tray mode: Cloud Storage shows its heading, empty state and Add accoun
 back = to_cloud and click_link(tm.pid, "Overview") and wait_for(
     lambda: "Hide dashboard" in [n for n, _ in page_buttons(tm.pid)], 10)
 check("12 tray mode: Overview link returns to the Hide button and the summaries",
-      back and "Overview" in page_headings(tm.pid) and "Storage" in page_headings(tm.pid),
+      back and "Overview" in page_headings(tm.pid) and "Folder Sync" in page_headings(tm.pid),
       f"buttons={[n for n, _ in page_buttons(tm.pid)] if page else None} headings={page_headings(tm.pid) if page else None}")
 cloud_db = PROFILE.db("cloud-accounts.sqlite3")
 check("12 tray mode: the account database is created in the test profile, with no accounts",

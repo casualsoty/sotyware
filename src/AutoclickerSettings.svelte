@@ -136,7 +136,7 @@
   {#if config !== null && shownSettings !== null && shownProfile !== null}
     {@const p = shownProfile}
     <div class="card">
-      <h3 class="section-title">Shortcuts</h3>
+      <h3 class="section-title" id="automation-shortcuts-heading">Shortcuts</h3>
       <p class="muted small-text">
         They work in every program while the autoclicker is on. Those below belong to the profile “{p.name}”, except the
         emergency stop. Click a field and press the keys; Backspace clears it.
@@ -172,7 +172,7 @@
     </div>
 
     <div class="card">
-      <h3 class="section-title">Safety</h3>
+      <h3 class="section-title" id="automation-safety-heading">Safety</h3>
       <label class="check">
         <input type="checkbox" checked={shownSettings.failsafeCorners} onchange={(e) => setSettings({ failsafeCorners: (e.currentTarget as HTMLInputElement).checked })} />
         Stop everything when the pointer is pushed into a corner of the screen

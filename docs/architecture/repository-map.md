@@ -49,9 +49,10 @@ Where things are. Generated and ignored paths are listed in
 │   ├── Network.svelte        The Network page: speed now, addresses, data used, interfaces (ADR-076), with NetworkLiveChart.svelte, NetworkUsageChart.svelte, NetworkSpeedTest.svelte and NetworkConnections.svelte
 │   ├── CalendarCard.svelte   The Overview's calendar: link, one day's events, the event editor (ADR-064, docs/architecture/calendar.md) (+ CalendarCard.test.ts)
 │   ├── coinsModel.svelte.ts  CoinsModel: the Coins shown, the next coin's wait and spot, collecting (+ coinsModel.test.ts)
-│   ├── Overview.svelte       Tray/dashboard-only note, Hide dashboard, the calendar card, summaries of storage, backups and updates
+│   ├── Overview.svelte       Tray/dashboard-only note, Hide dashboard, the calendar card, one card per feature, the account and updates
 │   ├── Settings.svelte       Tabs: General (theme, window, keyboard), Features, About & updates
-│   ├── navigation.ts         Section and tab types, the shell's shortcuts (+ navigation.test.ts)
+│   ├── navigation.ts         Section and tab types, Target, the shell's shortcuts (+ navigation.test.ts)
+│   ├── Search.svelte, search.ts  The sidebar's search: field and results; what is found and the matching (+ search.test.ts)
 │   ├── theme.ts              Theme choice: localStorage and Rust (ADR-058), data-theme, window setTheme (+ theme.test.ts)
 │   ├── Icon.svelte           sotyware's line-drawing icon set
 │   ├── updatesModel.svelte.ts  The window's update state and actions, shared by the notification and Settings

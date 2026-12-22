@@ -15,13 +15,15 @@
   import { formatSize } from "./format";
   import CoinLayer from "./CoinLayer.svelte";
   import { CoinsModel } from "./coinsModel.svelte";
+  import { listFeatures, type FeatureInfo } from "./features";
   import Icon from "./Icon.svelte";
-  import { SECTION_TITLES, shellShortcut, type Section, type SettingsTab } from "./navigation";
+  import { SECTION_TITLES, searchShortcut, shellShortcut, type AutoclickerTab, type BucketTab, type Section, type SettingsTab, type Target } from "./navigation";
   import Network from "./Network.svelte";
   import Notes from "./Notes.svelte";
   import Overview from "./Overview.svelte";
   import VolumeMixer from "./VolumeMixer.svelte";
   import { OverlayModel } from "./overlayModel.svelte";
+  import { searchEntries } from "./search";
   import Settings from "./Settings.svelte";
   import Sidebar from "./Sidebar.svelte";
   import TitleBar from "./TitleBar.svelte";
@@ -43,6 +45,12 @@
   let browsing = $state<string | null>(null);
   /** The sidebar asked Cloud Storage to open its add-account form. */
   let requestAdd = $state(false);
+  /** A search result or link asked for a tab of these pages. */
+  let requestBucketTab = $state<BucketTab | null>(null);
+  let requestAutoclickerTab = $state<AutoclickerTab | null>(null);
+  /** The built-in features, for the Overview's cards and the search. */
+  let features = $state<FeatureInfo[] | null>(null);
+  let sidebar: Sidebar | undefined = $state();
   let mode = $state<OperatingMode | null>(null);
   let modeError = $state<string | null>(null);
   let accounts = $state<AccountInfo[] | null>(null);
@@ -90,6 +98,7 @@
   /** Coins (ADR-063): the sidebar's amount and the coin on the dashboard.
    * Read again on focus, after a sync and on every page change. */
   const coins = new CoinsModel();
+  const entries = $derived(searchEntries(features, accounts));
   const ustatus = $derived(updates.status);
   const uinstall = $derived(updates.install);
 
@@ -117,6 +126,17 @@
     }
   }
 
+  /** Read at startup and again when the Overview opens or a sync may have
+   * switched one. */
+  async function loadFeatures(): Promise<void> {
+    try {
+      features = (await listFeatures()).features;
+    } catch {
+      // Settings › Features shows the reason; without the list the cards
+      // only lack their "Off" badges and the search the switches.
+    }
+  }
+
   /** Every storage account's connection is checked once at startup. */
   async function checkAccountsAtStartup(): Promise<void> {
     await loadAccounts();
@@ -128,6 +148,9 @@
   }
 
   async function navigate(next: Section): Promise<void> {
+    stopRevealing();
+    requestBucketTab = null;
+    requestAutoclickerTab = null;
     const changed = next !== section || (next === "cloud-storage" && browsing !== null);
     section = next;
     if (next === "cloud-storage") {
@@ -135,17 +158,24 @@
     }
     // Signing in or out on the Account page changes whose Coins they are.
     void coins.refresh();
+    if (changed && next === "overview") {
+      void loadFeatures();
+    }
     if (changed) {
       await focusPage();
     }
   }
 
-  function openAccount(id: string): void {
+  function openAccount(id: string, tab: BucketTab | null = null): void {
+    stopRevealing();
     section = "cloud-storage";
     browsing = id;
+    requestBucketTab = tab;
   }
 
   function addAccount(): void {
+    stopRevealing();
+    requestBucketTab = null;
     browsing = null;
     section = "cloud-storage";
     requestAdd = true;
@@ -158,6 +188,79 @@
   function openSettings(tab: SettingsTab): void {
     settingsTab = tab;
     void navigate("settings");
+  }
+
+  /** The account whose bucket shows `tab` when none was named: the synced
+   * one for Sync, else the only one; null leaves the choice to the user on
+   * the Cloud Storage page. */
+  function accountFor(tab: BucketTab): string | null {
+    const list = accounts ?? [];
+    const synced = tab === "sync" ? list.find((a) => syncedAccounts[a.id] !== undefined) : undefined;
+    return (synced ?? (list.length === 1 ? list[0] : undefined))?.id ?? null;
+  }
+
+  /** Opens a part of a page, for the sidebar, its search and the Overview. */
+  async function open(target: Target): Promise<void> {
+    if (target.addAccount) {
+      addAccount();
+      return;
+    }
+    const account = target.account ?? (target.bucketTab ? accountFor(target.bucketTab) : null);
+    if (account !== null) {
+      openAccount(account, target.bucketTab ?? null);
+      return;
+    }
+    if (target.settingsTab) {
+      settingsTab = target.settingsTab;
+    }
+    await navigate(target.section);
+    requestAutoclickerTab = target.autoclickerTab ?? null;
+    await focusPage();
+    if (target.anchor) {
+      reveal(target.anchor);
+    }
+  }
+
+  let revealing: MutationObserver | null = null;
+
+  function stopRevealing(): void {
+    revealing?.disconnect();
+    revealing = null;
+  }
+
+  /** Scrolls to the element `id` and focuses it, once the page has it: many
+   * pages draw their parts after Rust answered. Given up when the user does
+   * anything else first. */
+  function reveal(id: string): void {
+    stopRevealing();
+    const show = (): boolean => {
+      const el = document.getElementById(id);
+      if (el === null) {
+        return false;
+      }
+      if (!el.matches("input, select, textarea, button, a")) {
+        el.tabIndex = -1;
+      }
+      el.scrollIntoView?.({ block: "center" });
+      el.focus({ preventScroll: true });
+      return true;
+    };
+    if (!show() && main) {
+      revealing = new MutationObserver(() => {
+        if (show()) {
+          stopRevealing();
+        }
+      });
+      revealing.observe(main, { childList: true, subtree: true });
+    }
+  }
+
+  async function focusSearch(): Promise<void> {
+    if (window.matchMedia("(max-width: 760px)").matches) {
+      sidebarOpen = true;
+      await tick();
+    }
+    sidebar?.focusSearch();
   }
 
   /** Moves focus to the new page's title, so keyboard and screen-reader
@@ -173,12 +276,19 @@
   }
 
   function onkeydown(event: KeyboardEvent): void {
+    stopRevealing();
     if (event.key === "Escape" && sidebarOpen) {
       sidebarOpen = false;
       return;
     }
     // A dialog owns the keyboard.
     if (document.querySelector('[role="dialog"]') !== null) {
+      return;
+    }
+    // Not when the notes editor took it (Ctrl+K makes a link there).
+    if (searchShortcut(event) && !event.defaultPrevented) {
+      event.preventDefault();
+      void focusSearch();
       return;
     }
     const target = shellShortcut(event);
@@ -210,6 +320,7 @@
     if (await autoSync.run(reason)) {
       accountsGeneration += 1;
       await loadAccounts();
+      void loadFeatures();
       // The other computers' Coins, and their switch of the coins.
       void coins.refresh();
     }
@@ -229,6 +340,7 @@
   onMount(() => {
     void loadChrome();
     void loadMode();
+    void loadFeatures();
     void checkAccountsAtStartup();
     void updates.load();
     void sync("startup");
@@ -238,6 +350,7 @@
     void coins.start();
     autoclickerPage = import("./Autoclicker.svelte");
     return () => {
+      stopRevealing();
       folderSyncs.stop();
       automation.stop();
       overlay.stop();
@@ -246,7 +359,7 @@
   });
 </script>
 
-<svelte:window {onkeydown} onfocus={onshown} />
+<svelte:window {onkeydown} onpointerdown={stopRevealing} onfocus={onshown} />
 <svelte:document onvisibilitychange={onshown} />
 
 <div class="shell" class:sidebar-open={sidebarOpen} class:custom-chrome={customChrome}>
@@ -261,6 +374,10 @@
   {/if}
   <aside class="sidebar" aria-label="Navigation">
     <Sidebar
+      bind:this={sidebar}
+      {settingsTab}
+      {entries}
+      onopen={(t) => void open(t)}
       showBrand={!customChrome}
       {syncStatus}
       {folderSync}
@@ -272,7 +389,7 @@
       {accounts}
       {accountsError}
       onnavigate={(s) => void navigate(s)}
-      onopenaccount={openAccount}
+      onopenaccount={(id) => openAccount(id)}
       onaddaccount={addAccount}
       onclose={() => (sidebarOpen = false)}
     />
@@ -358,8 +475,14 @@
         {accountsError}
         {updates}
         {overlay}
+        {features}
+        automation={automation.status}
+        folderSyncs={folderSyncs.overview}
+        coins={coins.status}
+        {syncStatus}
+        onopen={(t) => void open(t)}
         onnavigate={(s) => void navigate(s)}
-        onopenaccount={openAccount}
+        onopenaccount={(id) => openAccount(id)}
         onaddaccount={addAccount}
         onopenupdates={openUpdates}
         onopenoverlay={() => openSettings("overlay")}
@@ -378,6 +501,8 @@
         generation={accountsGeneration}
         {folderSyncs}
         {startupChecks}
+        requestTab={requestBucketTab}
+        ontabrequested={() => (requestBucketTab = null)}
       />
     {:else if section === "backups"}
       <Backup />
@@ -386,7 +511,7 @@
         {#await autoclickerPage}
           <p class="page muted" role="status">Loading…</p>
         {:then page}
-          <page.default model={automation} />
+          <page.default model={automation} requestTab={requestAutoclickerTab} ontabrequested={() => (requestAutoclickerTab = null)} />
         {:catch e}
           <p class="page callout danger" role="alert">The Autoclicker page could not be loaded: {String(e)}</p>
         {/await}
@@ -409,6 +534,7 @@
         {mode}
         {overlay}
         onfeatureswitched={(f) => {
+          features = features?.map((x) => (x.id === f.id ? f : x)) ?? null;
           if (f.id === "gold-coins") {
             void coins.refresh();
           }

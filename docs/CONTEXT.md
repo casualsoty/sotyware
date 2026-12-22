@@ -46,7 +46,8 @@ does not work is in [limitations.md](status/limitations.md).
   quits (exit 0). Any other tray error: exit 1. Single instance in both
   modes: a second launch shows the existing dashboard and exits 0.
 - **Desktop shell** ([frontend.md](architecture/frontend.md), ADR-035,
-  ADR-040): sidebar, Overview, Settings (Appearance, Features, About &
+  ADR-040): sidebar with every feature and a search (Ctrl+K: pages,
+  features, settings, storage accounts), Overview with a card per feature, Settings (Appearance, Features, About &
   updates), one token-based design system, System/Light/Dark theme; on
   Windows the page's own title bar; a remembered window placement that
   starts at half the primary work area (at least 900 × 540). Every number

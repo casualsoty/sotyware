@@ -444,7 +444,7 @@
     </div>
 
     <div class="card">
-      <h3 class="section-title">Notes for each program</h3>
+      <h3 class="section-title" id="overlay-programs-heading">Notes for each program</h3>
       <p class="muted small-text">
         When a program of this list comes to the front, the overlay shows the notes you had open with it last time.
         Other programs leave the notes as they are, so they stay while you look something up, and when its window
@@ -560,7 +560,7 @@
     </div>
 
     <div class="card">
-      <h3 class="section-title">Shortcuts</h3>
+      <h3 class="section-title" id="overlay-shortcuts-heading">Shortcuts</h3>
       <p class="muted small-text">
         They work in every program while the overlay is on. Click a field and press the keys; Backspace clears it.
       </p>
@@ -624,7 +624,7 @@
     </div>
 
     <div class="card">
-      <h3 class="section-title">Reset</h3>
+      <h3 class="section-title" id="overlay-reset-heading">Reset</h3>
       <p class="small-text">
         Puts every setting above back to its default, forgets where the overlay was and makes it interactive. Your
         notes and programs are kept.

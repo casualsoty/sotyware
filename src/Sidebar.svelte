@@ -6,20 +6,29 @@
   import Icon, { type IconName } from "./Icon.svelte";
   import Logo from "./Logo.svelte";
   import { checkTone } from "./cloudMessages";
-  import type { Section } from "./navigation";
+  import type { Section, SettingsTab, Target } from "./navigation";
+  import Search from "./Search.svelte";
+  import type { SearchEntry } from "./search";
 
-  // The shell's left column: sotyware's name, the sections, the storage
+  // The shell's left column: sotyware's name, the search (its results take
+  // the place of everything below it), every feature, the storage
   // accounts (each opens its bucket), and the sotyware account and Settings
   // at the bottom. Navigation only: every action is the page's.
 
   interface Props {
     section: Section;
+    /** The Settings tab shown while `section` is "settings". */
+    settingsTab: SettingsTab;
+    /** What the search finds. */
+    entries: SearchEntry[];
     /** The account whose bucket is open, if any. */
     browsing: string | null;
     accounts: AccountInfo[] | null;
     /** Why the list could not be loaded (the Cloud Storage page says more). */
     accountsError?: string | null;
     onnavigate: (section: Section) => void;
+    /** Opens a part of a page (a link to one, or a search result). */
+    onopen: (target: Target) => void;
     onopenaccount: (id: string) => void;
     onaddaccount: () => void;
     /** Narrow windows: the sidebar is an overlay that closes after a choice. */
@@ -41,10 +50,13 @@
 
   let {
     section,
+    settingsTab,
+    entries,
     browsing,
     accounts,
     accountsError = null,
     onnavigate,
+    onopen,
     onopenaccount,
     onaddaccount,
     onclose,
@@ -61,17 +73,36 @@
 
   const AUTOMATION_LABELS = { recording: "recording", running: "running", paused: "paused" } as const;
 
-  // The Overview first, then the other sections alphabetically; the keys
-  // follow the order (`shellShortcut` in navigation.ts).
-  const MAIN: { id: Section; title: string; icon: IconName; key: string }[] = [
+  // The Overview first, then every feature alphabetically. Those that are a
+  // part of another page have a `target` instead of a page of their own, and
+  // no key; the keys follow the pages' order (`shellShortcut` in
+  // navigation.ts).
+  type Item = { title: string; icon: IconName } & ({ id: Section; key: string } | { id: string; target: Target });
+  const MAIN: Item[] = [
     { id: "overview", title: "Overview", icon: "overview", key: "1" },
     { id: "autoclicker", title: "Autoclicker", icon: "pointer", key: "2" },
     { id: "backups", title: "Backups", icon: "backup", key: "3" },
+    { id: "calendar", title: "Calendar", icon: "calendar", target: { section: "overview", anchor: "overview-calendar" } },
     { id: "cloud-storage", title: "Cloud Storage", icon: "cloud", key: "4" },
+    { id: "folder-sync", title: "Folder Sync", icon: "sync", target: { section: "cloud-storage", bucketTab: "sync" } },
     { id: "network", title: "Network", icon: "network", key: "5" },
     { id: "notes", title: "Notes", icon: "note", key: "6" },
+    { id: "notes-overlay", title: "Notes Overlay", icon: "game", target: { section: "settings", settingsTab: "overlay" } },
     { id: "volume-mixer", title: "Volume Mixer", icon: "volume", key: "7" },
   ];
+
+  const overlayShown = $derived(section === "settings" && settingsTab === "overlay");
+
+  function isCurrent(id: string): boolean {
+    return id === "notes-overlay" ? overlayShown : section === id && (id !== "cloud-storage" || browsing === null);
+  }
+
+  let query = $state("");
+  let searchField: Search | undefined = $state();
+
+  export function focusSearch(): void {
+    searchField?.focus();
+  }
 
   const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
   const mod = mac ? "⌘" : "Ctrl+";
@@ -80,6 +111,20 @@
     event.preventDefault();
     onnavigate(next);
     onclose?.();
+  }
+
+  function open(target: Target): void {
+    onopen(target);
+    onclose?.();
+  }
+
+  function goItem(event: MouseEvent, item: Item): void {
+    event.preventDefault();
+    if ("target" in item) {
+      open(item.target);
+    } else {
+      go(event, item.id);
+    }
   }
 
   function openAccount(event: MouseEvent, id: string): void {
@@ -98,6 +143,10 @@
     </a>
   {/if}
 
+  <Search bind:this={searchField} bind:query {entries} onopen={open} {mod} />
+
+  {#if query.trim() === ""}
+  <div class="scroll">
   <!-- Links, not buttons: they switch sections and keep each page's
        buttons those of the section shown. -->
   <nav aria-label="Sections" class="nav">
@@ -105,9 +154,9 @@
       <a
         href="#{s.id}"
         class="nav-item"
-        aria-current={section === s.id && (s.id !== "cloud-storage" || browsing === null) ? "page" : undefined}
-        title="{s.title} ({mod}{s.key})"
-        onclick={(e) => go(e, s.id)}><Icon name={s.icon} /><span class="grow">{s.title}</span>{#if s.id === "autoclicker" && automation !== null}<span
+        aria-current={isCurrent(s.id) ? "page" : undefined}
+        title={"key" in s ? `${s.title} (${mod}${s.key})` : s.title}
+        onclick={(e) => goItem(e, s)}><Icon name={s.icon} /><span class="grow">{s.title}</span>{#if s.id === "autoclicker" && automation !== null}<span
             class="automation {automation}"
             data-sidebar-automation={automation}
             aria-hidden="true"
@@ -162,6 +211,7 @@
         onclose?.();
       }}><Icon name="plus" size={14} />Add storage account</button>
   </div>
+  </div>
 
   <div class="bottom">
     <!-- The Backpack (ADR-074) with the Coins collected (ADR-063) beside
@@ -193,11 +243,16 @@
     <a
       href="#settings"
       class="nav-item"
-      aria-current={section === "settings" ? "page" : undefined}
+      aria-current={section === "settings" && !overlayShown ? "page" : undefined}
       title="Settings ({mod},)"
-      onclick={(e) => go(e, "settings")}><Icon name="settings" />Settings</a
+      onclick={(e) => {
+        // From the overlay's tab, which has a link of its own, to the first.
+        e.preventDefault();
+        open(overlayShown ? { section: "settings", settingsTab: "general" } : { section: "settings" });
+      }}><Icon name="settings" />Settings</a
     >
   </div>
+  {/if}
 </div>
 
 <style>
@@ -228,6 +283,14 @@
     font-size: var(--text-lg);
     font-weight: var(--weight-semibold);
     letter-spacing: -0.01em;
+  }
+
+  /* Sections and accounts scroll together: in a low window neither may push
+     Settings out of sight. */
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
   }
 
   .nav,
@@ -268,9 +331,6 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
-    min-height: 0;
-    flex: 1;
-    overflow: auto;
   }
 
   .group-head {
