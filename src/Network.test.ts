@@ -1,0 +1,403 @@
+// Headless tests of the Network page and its typed wrapper (ADR-076). The
+// Rust side is Tauri's IPC mock, playing src-tauri/src/network/ with a
+// Wi-Fi card, a VPN over it and a loopback.
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { flushSync, mount, tick, unmount } from "svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import Network from "./Network.svelte";
+import {
+  bucketsFor,
+  byProgram,
+  CANCEL_SPEED_TEST,
+  CLEAR_NETWORK_HISTORY,
+  counterDelta,
+  endpoint,
+  fillBuckets,
+  FIND_PUBLIC_ADDRESSES,
+  formatBits,
+  ipv6Scope,
+  matches,
+  netmask,
+  NETWORK_CONNECTIONS,
+  NETWORK_HISTORY,
+  NETWORK_STATUS,
+  NETWORK_TRAFFIC,
+  niceMax,
+  parseHistory,
+  parseProgress,
+  parseTraffic,
+  RUN_SPEED_TEST,
+  sampleBetween,
+  stateLabel,
+  today,
+  type Connection,
+  type NetworkInterface,
+  type SpeedTest,
+  type TrafficReading,
+} from "./network";
+
+function card(overrides: Partial<NetworkInterface> = {}): NetworkInterface {
+  return {
+    id: "wlan0",
+    name: "Wi-Fi",
+    description: null,
+    kind: "Wi-Fi",
+    up: true,
+    isDefault: true,
+    physical: true,
+    counted: true,
+    mac: "02:00:00:00:00:01",
+    ipv4: [{ ip: "192.168.1.20", prefix: 24 }],
+    ipv6: [{ ip: "fe80::1", prefix: 64 }],
+    gateways: ["192.168.1.1"],
+    gatewayMac: null,
+    dns: ["9.9.9.9"],
+    mtu: 1500,
+    receiveSpeed: 866_000_000,
+    transmitSpeed: 866_000_000,
+    dhcp: true,
+    ...overrides,
+  };
+}
+
+function connection(overrides: Partial<Connection> = {}): Connection {
+  return {
+    protocol: "tcp",
+    localIp: "192.168.1.20",
+    localPort: 50000,
+    remoteIp: "203.0.113.5",
+    remotePort: 443,
+    state: "established",
+    program: "firefox",
+    pid: 10,
+    ...overrides,
+  };
+}
+
+const counters = { rxPackets: 5, txPackets: 6, rxErrors: 0, txErrors: 0, rxDropped: null, txDropped: null };
+
+const speedTest: SpeedTest = {
+  atMs: 1_700_000_000_000,
+  download: 94_200_000,
+  upload: 20_000_000,
+  latencyMs: 12.4,
+  jitterMs: 1.2,
+  bytes: 150_000_000,
+  server: "CDG",
+  interface: "Wi-Fi",
+};
+
+let enabled: boolean;
+let calls: { cmd: string; payload: unknown }[];
+let answers: Record<string, () => unknown>;
+let atMs: number;
+let received: number;
+let page: ReturnType<typeof mount> | undefined;
+let opened: number;
+
+const interfaces = (): NetworkInterface[] => [
+  card(),
+  card({ id: "tun0", name: "vpn", kind: "Tunnel", isDefault: false, physical: false, counted: false, ipv4: [{ ip: "10.8.0.2", prefix: 24 }] }),
+  card({ id: "lo", name: "lo", kind: "Loopback", isDefault: false, physical: false, counted: false }),
+];
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  enabled = true;
+  calls = [];
+  atMs = 1_000_000;
+  received = 5_000_000;
+  opened = 0;
+  answers = {
+    [NETWORK_STATUS]: () => ({ enabled, hostName: enabled ? "desk" : null, interfaces: enabled ? interfaces() : [] }),
+    // Each reading is a second later; the card received 1.25 MB in it.
+    [NETWORK_TRAFFIC]: () => {
+      atMs += 1000;
+      received += 1_250_000;
+      return {
+        atMs,
+        wrapsAt32Bits: false,
+        interfaces: ["wlan0", "tun0"].map((id) => ({ id, rxBytes: received, txBytes: 7000, ...counters })),
+      };
+    },
+    [NETWORK_CONNECTIONS]: () => ({
+      unavailable: null,
+      total: 3,
+      connections: [
+        connection(),
+        connection({ remoteIp: "203.0.113.6" }),
+        connection({ program: "sshd", localPort: 22, remoteIp: null, remotePort: null, state: "listening" }),
+      ],
+    }),
+    [NETWORK_HISTORY]: () => ({
+      hours: [{ startMs: Math.floor(Date.now() / 3_600_000) * 3_600_000, rx: 3_000_000_000, tx: 1_000_000_000 }],
+      interfaces: [{ name: "Wi-Fi", rx: 3_000_000_000, tx: 1_000_000_000 }],
+      speedTests: [],
+      storageError: null,
+    }),
+    [FIND_PUBLIC_ADDRESSES]: () => ({ ipv4: { ip: "198.51.100.9", country: "FR", server: "CDG" }, ipv6: null }),
+    [RUN_SPEED_TEST]: () => speedTest,
+  };
+  mockIPC((cmd, payload) => {
+    calls.push({ cmd, payload });
+    return answers[cmd]?.() ?? null;
+  });
+});
+
+afterEach(async () => {
+  if (page !== undefined) {
+    await unmount(page);
+  }
+  page = undefined;
+  document.body.innerHTML = "";
+  clearMocks();
+  vi.useRealTimers();
+});
+
+async function settle(ms = 0): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms);
+  for (let i = 0; i < 8; i++) {
+    await tick();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  flushSync();
+}
+
+async function open(): Promise<void> {
+  page = mount(Network, { target: document.body, props: { onopenfeatures: () => (opened += 1) } });
+  await settle();
+}
+
+const text = (selector: string): string => document.querySelector(selector)?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+const count = (cmd: string): number => calls.filter((c) => c.cmd === cmd).length;
+
+function button(label: string): HTMLButtonElement {
+  const b = [...document.querySelectorAll("button")].find((x) => x.textContent?.trim() === label);
+  if (b === undefined) {
+    throw new Error(`no button ${label}`);
+  }
+  return b;
+}
+
+describe("the Network page", () => {
+  it("shows the speed from two readings, of the network cards only", async () => {
+    await open();
+    expect(text('[data-tile="download"]')).toContain("–");
+    await settle(1000);
+    // 1.25 MB in a second; the VPN's same bytes are not added.
+    expect(text('[data-tile="download"]')).toContain("10.0 Mbit/s");
+    expect(text('[data-tile="upload"]')).toContain("0 bit/s");
+    expect(text('[data-tile="today"]')).toContain("4.00 GB");
+    expect(text('[data-tile="connections"]')).toContain("2");
+  });
+
+  it("shows the addresses of the interface the internet uses, or the one chosen", async () => {
+    await open();
+    const details = "[data-network-details]";
+    for (const t of ["desk", "192.168.1.20/24", "255.255.255.0", "fe80::1/64", "link-local", "192.168.1.1", "9.9.9.9", "866 Mbit/s", "DHCP"]) {
+      expect(text(details)).toContain(t);
+    }
+    const select = document.querySelector<HTMLSelectElement>(".filters select")!;
+    select.value = "tun0";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(text(details)).toContain("10.8.0.2/24");
+  });
+
+  it("contacts nobody until asked, for the public address and the speed test", async () => {
+    await open();
+    await settle(65_000);
+    expect(count(FIND_PUBLIC_ADDRESSES) + count(RUN_SPEED_TEST)).toBe(0);
+    button("Show my public address").click();
+    await settle();
+    expect(text("[data-network-public]")).toContain("198.51.100.9");
+    expect(text("[data-network-public]")).toContain("IPv6 none");
+    button("Run speed test").click();
+    await settle();
+    expect(text("[data-network-speed]")).toContain("94.2 Mbit/s");
+    expect(text("[data-network-speed]")).toContain("12 ms");
+  });
+
+  it("tells why a speed test failed, and nothing when it was cancelled", async () => {
+    let fail: (e: unknown) => void = () => undefined;
+    answers[RUN_SPEED_TEST] = () => new Promise((_, reject) => (fail = reject));
+    await open();
+    button("Run speed test").click();
+    await settle();
+    fail({ kind: "network", message: "the test server could not be reached" });
+    await settle();
+    expect(text('[data-network-speed] [role="alert"]')).toContain("could not be reached");
+    button("Run speed test").click();
+    await settle();
+    button("Cancel").click();
+    await settle();
+    expect(count(CANCEL_SPEED_TEST)).toBe(1);
+    fail({ kind: "other", message: "the speed test was cancelled" });
+    await settle();
+    expect(document.querySelector('[data-network-speed] [role="alert"]')).toBeNull();
+  });
+
+  it("cancels a running speed test when the page is left", async () => {
+    answers[RUN_SPEED_TEST] = () => new Promise(() => undefined);
+    await open();
+    button("Run speed test").click();
+    await settle();
+    await unmount(page!);
+    page = undefined;
+    expect(count(CANCEL_SPEED_TEST)).toBe(1);
+    const reads = count(NETWORK_TRAFFIC);
+    await settle(5000);
+    expect(count(NETWORK_TRAFFIC)).toBe(reads);
+  });
+
+  it("stops reading while paused or not visible", async () => {
+    await open();
+    button("Pause").click();
+    await settle();
+    const reads = calls.length;
+    await settle(15_000);
+    expect(calls.length).toBe(reads);
+    button("Resume").click();
+    await settle(1000);
+    expect(count(NETWORK_TRAFFIC)).toBe(2);
+    const visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const before = calls.length;
+    await settle(15_000);
+    expect(calls.length).toBe(before);
+    visible.mockRestore();
+  });
+
+  it("groups connections by program and searches them", async () => {
+    await open();
+    const programs = (): string[] => [...document.querySelectorAll<HTMLElement>("[data-program]")].map((d) => d.dataset["program"] ?? "");
+    expect(programs()).toEqual(["firefox"]);
+    expect(text('[data-program="firefox"] summary')).toBe("firefox 2 connections to 2 addresses");
+    const select = document.querySelector<HTMLSelectElement>("[data-network-connections] select")!;
+    select.value = "all";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(programs()).toEqual(["firefox", "sshd"]);
+    const search = document.querySelector<HTMLInputElement>('[data-network-connections] input[type="search"]')!;
+    search.value = "listening :22";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    expect(programs()).toEqual(["sshd"]);
+  });
+
+  it("shows virtual interfaces only when asked", async () => {
+    await open();
+    const rows = (): string[] => [...document.querySelectorAll<HTMLElement>("[data-interface]")].map((r) => r.dataset["interface"] ?? "");
+    expect(rows()).toEqual(["wlan0"]);
+    document.querySelector<HTMLInputElement>("[data-network-interfaces] input")?.click();
+    await settle();
+    expect(rows()).toEqual(["wlan0", "tun0", "lo"]);
+    expect(text('[data-interface="wlan0"]')).toContain("5 / 6");
+  });
+
+  it("reads the period chosen and deletes the history only once confirmed", async () => {
+    await open();
+    const select = document.querySelector<HTMLSelectElement>('[aria-label="Period"]')!;
+    select.value = "year";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    const asked = calls.filter((c) => c.cmd === NETWORK_HISTORY).at(-1)?.payload as { fromMs: number };
+    expect(asked.fromMs).toBe(bucketsFor("year", new Date())[0]?.startMs);
+    expect(document.querySelectorAll("[data-network-usage] .bar")).toHaveLength(12);
+    button("Delete history").click();
+    await settle();
+    expect(count(CLEAR_NETWORK_HISTORY)).toBe(0);
+    [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === "Delete history")?.click();
+    await settle();
+    expect(count(CLEAR_NETWORK_HISTORY)).toBe(1);
+  });
+
+  it("offers Settings when the feature is off, and reads nothing", async () => {
+    enabled = false;
+    await open();
+    await settle(15_000);
+    expect(count(NETWORK_TRAFFIC) + count(NETWORK_CONNECTIONS) + count(NETWORK_HISTORY)).toBe(0);
+    button("Turn it on in Settings").click();
+    expect(opened).toBe(1);
+  });
+
+  it("says why where there is no list of connections or no history", async () => {
+    answers[NETWORK_CONNECTIONS] = () => ({ unavailable: "connections are listed on Windows and Linux only", total: 0, connections: [] });
+    answers[NETWORK_HISTORY] = () => ({ hours: [], interfaces: [], speedTests: [], storageError: "disk on fire" });
+    await open();
+    expect(text("[data-network-connections]")).toContain("Windows and Linux only");
+    expect(text('[data-tile="connections"]')).toContain("–");
+    expect(text('[data-network-usage] [role="alert"]')).toContain("disk on fire");
+  });
+});
+
+describe("network rules", () => {
+  const reading = (ms: number, rx: number): TrafficReading => ({
+    atMs: ms,
+    wrapsAt32Bits: false,
+    interfaces: [{ id: "a", rxBytes: rx, txBytes: 0, ...counters }],
+  });
+
+  it("makes speeds from counters, also when one starts again", () => {
+    expect(sampleBetween(reading(0, 100), reading(2000, 500))?.rates["a"]).toEqual({ rx: 200, tx: 0 });
+    expect(sampleBetween(reading(5, 100), reading(5, 500))).toBeNull();
+    expect(sampleBetween({ ...reading(0, 0), interfaces: [] }, reading(1000, 9e9))?.rates).toEqual({});
+    expect(counterDelta(100, 30, false)).toBe(30);
+    expect(counterDelta(2 ** 32 - 10, 5, true)).toBe(15);
+  });
+
+  it("writes speeds, masks, scopes and endpoints", () => {
+    expect([0, 999, 1500, 94_200_000, 999_600_000, 2.5e9].map(formatBits)).toEqual([
+      "0 bit/s",
+      "999 bit/s",
+      "1.50 kbit/s",
+      "94.2 Mbit/s",
+      "1.00 Gbit/s",
+      "2.50 Gbit/s",
+    ]);
+    expect([0, 20, 24, 32].map(netmask)).toEqual(["0.0.0.0", "255.255.240.0", "255.255.255.0", "255.255.255.255"]);
+    expect(["fe80::1", "fd00::1", "::1", "2001:db8::1"].map(ipv6Scope)).toEqual(["link-local", "private", "loopback", "global"]);
+    expect(endpoint("::1", 80)).toBe("[::1]:80");
+    expect([0, 1, 1.2, 4_000, 5e8, 7e8].map(niceMax)).toEqual([1, 1, 2, 5000, 5e8, 1e9]);
+    expect([stateLabel("established"), stateLabel("time-wait")]).toEqual(["Established", "TIME_WAIT"]);
+  });
+
+  it("puts hours into local hours, days and months", () => {
+    const now = new Date(2026, 2, 3, 14, 30);
+    expect(bucketsFor("day", now)).toHaveLength(24);
+    expect(bucketsFor("day", now).at(-1)?.startMs).toBe(new Date(2026, 2, 3, 14).getTime());
+    expect(bucketsFor("week", now)[0]?.startMs).toBe(new Date(2026, 1, 25).getTime());
+    expect(bucketsFor("year", now)[0]?.startMs).toBe(new Date(2025, 3, 1).getTime());
+    const hours = [
+      { startMs: new Date(2026, 1, 20).getTime(), rx: 1000, tx: 0 },
+      { startMs: new Date(2026, 2, 2, 23).getTime(), rx: 5, tx: 1 },
+      { startMs: new Date(2026, 2, 3, 0).getTime(), rx: 7, tx: 2 },
+      { startMs: new Date(2026, 2, 3, 9).getTime(), rx: 1, tx: 1 },
+    ];
+    const days = fillBuckets(bucketsFor("week", now), hours);
+    expect(days.map((d) => d.rx)).toEqual([0, 0, 0, 0, 0, 5, 8]);
+    expect(today(hours, now)).toEqual({ rx: 8, tx: 3 });
+  });
+
+  it("groups by program, unknown ones last, and searches every column", () => {
+    const list = [
+      connection({ program: null, state: "time-wait" }),
+      connection({ program: "b", remoteIp: null, remotePort: null, state: "listening" }),
+      connection({ program: "a" }),
+    ];
+    expect(byProgram(list).map((g) => [g.program, g.active, g.remotes])).toEqual([
+      ["a", 1, 1],
+      ["b", 0, 0],
+      [null, 1, 1],
+    ]);
+    expect(matches(connection(), "fire :443 TCP")).toBe(true);
+    expect(matches(connection(), "fire :80")).toBe(false);
+    expect(matches(connection(), "")).toBe(true);
+  });
+
+  it("refuses answers of another shape", () => {
+    expect(() => parseTraffic({ atMs: 1, wrapsAt32Bits: false, interfaces: [{ id: "a" }] })).toThrow(/^invalid network counters/);
+    expect(() => parseHistory({ hours: null })).toThrow(/^invalid network history/);
+    expect(() => parseProgress({ phase: "sideways" })).toThrow(/^invalid speed test progress/);
+    expect(parseProgress({ phase: "upload", speed: 1, done: 0.5 })).toEqual({ phase: "upload", speed: 1, done: 0.5 });
+  });
+});

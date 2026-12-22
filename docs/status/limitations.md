@@ -1577,6 +1577,33 @@ server only; no real provider was asked.
 - **Blish HUD's own program folder and TacO** are not part of the backup
   (only Blish HUD's settings in Documents are).
 
+## Network page (ADR-076)
+
+- **Run for real only on Linux in a container**, in the app on a virtual
+  display (2026-12-22). The Windows code is only compiled (for
+  `x86_64-pc-windows-gnu`) and the macOS code only type-checked; neither
+  has run.
+- **Data used counts only while sotyware runs** with the feature on, for
+  this computer's network cards, and includes traffic on the local
+  network. It is not what the internet provider counts.
+- **A program's traffic is not shown**, only its connections: the systems
+  tell that to administrators only. On Linux the programs of other users
+  (system services) are unknown.
+- **No Wi-Fi name or signal**, no names or places for the addresses
+  connected to, and UDP sockets without their other end on Windows.
+- **macOS:** no connections, packets, errors or computer name; its byte
+  counters start again at 4 GiB, so a card carrying more than that within
+  a minute is counted too low.
+- **DNS on Linux** shows what `/etc/resolv.conf` names, often the local
+  resolver (`127.0.0.53`) and not the servers behind it.
+- **The speed test** measures the way to Cloudflare's nearest server, at
+  most for 10 s and 1 GB each way, and depends on an address Cloudflare
+  does not document; it may refuse many tests in a row. Latency is that of
+  a small HTTPS request, a little above a ping's.
+- **A dashboard hidden to the tray** stops reading only if the webview
+  reports the page as not visible; whether WebView2 and WebKitGTK do has
+  not been checked.
+
 ## Volume mixer (ADR-066)
 
 - **Partly run for real.** The Windows backend set, muted and restored

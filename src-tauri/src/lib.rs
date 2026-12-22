@@ -55,6 +55,7 @@ mod github_page;
 pub(crate) mod gw2;
 pub(crate) mod journal;
 pub(crate) mod mixer;
+pub(crate) mod network;
 pub(crate) mod overlay;
 mod storage;
 #[cfg(any(test, feature = "test-profile"))]
@@ -630,6 +631,14 @@ pub fn run() {
             mixer::volume_mixer,
             mixer::set_mixer_level,
             mixer::set_mixer_muted,
+            network::network_status,
+            network::network_traffic,
+            network::network_connections,
+            network::network_history,
+            network::clear_network_history,
+            network::find_public_addresses,
+            network::run_speed_test,
+            network::cancel_speed_test,
         ])
         // `setup` runs exactly once, so the tray and its handlers are registered once,
         // and the mode is chosen once. Without a tray host the tray is not retried.
@@ -1060,6 +1069,12 @@ pub fn run() {
     let mixer = mixer::VolumeMixer::new(mixer::native());
     let _ = mixer::LINK.set(Arc::clone(&mixer));
     app.manage(mixer);
+    // The Network page (ADR-076): its history in its own database, on this
+    // computer only: unlike the others, no setting source for the account.
+    // The `network` feature starts and stops the counting through this link.
+    let network = network::Network::load(storage::open_network_store(clone_dir(&data_dir)));
+    let _ = network::LINK.set(Arc::clone(&network));
+    app.manage(network);
     app.manage(notes);
     app.manage(automation);
     // Where the dashboard was last (ADR-040): read now, applied in `setup`
@@ -1089,6 +1104,7 @@ pub fn run() {
             storage::NOTES_FILE_NAME,
             storage::COINS_FILE_NAME,
             storage::BACKPACK_FILE_NAME,
+            storage::NETWORK_FILE_NAME,
         ]
         .map(|name| dir.join(name));
         if let Err(e) = test_profile::write_ack(&profile, &stores) {
@@ -1761,6 +1777,14 @@ mod tests {
                 "allow-volume-mixer",
                 "allow-set-mixer-level",
                 "allow-set-mixer-muted",
+                "allow-network-status",
+                "allow-network-traffic",
+                "allow-network-connections",
+                "allow-network-history",
+                "allow-clear-network-history",
+                "allow-find-public-addresses",
+                "allow-run-speed-test",
+                "allow-cancel-speed-test",
                 "core:window:allow-set-theme",
                 "core:window:allow-is-decorated",
             ])

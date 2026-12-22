@@ -35,7 +35,8 @@ position are stored in files on your computer, and so are the
 autoclicker's profiles and the macros you record, including anything you
 type while recording one (in plain text), and the notes you write in the
 notes overlay (also in plain text), and the Coins you collect (called
-gold until 2026-12-16). Your storage keys are
+gold until 2026-12-16), and the Network page's history: how much data your
+computer sent and received per hour, and your speed tests' results. Your storage keys are
 stored in your operating system's credential store (Windows Credential
 Manager, the macOS login keychain or the Linux Secret Service). None of
 this is sent to us.
@@ -47,6 +48,7 @@ The app connects to other parties' servers only to do what you asked:
 | Your storage provider (Backblaze B2, Hetzner or another S3-compatible service) | when you browse, transfer, back up or sync files, and once at startup for each storage account, to check that it still connects | your IP address, your storage key's ID and the requests, under that provider's own privacy policy. sotyware sends these requests directly; they never pass through us |
 | GitHub (`github.com` and its download servers) | checks for updates, if the "update-check" feature is on, and downloads of an update you chose to install | your IP address and an ordinary download request, under GitHub's privacy policy. No identifier of your installation is sent |
 | Google (`oauth2.googleapis.com`, `www.googleapis.com`; `accounts.google.com` in your web browser) | only if you link your Google Calendar on the Overview page: when you link it, while the Overview shows your events, and when you add, change or delete an event there | Google's sign-in opens in your browser and you choose what to allow there. sotyware asks only for the list of your calendars and their events (read and change), not your Google profile, mail or contacts. Google sees your IP address, your Google account and these requests, under Google's privacy policy; sotyware sends them directly, never through us. The link (a token from Google) is kept in your operating system's credential store; unlinking asks Google to end it |
+| Cloudflare (`speed.cloudflare.com`) | only when you click **Show my public address** (or **Check again**) or **Run speed test** on the Network page | your IP address and an ordinary request, or the test's data (meaningless bytes), under Cloudflare's privacy policy. No identifier of you or your installation is sent; the address is shown and not saved, a test's result is kept on your computer only |
 | GitHub, in your web browser | when you click **Send feedback** or **Report a bug** in Settings › About & updates | the app only opens a page in your browser to write a GitHub issue, with sotyware's version and your operating system (for example "Windows, x86_64") filled in for a bug. Nothing is sent until you submit the issue yourself, with your GitHub account; **issues are public**, so do not put personal information, storage keys or file names you want to keep private in them |
 
 ## The sotyware account service
@@ -220,7 +222,10 @@ anyone who does not turn it on.
    unlinking on one unlinks it on all. We cannot read it. Until then the
    link stays on the computer where you made it.
 
-Last changed: 2026-12-16, to call the currency Coins instead of gold
+Last changed: 2026-12-22, to list the Network page's history among what
+stays on your computer (it never syncs) and Cloudflare among the parties
+the app connects to when you ask for your public address or a speed test
+there. Before that: 2026-12-16, to call the currency Coins instead of gold
 (nothing else about it changes). Also 2026-12-16: so that deleting an account takes effect 7
 days after you ask, with a chance to cancel, and only a computer that
 holds your keys can ask (from the version after 0.1.11; before it,

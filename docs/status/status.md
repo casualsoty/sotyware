@@ -112,6 +112,7 @@ verified byte for byte; the object was deleted again by its version id
 | Coins (ADR-063; called gold until ADR-071): coins at random spots of the dashboard every 1 to 60 s, chosen by Rust, 10 Coins each, collected once; the amount in the sidebar; signed in it is the sotyware account's (one grow-only wallet per computer, synced as per-device `gold:` records), signed out this computer's; feature `gold-coins` (on by default, off in test-profile builds); the coin drawn as the 3D coin's animations (ADR-075) | `src-tauri/src/coins.rs`, `src-tauri/src/storage/coins.rs`, `src-tauri/src/features/coins.rs`, `account::settings::CoinWallets`; `src/coins.ts`, `src/coinsModel.svelte.ts`, `src/CoinLayer.svelte`, `src/Coin.svelte`, `src/CoinSprite.svelte`, `src/coinSprite.ts`, `src/assets/coins/sprites/`, `design/coin-3d/`, `src/Sidebar.svelte` ([features.md](../architecture/features.md#coins)) |
 | Backpack (ADR-074): 40 slots showing what was collected (for now Coins, one stack with no maximum); stacks dragged to another slot (merged with the same item, swapped with another), part of one moved with Alt held on release, the same on the keyboard; a tooltip with the item's information; the arrangement in `backpack.sqlite3`, checked against the Coins on every read, not synced | `src-tauri/src/backpack.rs`, `src-tauri/src/storage/backpack.rs`; `src/backpack.ts`, `src/Backpack.svelte`, `src/Sidebar.svelte` ([features.md](../architecture/features.md#backpack)) |
 | Volume mixer (ADR-066): the default output's volume and each program's, read and set (and muted) from the Volume Mixer page through Core Audio on Windows and `pactl` on Linux, else `pw-dump` and `wpctl` (ADR-068); sliders follow the mouse wheel (1 % a notch) — the Windows backend run on real audio once and the page tried with a real wheel on Windows 11, the `wpctl` backend run on real PipeWire once (Ubuntu 26.04), `pactl` against fakes ([validation](#volume-mixer-2026-12-14), [without `pactl`](#volume-mixer-without-pactl-2026-12-16)) | `src-tauri/src/mixer/`, `features/volume_mixer.rs`; `src/VolumeMixer.svelte`, `src/volumeMixer.ts` ([features.md](../architecture/features.md#volume-mixer)) |
+| Network page (ADR-076): download and upload speed live, interfaces with their addresses, gateway, DNS and counters, connections by program (Windows, Linux), data used per hour, day and month, and, on a click, the public addresses and a speed test against Cloudflare; everything in `network.sqlite3` on this computer, nothing synced, the feature's switch included — run in the app on a Linux virtual display only; Windows and macOS code compiled, never run ([validation](#the-network-page-2026-12-22)) | `src-tauri/src/network/`, `storage/network.rs`, `features/network.rs`; `src/Network*.svelte`, `src/network.ts` ([features.md](../architecture/features.md#network)) |
 | Guild Wars 2 backups (ADR-065): a backup job whose source is folders on this computer (the game folder, `Documents/Guild Wars 2`, `%APPDATA%/Guild Wars 2`) with the Guild Wars 2 preset (add-ons, loader and their settings; keybinds, graphics settings and screenshots if chosen), the game folder found through the registry, run by hand or 30 s after the game closes (Windows), never synced — local test servers only ([validation](#guild-wars-2-backups-2026-12-14)) | `src-tauri/src/gw2/`, `backup/model.rs`, `backup/engine.rs`, `features/backup.rs`; `src/Gw2BackupForm.svelte`, `src/Backup.svelte`, `src/backup.ts` ([backup.md](../architecture/backup.md#backups-of-folders-on-this-computer-guild-wars-2)) |
 
 Automated tests per platform: the "Hide dashboard" button with a real mouse
@@ -129,18 +130,18 @@ snapshots tab of ADR-041, folder sync of ADR-043; the autoclicker and
 macros of ADR-050; the gaming notes overlay of ADR-052, with its
 notes for each program of ADR-055; the gold of ADR-063; and the
 Google Calendar on the Overview of ADR-064; the Guild Wars 2 backups of
-ADR-065; the volume mixer of ADR-066;
+ADR-065; the volume mixer of ADR-066; the Network page of ADR-076;
 the example feature was removed 2026-11-15), no
 settings, no persistence other than the feature choices, the cloud storage
 accounts and their favorites and recent items, the operation journal,
 the backup jobs, the account state, the update state, the window placement,
 the storage usage measurements, the folder syncs, the autoclicker's
 settings, profiles and macros, the notes overlay's notes, settings and
-state and the gold, no overwriting
+state, the gold and the Network page's history, no overwriting
 uploads (other than folder sync replacing the version it synced), ZIP downloads, permanent deletion of versions, content search, transfer queue UI or download history, no
 online-only (on-demand) files, selective folder sync, bandwidth limits or exclusion
 patterns, no background (periodic) sync of the sotyware account, no billing data from a provider, no custom Tauri events, no feature-management UI, no third-party
-plugins, and no custom command other than the 171 listed in
+plugins, and no custom command other than the 179 listed in
 [overview.md](../architecture/overview.md#components-and-boundaries).
 
 ## Validation matrix
@@ -390,6 +391,33 @@ after the cancel (diagnostic, not committed) the old code failed the same
 way and the fixed one passed; the three tests that cancel from that hook
 8 of 8 runs pinned to 2 CPUs; `cargo fmt --check`, `cargo clippy
 --all-targets -- -D warnings`, `cargo test` (1002 passed, 35 ignored).
+
+### The Network page (2026-12-22)
+
+ADR-076. Run on native Ubuntu 26.04 in containers, on this change:
+
+- **Headless:** `npm run check`, all frontend tests (new:
+  `Network.test.ts`), `cargo fmt --check`, `cargo clippy --all-targets --
+  -D warnings` and `cargo test` (new: the counting, the parsers, the
+  store, the speed test against a local server, the switch that never
+  syncs). `cargo clippy --lib` for `x86_64-pc-windows-gnu`; the macOS code
+  (`model.rs`, `system.rs`) with clippy for `aarch64-apple-darwin` in a
+  crate of its own.
+- **Headless Chrome** with mocked data: light, dark and 640 px wide.
+- **The app** (test-profile release build, WebKitGTK, Xvfb + openbox,
+  driven through AT-SPI by a script not committed): the page with the
+  container's real interface, addresses, gateway, DNS and connections,
+  the live chart following real traffic, a full speed test against
+  Cloudflare (156 Mbit/s down, 117 up) saved to `network.sqlite3`, and the
+  public address. The first such run found that a speed test failed when
+  one upload took more than 10 s (a read timeout that also ran while
+  sending); fixed, with a test.
+- `tests/desktop/virtual.sh`: every check passed. Before that its sidebar
+  check failed on "sotyware , Overview" (WebKit put a space before the
+  visually hidden text); the link now has a label.
+
+Not run: Windows and macOS (only compiled), a Linux desktop a person used,
+a computer with several cards, a VPN or IPv6.
 
 ### The Backpack (2026-12-16)
 

@@ -176,6 +176,14 @@ fn main() {
             "volume_mixer",
             "set_mixer_level",
             "set_mixer_muted",
+            "network_status",
+            "network_traffic",
+            "network_connections",
+            "network_history",
+            "clear_network_history",
+            "find_public_addresses",
+            "run_speed_test",
+            "cancel_speed_test",
         ]));
     if windows_msvc_target() {
         attributes = attributes

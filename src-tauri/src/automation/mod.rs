@@ -32,6 +32,9 @@ pub mod recorder;
 pub mod timing;
 #[cfg(windows)]
 mod windows;
+/// Used by the Network page for the programs behind connections (ADR-076).
+#[cfg(windows)]
+pub(crate) use windows::process_name;
 #[cfg(target_os = "linux")]
 mod x11;
 

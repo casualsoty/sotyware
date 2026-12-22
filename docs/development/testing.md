@@ -452,6 +452,11 @@ layers, the first two in every `cargo test`:
   and passes. Run it on the host, not in a container without the user's
   sound server.
   `cd src-tauri && cargo test --lib mixer:: -- --include-ignored --nocapture`
+- **Cloudflare's test server**, opt-in only:
+  `network::tests::the_real_service_answers` (ADR-076) runs one speed test
+  against `speed.cloudflare.com`, so it uses real data (90 MB on a
+  180 Mbit/s connection) and shows Cloudflare the computer's IP address.
+  `cd src-tauri && cargo test --lib the_real_service_answers -- --ignored --nocapture`
 
 ## OS credential store test
 

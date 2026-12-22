@@ -7,19 +7,20 @@ import { shellShortcut } from "./navigation";
 const none = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
 
 describe("shellShortcut", () => {
-  it("maps Ctrl or ⌘ with 1–6 and comma to sections", () => {
+  it("maps Ctrl or ⌘ with 1–7 and comma to sections", () => {
     expect(shellShortcut({ ...none, key: "1", ctrlKey: true })).toBe("overview");
     expect(shellShortcut({ ...none, key: "2", metaKey: true })).toBe("autoclicker");
     expect(shellShortcut({ ...none, key: "3", ctrlKey: true })).toBe("backups");
     expect(shellShortcut({ ...none, key: "4", ctrlKey: true })).toBe("cloud-storage");
-    expect(shellShortcut({ ...none, key: "5", ctrlKey: true })).toBe("notes");
-    expect(shellShortcut({ ...none, key: "6", ctrlKey: true })).toBe("volume-mixer");
+    expect(shellShortcut({ ...none, key: "5", ctrlKey: true })).toBe("network");
+    expect(shellShortcut({ ...none, key: "6", ctrlKey: true })).toBe("notes");
+    expect(shellShortcut({ ...none, key: "7", ctrlKey: true })).toBe("volume-mixer");
     expect(shellShortcut({ ...none, key: ",", metaKey: true })).toBe("settings");
   });
 
   it("leaves every other combination to the page", () => {
     expect(shellShortcut({ ...none, key: "1" })).toBeNull();
-    expect(shellShortcut({ ...none, key: "7", ctrlKey: true })).toBeNull();
+    expect(shellShortcut({ ...none, key: "8", ctrlKey: true })).toBeNull();
     expect(shellShortcut({ ...none, key: "1", ctrlKey: true, shiftKey: true })).toBeNull();
     expect(shellShortcut({ ...none, key: "1", ctrlKey: true, altKey: true })).toBeNull();
   });

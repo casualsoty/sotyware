@@ -15,6 +15,7 @@ mod backup;
 mod calendar;
 mod coins;
 mod folder_sync;
+mod network;
 mod notes_overlay;
 mod preferences;
 mod registry;
@@ -29,6 +30,14 @@ use tauri::State;
 pub use preferences::{FeaturePreferences, PreferenceStore, StoreError};
 pub use registry::FeatureRegistry;
 
+/// The `network` feature's ID.
+const NETWORK_ID: &str = "network";
+
+/// Features whose switch belongs to this computer and is left out of the
+/// sotyware account's sync in both directions: nothing about the Network
+/// page leaves the computer (ADR-076).
+pub(crate) const LOCAL_ONLY: &[&str] = &[NETWORK_ID];
+
 /// Every built-in feature, in registration order: alphabetically by name, the
 /// order Settings lists them in. Startup runs them in this order and exit stops
 /// them in reverse; no feature depends on another having started. Adding a
@@ -42,6 +51,7 @@ pub fn builtin() -> Vec<Box<dyn Feature>> {
         Box::new(coins::CoinsFeature),
         Box::new(folder_sync::FolderSync),
         Box::new(notes_overlay::NotesOverlay),
+        Box::new(network::NetworkFeature),
         Box::new(backup::BackupScheduler),
         Box::new(volume_mixer::VolumeMixerFeature),
     ]

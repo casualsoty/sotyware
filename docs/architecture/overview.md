@@ -79,7 +79,7 @@ chosen once at startup ([lifecycle.md](lifecycle.md#operating-modes)).
 
 Boundaries that hold today:
 
-- **Frontend ↔ Rust.** The frontend reaches Rust through 171 custom commands
+- **Frontend ↔ Rust.** The frontend reaches Rust through 179 custom commands
   and Tauri's window API. The commands are `operating_mode` (read-only, returns
   `"tray"` or `"dashboard-only"`), `list_features` (read-only),
   `set_feature_enabled` (switches one feature through the registry's lifecycle
@@ -179,7 +179,12 @@ Boundaries that hold today:
   changed meanwhile; [calendar.md](calendar.md#commands)), and the three
   volume mixer commands of ADR-066: `volume_mixer` (the output's and each
   program's volume), `set_mixer_level` and `set_mixer_muted` (one channel,
-  0–100 %; [features.md](features.md#volume-mixer));
+  0–100 %; [features.md](features.md#volume-mixer)), and the eight Network
+  commands of ADR-076: `network_status`, `network_traffic`,
+  `network_connections`, `network_history` (all read only this computer),
+  `clear_network_history`, `find_public_addresses`, `run_speed_test` (both
+  ask Cloudflare, on the user's click) and `cancel_speed_test`
+  ([features.md](features.md#network));
   none returns a stored credential (a share link carries the access key
   id, never the secret), none accepts a local path, and only the folder
   sync commands return one: the sync folder the user chose, to show it;

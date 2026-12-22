@@ -116,6 +116,12 @@ notify = { version = "8", default-features = false, features = ["macos_fsevent"]
 # `open_path`, called from Rust only. The plugin is not registered and the
 # page gets no `opener:` permission.
 tauri-plugin-opener = "2"
+# The Network page (ADR-076): every network interface with its addresses,
+# gateway, DNS servers, link speed and MTU, through netlink and sysfs
+# (Linux), the IP Helper API (Windows) and getifaddrs, the routing table and
+# SystemConfiguration (macOS). No default features but `gateway` (which
+# brings DNS and the default route) and macOS' SystemConfiguration.
+netdev = { version = "0.48", default-features = false, features = ["gateway", "apple-system-configuration-extra"] }
 
 [dev-dependencies]
 # Already in the dependency tree through tauri; used by tests that check
@@ -168,12 +174,17 @@ windows-native-keyring-store = { version = "1", default-features = false }
 # (`SendInput`, low-level hooks, `RegisterHotKey`, monitors, the active
 # window), ADR-050; the WinEvent hooks that follow the window in front
 # (`SetWinEventHook`), ADR-055; the Guild Wars 2 install folder in the
-# registry (`RegGetValueW`) and waiting for the game to end, ADR-065. Every
+# registry (`RegGetValueW`) and waiting for the game to end, ADR-065; the
+# network counters and the list of connections (`GetIfEntry2`,
+# `GetExtendedTcpTable`), ADR-076. Every
 # feature listed is compiled in the tree already
 # (through tao, tray-icon, muda and others).
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
     "Win32_Storage_FileSystem",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",

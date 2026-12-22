@@ -45,9 +45,10 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   (ADR-052, ADR-053, ADR-055), Coins collected on the dashboard
   (ADR-063, named gold until ADR-071) and the Backpack that shows them
   in slots the user arranges (ADR-074), today's Google Calendar on the Overview, linked through
-  the browser and editable there (ADR-064), and Guild Wars 2 add-on
+  the browser and editable there (ADR-064), Guild Wars 2 add-on
   backups, a backup job that reads folders on this computer (ADR-065),
-  and a volume mixer for the output's and each program's volume (ADR-066).
+  a volume mixer for the output's and each program's volume (ADR-066),
+  and the Network page, whose data never syncs (ADR-076).
   One line per feature, with links:
   [docs/CONTEXT.md](docs/CONTEXT.md#what-works-today). No other product
   features exist yet. What was tested where:
@@ -96,6 +97,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
 | Backpack / slot / stack | the inventory page showing what the user collected, for now only Coins (`Backpack`, ADR-074) / one of its 40 places / an amount of one item in one slot, with no maximum; moved, split (Alt) and merged by the user, never deleted |
 | calendar / link (calendar) | the built-in feature `calendar` and the Overview's calendar card (ADR-064) / the refresh token Google gave for one Google account, with its address, in the OS credential store (entry `google-calendar`) and, from 2027-01-10, the vault record `calendar-link:google`; never a sotyware account or a storage account |
 | volume mixer / channel | the built-in feature `volume-mixer` and its **Volume Mixer** page (ADR-066) / one volume in it: the default output device's (`output`) or one program's, all its audio streams together (`app:<key>`) |
+| Network page / interface / network card | the built-in feature `network` and its page (ADR-076) / one network interface as the system lists it / a physical one, the only kind whose traffic counts towards the total and the history |
 | update manifest / version floor | `sotyware-update.json`, the minisign-signed description of a release (version, channel, per-platform installer URL, signature and SHA-256) / the highest version a verified manifest ever offered this installation; anything lower is refused as a replay (ADR-033) |
 
 Use these words consistently in code, UI, commits and docs. Docs use British
@@ -143,8 +145,9 @@ Declared ranges are in the manifests; resolved versions are from the lockfiles
 | `tauri-plugin-updater` (desktop targets only, no default features, `rustls-tls`: rustls without a provider, sotyware passes its ring-based TLS configuration; driven from Rust only, ADR-033) | `2` | 2.14.1 |
 | `minisign-verify` (the update manifest's signature, ADR-033; already in the tree through the updater) | `0.3` | 0.3.0 |
 | `notify` (desktop targets only, no default features but `macos_fsevent`: folder sync's file watcher, ADR-043; adds `notify-types`, `inotify`, `inotify-sys`, `kqueue`, `kqueue-sys`, `objc2-core-services`) | `8` | 8.2.2 |
+| `netdev` (desktop targets only, no default features but `gateway`, `apple-system-configuration-extra`: the Network page's interfaces, ADR-076; adds `mac-addr`, `netlink-packet-core`, `netlink-packet-route`, `netlink-sys`, `objc2-system-configuration`) | `0.48` | 0.48.1 |
 | `tauri-plugin-opener` (desktop targets only: folder sync's "Open folder" through its `open_path` and the feedback buttons through its `open_url` (feedback, bug reports, privacy notice: ADR-049), called from Rust; not registered, no `opener:` permission, ADR-043; adds `open`, `is-wsl`, `is-docker`) | `2` | 2.7.3 |
-| `rustix` (Unix only, `fs`, `std`: folder sync's free space, `statvfs`; Linux only also `event`, `pipe`: the autoclicker's X11 shortcut thread, ADR-050, and `process`: the pidfds an exit waits on, ADR-062; already in the tree with all five) / `windows-sys` (Windows only, `Win32_Storage_FileSystem`: free space and the hidden attribute; `Win32_Foundation`, `Win32_Graphics_Gdi`, `Win32_System_LibraryLoader`, `Win32_System_Threading`, `Win32_UI_Input_KeyboardAndMouse`, `Win32_UI_WindowsAndMessaging`: the autoclicker's input backend, ADR-050; `Win32_UI_Accessibility`: its WinEvent hooks for the window in front, ADR-055; `Win32_System_Registry`: the Guild Wars 2 install folder (`RegGetValueW`), ADR-065; every feature already compiled in the tree) | `1` / `0.61` | 1.1.6 / 0.61.2 |
+| `rustix` (Unix only, `fs`, `std`: folder sync's free space, `statvfs`; Linux only also `event`, `pipe`: the autoclicker's X11 shortcut thread, ADR-050, and `process`: the pidfds an exit waits on, ADR-062; already in the tree with all five) / `windows-sys` (Windows only, `Win32_Storage_FileSystem`: free space and the hidden attribute; `Win32_Foundation`, `Win32_Graphics_Gdi`, `Win32_System_LibraryLoader`, `Win32_System_Threading`, `Win32_UI_Input_KeyboardAndMouse`, `Win32_UI_WindowsAndMessaging`: the autoclicker's input backend, ADR-050; `Win32_UI_Accessibility`: its WinEvent hooks for the window in front, ADR-055; `Win32_System_Registry`: the Guild Wars 2 install folder (`RegGetValueW`), ADR-065; `Win32_NetworkManagement_IpHelper`, `Win32_NetworkManagement_Ndis`, `Win32_Networking_WinSock`: network counters and connections, ADR-076; every feature already compiled in the tree) | `1` / `0.61` | 1.1.6 / 0.61.2 |
 | `windows` (Windows only: the volume mixer's Core Audio COM interfaces, ADR-066; features `Win32_Devices_FunctionDiscovery`, `Win32_Foundation`, `Win32_Media_Audio`, `Win32_Media_Audio_Endpoints`, `Win32_System_Com`, `Win32_System_Com_StructuredStorage`, `Win32_System_Threading`, `Win32_System_Variant`, `Win32_UI_Shell_PropertiesSystem`; already in the tree through webview2-com and tao) | `0.62` | 0.62.2 |
 | `x11-dl` (Linux only: the autoclicker's X11 backend, ADR-050; loads libX11, libXtst, libXrandr at runtime; already in the tree through tao and wry) | `2` | 2.21.0 |
 | `semver` (update versions and the version floor, ADR-033; already in the tree through Tauri) | `1` | 1.0.28 |
@@ -455,6 +458,16 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   macOS); nothing runs in the background or is stored; page
   `src/VolumeMixer.svelte` (sliders that follow the mouse wheel) with
   `src/volumeMixer.ts`.
+- **Network** (ADR-076, [features.md](docs/architecture/features.md#network)):
+  `src-tauri/src/network/` (`model.rs` pure rules: counters to traffic per
+  hour, which interfaces count, parsing; `system.rs`: the `System` trait,
+  `netdev`, `/proc` on Linux, IP Helper on Windows; `cloudflare.rs`: public
+  addresses and speed test, only on the user's click; `mod.rs`: `Network`
+  managed state, `NetworkStore`, one timer a minute for the history, eight
+  commands), `src-tauri/src/storage/network.rs` (`network.sqlite3`), the
+  built-in feature `network` (on by default); nothing syncs, its switch
+  neither (`features::LOCAL_ONLY`); page `src/Network.svelte` with
+  `src/network.ts` and `src/Network*.svelte`.
 - **macOS menu bar** (ADR-037): `src-tauri/src/app_menu.rs` (Quit ⌘Q
   through `AppControl::quit`, Edit for the webview's clipboard keys,
   Window); `RunEvent::Reopen` (Dock click) shows the dashboard; credentials
@@ -471,9 +484,9 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/CloudBulkDownload.svelte`, `src/CloudDeleted.svelte`,
   `src/CloudRecovery.svelte`, `src/Modal.svelte`, `src/Backup.svelte`,
   `src/Gw2BackupForm.svelte`, `src/Account.svelte`, `src/Updates.svelte`, `src/Autoclicker.svelte` and
-  its tabs, `src/VolumeMixer.svelte`, `src/Backpack.svelte`;
+  its tabs, `src/VolumeMixer.svelte`, `src/Network.svelte`, `src/Backpack.svelte`;
   pure list logic in `src/fileList.ts`). Its only access to Rust is the
-  171 custom commands listed in
+  179 custom commands listed in
   [overview.md](docs/architecture/overview.md#components-and-boundaries)
   (one `allow-<command>` permission each in
   `src-tauri/capabilities/default.json`; the overlay's window gets its
@@ -484,7 +497,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/cloudRecovery.ts`, `src/cloudUsage.ts`, `src/backup.ts`,
   `src/account.ts`, `src/updates.ts`, `src/folderSync.ts`,
   `src/githubPage.ts`, `src/automation.ts`, `src/notesOverlay.ts`,
-  `src/coins.ts`, `src/backpack.ts`, `src/calendar.ts` and `src/volumeMixer.ts`) and
+  `src/coins.ts`, `src/backpack.ts`, `src/calendar.ts`, `src/network.ts` and `src/volumeMixer.ts`) and
   the window calls granted at runtime (tray mode: `hide()`, `setTheme()`,
   `isDecorated()`; Windows: the title bar's controls, capability
   `window-controls`, ADR-040). No other custom command, no custom events
@@ -528,7 +541,7 @@ journal, the backup jobs, the account state, the update state, the window
 placement, the storage usage measurements, the folder syncs with their
 synced state, the autoclicker's settings, profiles and macros and the
 notes overlay's notes, settings and state, the Coins and the Backpack's
-arrangement (the volume
+arrangement and the Network page's history (the volume
 mixer stores nothing), no
 settings, autostart,
 third-party plugin system, feature-management UI, a second account service instance or failover, XEmbed
@@ -557,8 +570,9 @@ front on Wayland or macOS, programs recognised by anything but the
 window in front (processes running, launch commands), backups of
 folders other than Guild Wars 2's, a backup when the game closes on Linux
 or macOS, restoring a Guild Wars 2 backup into the game's folders in
-place, a volume mixer on macOS, for an output device other than the
-default one or that follows changes made elsewhere while it is open, or custom command besides the 171 listed above. Never describe these as existing.
+place, traffic per program, Wi-Fi names or signal, a list of connections on
+macOS, a volume mixer on macOS, for an output device other than the
+default one or that follows changes made elsewhere while it is open, or custom command besides the 179 listed above. Never describe these as existing.
 
 ## Coding conventions
 
@@ -681,7 +695,8 @@ Every coding agent must:
    (Backpack), `Calendar`/`Link`/`GoogleConfig` and the calendar `model`
    (calendar), `FolderSource`/`Preset`/`engine::Source` and the `gw2`
    `model` and `watch` (Guild Wars 2 backups), `VolumeMixer`/
-   `AudioBackend` and the mixer `model` (volume mixer),
+   `AudioBackend` and the mixer `model` (volume mixer), `Network`/`System`/
+   `NetworkStore` with `Recorder` and the network `model` (Network page),
    `Updates`/`release_resources` (updates), `WindowStates`/`window_state`
    and `title_bar` (placement and Windows chrome), `StorageUsage`/`usage`
    and `pricing` (usage and estimates), the frontend shell and design

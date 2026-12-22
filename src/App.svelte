@@ -17,6 +17,7 @@
   import { CoinsModel } from "./coinsModel.svelte";
   import Icon from "./Icon.svelte";
   import { SECTION_TITLES, shellShortcut, type Section, type SettingsTab } from "./navigation";
+  import Network from "./Network.svelte";
   import Notes from "./Notes.svelte";
   import Overview from "./Overview.svelte";
   import VolumeMixer from "./VolumeMixer.svelte";
@@ -392,6 +393,8 @@
       {/if}
     {:else if section === "notes"}
       <Notes {overlay} onopensettings={() => openSettings("overlay")} />
+    {:else if section === "network"}
+      <Network onopenfeatures={() => openSettings("features")} />
     {:else if section === "volume-mixer"}
       <VolumeMixer onopenfeatures={() => openSettings("features")} />
     {:else if section === "backpack"}

@@ -45,6 +45,8 @@ Where things are. Generated and ignored paths are listed in
 │   ├── calendar.ts           Typed wrappers of the seven calendar commands and the local date helpers (ADR-064)
 │   ├── volumeMixer.ts        Typed wrappers of the three volume mixer commands, wheelSteps (mouse wheel to volume steps), LevelSender (one level at a time per channel) (ADR-066)
 │   ├── VolumeMixer.svelte    The Volume Mixer page: the output's and each program's volume, mute, sliders that follow the mouse wheel (ADR-066) (+ VolumeMixer.test.ts)
+│   ├── network.ts            Typed wrappers of the eight Network commands, speeds from counters, history buckets, connections by program (ADR-076) (+ Network.test.ts)
+│   ├── Network.svelte        The Network page: speed now, addresses, data used, interfaces (ADR-076), with NetworkLiveChart.svelte, NetworkUsageChart.svelte, NetworkSpeedTest.svelte and NetworkConnections.svelte
 │   ├── CalendarCard.svelte   The Overview's calendar: link, one day's events, the event editor (ADR-064, docs/architecture/calendar.md) (+ CalendarCard.test.ts)
 │   ├── coinsModel.svelte.ts  CoinsModel: the Coins shown, the next coin's wait and spot, collecting (+ coinsModel.test.ts)
 │   ├── Overview.svelte       Tray/dashboard-only note, Hide dashboard, the calendar card, summaries of storage, backups and updates
@@ -215,6 +217,8 @@ Where things are. Generated and ignored paths are listed in
 │       ├── account/          sotyware accounts and encrypted sync (ADR-032): mod.rs (AccountService, StateStore, the 22 commands), crypto.rs (envelopes, wraps, sealed boxes, recovery key, key proof, fingerprint, sync item chunks), vault.rs (vault document and its formats, record kinds, three-way merge), items.rs (sync items of notes and macros, ADR-056: blobs, `ItemSource`, `NoteItems`, `MacroItems`), settings.rs (synced settings, ADR-058: `SettingSource` and one source per kind), client.rs (HTTPS client, ring TLS), tests.rs (end to end with the service in process and several device profiles)
 │       ├── backup/           Backups (ADR-031): mod.rs (Backups service, BackupStore trait, scheduler, unattended runs, the commands), model.rs (manifest format, folder sources and presets (ADR-065), plan, change check, retention, health; pure), engine.rs (run from a bucket or from folders on this computer, verify, prune, restore), tests.rs (disaster-recovery tests against two in-process servers, incl. the Python recovery tool and a backup of folders)
 │       ├── mixer/            Volume mixer (ADR-066): mod.rs (VolumeMixer service, the AudioBackend trait, the 3 commands), model.rs (channel ids, levels, one channel per program; pure), wasapi.rs (Windows: Core Audio), pulse.rs (Linux: pactl's JSON with PulseAudio or PipeWire), pipewire.rs (Linux without pactl: pw-dump's JSON and wpctl, ADR-068) + tests
+│       ├── network/          The Network page's Rust side (ADR-076): mod.rs (Network service, the NetworkStore trait, the history's timer, the 8 commands), model.rs (interfaces, counters, traffic per hour, connections, parsing; pure), system.rs (netdev, /proc on Linux, IP Helper on Windows), cloudflare.rs (public addresses, speed test) + tests
+│       ├── storage/network.rs  SqliteNetworkStore: network.sqlite3, NETWORK_MIGRATIONS: traffic, speed_tests + tests
 │       ├── gw2/              Guild Wars 2 backups (ADR-065): mod.rs (the game's folders: registry, usual places, Documents, %APPDATA%; the 2 commands), model.rs (which files are kept, the registry's install path; pure), watch.rs (a backup 30 s after Gw2-64.exe ends, Windows)
 │       ├── cloud/            Cloud storage: backend, the dashboard's account commands, the bucket browser, downloads, upload batches and file management (ADR-026)
 │       │   ├── mod.rs        Module overview, re-exports SqliteAccountStore
@@ -266,6 +270,7 @@ Where things are. Generated and ignored paths are listed in
 │           ├── coins.rs      The gold-coins feature, "Coins" (on by default, off in test-profile builds): lets coins appear (ADR-063)
 │           ├── calendar.rs   The calendar feature (on by default): lets the Overview read and edit the linked Google Calendar (ADR-064)
 │           ├── volume_mixer.rs The volume-mixer feature (on by default on Windows and Linux, fails to start on macOS): lets the Volume Mixer page read and set volumes (ADR-066)
+│           ├── network.rs     The network feature (on by default, its switch never synced): counts traffic once a minute and lets the Network page read (ADR-076)
 │           └── updates.rs    The update-check feature: starts and stops the automatic update checks (ADR-033)
 └── tests/
     └── desktop/              Desktop tests of the release binary, always a test-profile build (ADR-027)

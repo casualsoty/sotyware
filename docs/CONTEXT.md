@@ -59,7 +59,7 @@ does not work is in [limitations.md](status/limitations.md).
   Settings; each choice saved in `preferences.sqlite3`. Features:
   `backup-scheduler`, `update-check`, `folder-sync`, `autoclicker` (off by
   default), `notes-overlay` (off by default), `gold-coins`, `calendar`,
-  `volume-mixer`. A corrupt or newer database
+  `network`, `volume-mixer`. A corrupt or newer database
   is left untouched and defaults are used.
 - **Cloud storage** ([cloud-storage.md](architecture/cloud-storage.md),
   [cloud-providers.md](architecture/cloud-providers.md), ADR-016 to
@@ -181,7 +181,7 @@ does not work is in [limitations.md](status/limitations.md).
   (2026-12-14), without a Google client: it cannot be linked there yet.
 - **Volume mixer** (ADR-066,
   [features.md](architecture/features.md#volume-mixer)): the default output
-  device's volume and each program's on the **Volume Mixer** page (Ctrl+6),
+  device's volume and each program's on the **Volume Mixer** page (Ctrl+7),
   changed by dragging, the arrow keys or the mouse wheel (1 % a notch) and
   muted; read and set by Rust through Core Audio (Windows) or `pactl`
   (Linux, PulseAudio or PipeWire), else `wpctl` and `pw-dump` (PipeWire,
@@ -190,6 +190,14 @@ does not work is in [limitations.md](status/limitations.md).
   once and the page tried in the app with a real wheel (Windows 11);
   Linux only against fakes. Feature
   `volume-mixer`. Released in `v0.1.11` (2026-12-15).
+- **Network** (ADR-076, [features.md](architecture/features.md#network)):
+  the **Network** page (Ctrl+5): live download and upload speed,
+  interfaces with addresses, gateway and DNS, connections by program
+  (Windows, Linux), data used per hour, day and month (counted once a
+  minute, `network.sqlite3`), and, only on a click, the public address and
+  a speed test, both from Cloudflare. Nothing syncs, the feature's switch
+  included (`features::LOCAL_ONLY`). Run in the app only on a
+  Linux virtual display. Feature `network`.
 - **Feedback links** (ADR-049): GitHub issue forms and the privacy notice
   opened in the browser from Rust.
 
@@ -204,7 +212,7 @@ src/                     Svelte frontend: App.svelte (shell), pages, typed comma
 src-tauri/src/           main.rs → lib.rs (builder, modes, lifecycle), tray.rs, title_bar.rs, window_state.rs, app_menu.rs, storage.rs (SQLite)
 src-tauri/src/features/  built-in features: trait, registry, preferences, one module per feature
 src-tauri/src/cloud/     cloud storage: providers, accounts, credentials, S3 adapter, dashboard commands, transfers, file management, usage
-src-tauri/src/journal.rs operation journal;  backup/  account/  updates.rs  folder_sync/  automation/  overlay/  mixer/
+src-tauri/src/journal.rs operation journal;  backup/  account/  updates.rs  folder_sync/  automation/  overlay/  mixer/  network/
 src-tauri/               tauri.conf.json, capabilities/, Cargo.toml, pricing/, patches/rfd (ADR-023)
 server/                  account service (own crate and lock file)
 scripts/                 release and isolation guards, release tools, icons, recovery tool
@@ -227,7 +235,7 @@ Full map: [repository-map.md](architecture/repository-map.md).
   `tray::unavailable_reason()` (Linux, typed `ksni`/`zbus` errors) may
   select dashboard-only mode; every other error stays fatal. No retries or
   polling.
-- The frontend reaches Rust only through **171 custom commands** (listed in
+- The frontend reaches Rust only through **179 custom commands** (listed in
   [overview.md](architecture/overview.md#components-and-boundaries)), one
   `allow-<command>` permission each, no `dialog:`/`fs:`/`updater:`
   permission and no custom events (progress goes over per-call channels),

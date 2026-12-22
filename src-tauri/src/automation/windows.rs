@@ -778,7 +778,7 @@ pub fn wait_for_exit(pid: u32) -> Result<(), String> {
     }
 }
 
-fn process_name(pid: u32) -> String {
+pub(crate) fn process_name(pid: u32) -> String {
     // SAFETY: a limited query handle, closed below.
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);

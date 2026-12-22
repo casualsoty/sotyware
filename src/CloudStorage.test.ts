@@ -308,10 +308,10 @@ describe("navigation", () => {
     expect(sent(LIST_CLOUD_PROVIDERS)).toHaveLength(0);
     expect(buttons(root.querySelector("main .page-header")!).map((b) => b.textContent?.trim())).toEqual(["Hide dashboard"]);
     const links = [...root.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Sections"] a')];
-    expect(links.map((a) => a.textContent?.trim())).toEqual(["Overview", "Autoclicker", "Backups", "Cloud Storage", "Notes", "Volume Mixer"]);
+    expect(links.map((a) => a.textContent?.trim())).toEqual(["Overview", "Autoclicker", "Backups", "Cloud Storage", "Network", "Notes", "Volume Mixer"]);
     expect(links[0]?.getAttribute("aria-current")).toBe("page");
     const sidebar = [...root.querySelectorAll<HTMLAnchorElement>("aside a")].map((a) => a.textContent?.trim());
-    expect(sidebar).toEqual(["sotyware, Overview", "Overview", "Autoclicker", "Backups", "Cloud Storage", "Notes", "Volume Mixer", "Photos, Backblaze B2", "Backpack", "Account", "Settings"]);
+    expect(sidebar).toEqual(["sotyware, Overview", "Overview", "Autoclicker", "Backups", "Cloud Storage", "Network", "Notes", "Volume Mixer", "Photos, Backblaze B2", "Backpack", "Account", "Settings"]);
 
     links[3]?.click();
     flushSync();

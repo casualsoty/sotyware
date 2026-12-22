@@ -68,8 +68,9 @@
     { id: "autoclicker", title: "Autoclicker", icon: "pointer", key: "2" },
     { id: "backups", title: "Backups", icon: "backup", key: "3" },
     { id: "cloud-storage", title: "Cloud Storage", icon: "cloud", key: "4" },
-    { id: "notes", title: "Notes", icon: "note", key: "5" },
-    { id: "volume-mixer", title: "Volume Mixer", icon: "volume", key: "6" },
+    { id: "network", title: "Network", icon: "network", key: "5" },
+    { id: "notes", title: "Notes", icon: "note", key: "6" },
+    { id: "volume-mixer", title: "Volume Mixer", icon: "volume", key: "7" },
   ];
 
   const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);

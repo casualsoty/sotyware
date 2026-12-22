@@ -4342,3 +4342,57 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   ([README](../../design/coin-3d/README.md)). The model was made to look
   like `coin.png`, whose origin and licence are still not recorded
   (`src/assets/coins/README.md`).
+
+## ADR-076: The Network page reads the system's own network data, keeps its history on this computer and asks Cloudflare only on a click
+
+- **Status:** accepted, 2026-12-22.
+- **Context:** the maintainer asked for a detailed analytics page of the
+  network (download and upload speed, IP addresses and so on), with
+  nothing about it synced through the sotyware account. "Speed" is two
+  things: what passes through the network cards now, which the system
+  counts, and what the internet connection can do, which only a test
+  against a server measures. The public address, too, only a server knows.
+- **Decision:**
+  - *What the system knows:* `crate::network::Network` (managed state)
+    reads the interfaces through the `netdev` crate (addresses, gateway,
+    DNS, MTU, link speed, on all three platforms), and what it lacks
+    itself: packets, errors and drops (`/proc/net/dev`; `GetIfEntry2`) and
+    the connections with their programs (`/proc/net/{tcp,udp}*` with
+    `/proc/<pid>/fd`; `GetExtendedTcpTable`, `GetExtendedUdpTable`). macOS
+    has byte counters only and no list of connections.
+  - *The total* counts network cards only (`model::mark_counted`): a VPN's
+    or a bridge's traffic also passes through a card.
+  - *Live speed* is the difference between two readings, so the page asks
+    again every second while it is open, visible and not paused
+    (connections and interfaces every 10 s, the history every minute).
+    This is the one page that polls: a speed does not exist without it.
+  - *History:* while the `network` feature runs (on by default), one timer
+    reads the counters once a minute; traffic per hour and card is written
+    every five minutes, on reading and at exit to `network.sqlite3`, kept
+    400 days, and deleted on request. Rust keeps UTC hours, the page
+    makes local days of them.
+  - *Asking the internet:* the public addresses (once over IPv4, once over
+    IPv6) and the speed test go to `speed.cloudflare.com` over HTTPS,
+    each only on the user's click. The addresses are not stored; a test's
+    speeds, latency, data used, interface and data centre are (the newest
+    100). A test runs 10 s each way over four connections, does not count
+    the first 2 s, and stops a direction at 1 GB.
+  - *Never synced:* the page has no `SettingSource`, and its feature's
+    switch, which would sync like every other (ADR-058), is left out in
+    both directions (`features::LOCAL_ONLY`).
+- **Rejected:** writing the interface list for three platforms by hand
+  (netlink, IP Helper, SystemConfiguration: much unsafe code, one platform
+  of it never run by a person); `sysinfo` (no gateway, DNS or link speed);
+  running `ip`, `ss`, `netstat` or PowerShell (missing tools, translated
+  output, a process per second); looking the public address up when the
+  page opens (tells a third party without being asked); a test server of
+  sotyware's own (the service is one free-tier VM); reverse DNS or
+  geolocation of the connections' addresses (would tell others whom the
+  user talks to); traffic per program (needs administrator rights: ETW,
+  eBPF).
+- **Consequences:** eight more commands (179); a new dependency, `netdev`,
+  with `mac-addr`, three `netlink` crates on Linux and
+  `objc2-system-configuration` on macOS. Cloudflare's test address is not
+  a documented API: if it changes, the test and the address fail with a
+  message and the rest keeps working. The sections after Cloud Storage
+  moved one key: Network is Ctrl+5, Notes Ctrl+6, Volume Mixer Ctrl+7.

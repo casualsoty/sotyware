@@ -10,7 +10,7 @@ The user's enable/disable choice is saved and survives restarts
 Third-party plugins, WASM and a management UI do not exist
 ([what is deferred](#deferred)).
 
-Today there are eight features: `backup-scheduler` ("Scheduled backups",
+Today there are nine features: `backup-scheduler` ("Scheduled backups",
 on by default, 2026-11-15, ADR-031), which starts and stops the backup
 scheduler of `crate::backup` (see [backup.md](backup.md#scheduling)) and,
 since 2026-12-14, the watch that runs Guild Wars 2 backups when the game
@@ -45,7 +45,12 @@ no event is read or changed, the link stays
 ([calendar.md](calendar.md#feature)), and `volume-mixer` ("Volume mixer",
 on by default on Windows and Linux, 2026-12-14, ADR-066), which lets the
 Volume Mixer page read and change volumes; switched off, none is read or
-changed; on macOS it fails to start ([below](#volume-mixer)).
+changed; on macOS it fails to start ([below](#volume-mixer)), and
+`network` ("Network", on by default, 2026-12-22, ADR-076), which lets the
+Network page read this computer's network and counts the traffic for its
+history once a minute; switched off, nothing is read and the history
+stays. Its switch never syncs (`features::LOCAL_ONLY`)
+([below](#network)).
 The `example` feature of sotyware 0.1.0, which did nothing visible, was
 removed on 2026-11-15: Settings › Features no longer lists it, and the
 desktop tests switch "Scheduled backups" instead (with no backup job it
@@ -407,7 +412,7 @@ Nothing is stored and nothing runs in the background.
   return it as the system then has it; a program that ended meanwhile is
   refused with "no longer playing sound". Switched off, `volume_mixer`
   says so and the two others refuse.
-- **The page** (`src/VolumeMixer.svelte`, Ctrl+6) reads the volumes when
+- **The page** (`src/VolumeMixer.svelte`, Ctrl+7) reads the volumes when
   it opens, on window focus, when the window becomes visible and on
   **Refresh**. A slider follows dragging, the arrow keys and the mouse
   wheel: over the track or its number, one notch changes it by 1 %
@@ -416,6 +421,42 @@ Nothing is stored and nothing runs in the background.
   latest waiting (`LevelSender` in `src/volumeMixer.ts`).
 
 [`AudioBackend`]: ../../src-tauri/src/mixer/mod.rs
+
+## Network
+
+ADR-076. `crate::network::Network` (managed state) reads this computer's
+network (`network/system.rs`: the `netdev` crate, `/proc` on Linux, the IP
+Helper API on Windows), keeps a history in `network.sqlite3`
+(`storage/network.rs`) and, on a click only, asks Cloudflare
+(`network/cloudflare.rs`). The rules are in `network/model.rs`.
+
+- **Commands.** `network_status` (the interfaces with their addresses,
+  gateway, DNS servers, MTU and link speed, and the computer's name),
+  `network_traffic` (every interface's counters), `network_connections`
+  (TCP connections and UDP sockets with their programs, at most 1,000,
+  those in use first; or why there are none), `network_history` (traffic
+  per hour and per interface from a time on, and the speed tests),
+  `clear_network_history`, `find_public_addresses`, `run_speed_test`
+  (progress on a channel; one at a time) and `cancel_speed_test`. Switched
+  off, `network_status` says so and the others refuse.
+- **Counting.** Once a minute the network cards' counters are read
+  (`Recorder`); the first reading after a start is only where counting
+  begins, so traffic while sotyware or the feature is off is not counted.
+  A counter that went down started again (macOS: wrapped at 4 GiB).
+  Written every fifth reading, when the page reads the history, and when
+  the feature stops or sotyware quits.
+- **The page** (`src/Network.svelte`, Ctrl+5; `src/network.ts` has the
+  typed commands and pure rules): speed now with peaks, data used today,
+  active connections; a live chart of one or five minutes
+  (`NetworkLiveChart`), for all cards or one interface; that interface's
+  details and the public address; the speed test (`NetworkSpeedTest`);
+  data used by hour, day or month (`NetworkUsageChart`), also as a table;
+  every interface's totals, packets, errors and drops; and the
+  connections by program with a search (`NetworkConnections`). It reads
+  the counters every second, interfaces and connections every 10 s and the
+  history every minute, only while it is open, visible and not paused.
+  Leaving it cancels a running speed test.
+- **Not synced:** neither the data nor the feature's switch.
 
 ## Adding a built-in feature
 

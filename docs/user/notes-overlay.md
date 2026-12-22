@@ -106,7 +106,7 @@ other game's notes with that one, and your everyday notes otherwise.
 ### In sotyware's window
 
 The same notes are in sotyware's own window too: **Notes** in the
-sidebar (or Ctrl+5). It works whether the overlay is on or off, so you can
+sidebar (or Ctrl+6). It works whether the overlay is on or off, so you can
 prepare notes before you play.
 
 - The notes are listed on the left, pinned ones first, with a search

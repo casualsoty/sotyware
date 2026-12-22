@@ -6,7 +6,7 @@
 //! | `overlay-settings:` | `default` | the notes overlay's settings without the size and corner it opens at |
 //! | `autoclicker-settings:` | `default` | the autoclicker's shared settings |
 //! | `autoclicker-profile:` | profile id | one profile (not the first start's untouched "Default") |
-//! | `feature:` | feature id | `{ "enabled": bool }`, only for features the user switched |
+//! | `feature:` | feature id | `{ "enabled": bool }`, only for features the user switched, never `features::LOCAL_ONLY` ones |
 //! | `appearance:` | `theme` | `{ "theme": "system" \| "light" \| "dark" }` |
 //! | `favorite:` | hash of account and path | `{ "account", "bucket", "path" }` |
 //! | `overlay-note-set:` | `general` or a program id | `{ "open": [note ids] }`, the notes a set has open |
@@ -231,6 +231,12 @@ impl SettingSource for Favorites {
     }
 }
 
+/// Whether a feature's switch syncs: not where the feature keeps to this
+/// computer (ADR-076).
+fn syncs_switch(id: &str) -> bool {
+    !crate::features::LOCAL_ONLY.contains(&id)
+}
+
 /// The features the user switched (ADR-015).
 pub struct FeatureSwitches(pub tauri::AppHandle);
 
@@ -247,11 +253,15 @@ impl SettingSource for FeatureSwitches {
         Ok(prefs
             .chosen()
             .into_iter()
+            .filter(|(id, _)| syncs_switch(id))
             .map(|(id, enabled)| (id, json!({ "enabled": enabled })))
             .collect())
     }
 
     fn apply(&self, id: &str, data: &Value) -> Result<(), String> {
+        if !syncs_switch(id) {
+            return Ok(());
+        }
         let enabled = data["enabled"].as_bool().ok_or("it is malformed")?;
         let (Some(registry), Some(prefs)) = (
             self.0.try_state::<crate::features::FeatureRegistry>(),
@@ -516,6 +526,12 @@ impl SettingSource for CalendarLink {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_feature_kept_to_this_computer_has_no_synced_switch() {
+        assert!(!syncs_switch("network"));
+        assert!(syncs_switch("volume-mixer"));
+    }
 
     #[test]
     fn favorites_have_the_same_id_everywhere_and_settings_have_words() {

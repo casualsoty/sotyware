@@ -23,6 +23,7 @@ mod automation;
 mod backpack;
 mod coins;
 mod folder_sync;
+mod network;
 mod notes;
 use crate::cloud::account::{AccountConfig, AccountStore};
 use crate::features::{PreferenceStore, StoreError};
@@ -31,6 +32,7 @@ pub use automation::{AUTOMATION_FILE_NAME, SqliteAutomationStore};
 pub use backpack::{BACKPACK_FILE_NAME, SqliteBackpackStore};
 pub use coins::{COINS_FILE_NAME, SqliteCoinStore};
 pub use folder_sync::{IssueRow, SYNC_FILE_NAME, SqliteSyncStore};
+pub use network::{NETWORK_FILE_NAME, SqliteNetworkStore};
 pub use notes::{NOTES_FILE_NAME, SqliteNotesStore};
 
 /// The database file inside the app's local data directory.
@@ -1022,6 +1024,19 @@ pub fn open_backpack_store(
         .map_err(|e| StoreError::new(format!("cannot create the folder {}: {e}", dir.display())))?;
     Ok(Box::new(SqliteBackpackStore::open(
         &dir.join(BACKPACK_FILE_NAME),
+    )?))
+}
+
+/// The Network page's store `run()` uses (ADR-076): [`NETWORK_FILE_NAME`]
+/// in `dir`.
+pub fn open_network_store(
+    dir: tauri::Result<PathBuf>,
+) -> Result<Box<dyn crate::network::NetworkStore>, StoreError> {
+    let dir = dir.map_err(|e| StoreError::new(format!("no app data folder: {e}")))?;
+    fs::create_dir_all(&dir)
+        .map_err(|e| StoreError::new(format!("cannot create the folder {}: {e}", dir.display())))?;
+    Ok(Box::new(SqliteNetworkStore::open(
+        &dir.join(NETWORK_FILE_NAME),
     )?))
 }
 
