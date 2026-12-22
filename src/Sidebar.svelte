@@ -91,7 +91,7 @@
 <div class="sidebar-inner">
   {#if showBrand}
     <!-- The name and mark lead to the Overview, as in most apps. -->
-    <a href="#overview" class="brand" title="Overview ({mod}1)" data-sidebar-home onclick={(e) => go(e, "overview")}>
+    <a href="#overview" class="brand" aria-label="sotyware, Overview" title="Overview ({mod}1)" data-sidebar-home onclick={(e) => go(e, "overview")}>
       <Logo size={22} />
       <span class="name">sotyware</span><span class="visually-hidden">, Overview</span>
     </a>
