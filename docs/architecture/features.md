@@ -424,7 +424,7 @@ Nothing is stored and nothing runs in the background.
 
 ## Network
 
-ADR-076, ADR-077. `crate::network::Network` (managed state) reads this computer's
+ADR-076 to ADR-078. `crate::network::Network` (managed state) reads this computer's
 network (`network/system.rs`: the `netdev` crate, `/proc` on Linux, the IP
 Helper API on Windows), keeps a history in `network.sqlite3`
 (`storage/network.rs`) and, on a click only, asks Cloudflare
@@ -438,7 +438,10 @@ Helper API on Windows), keeps a history in `network.sqlite3`
   per hour and per interface from a time on, and the speed tests),
   `clear_network_history`, `find_public_addresses`, `run_speed_test`
   (progress on a channel; one at a time), `cancel_speed_test` and
-  `trace_network_route` (the route, one at a time). Switched
+  `trace_network_route` (the route, one at a time), and for the world map
+  `location_data_status`, `download_location_data`,
+  `cancel_location_download`, `delete_location_data`, `locate_addresses`
+  and `open_location_source`. Switched
   off, `network_status` says so and the others refuse.
 - **Counting.** Once a minute the network cards' counters are read
   (`Recorder`); the first reading after a start is only where counting
@@ -457,6 +460,21 @@ Helper API on Windows), keeps a history in `network.sqlite3`
   address tells (private, a provider's shared range, internet). A route is
   dropped when the interface, its gateway or IPv4 address changes, and
   when the page is left.
+- **The world map** (`src/NetworkWorldMap.svelte`, rules in
+  `src/worldMap.ts`): the traced steps that can be placed, joined in order,
+  from the whole world to about 300 km across (drag, the wheel once the map
+  was clicked or with Ctrl, arrow keys, `+`, `-`, `0`). Places come from
+  DB-IP's city database (`network/location.rs`): downloaded on a click
+  (this month's, else last month's), unpacked, checked and moved into place
+  as `network-locations-<month>.mmdb`; read whole for one lookup and
+  dropped. `trace_network_route` also asks `https://1.1.1.1` for the public
+  address and for the site that answered, an airport's code: a database
+  cannot place an address that is in hundreds of cities. A place too far
+  away for the step's response time (100 km a millisecond, there and back)
+  is left out; what is not on the map is listed with the reason. The
+  background, `src/assets/world-map.json`, is built by
+  `scripts/build-world-map.mjs` from Natural Earth and OurAirports (public
+  domain) and loaded as a chunk of its own.
 - **The page** (`src/Network.svelte`, Ctrl+5; `src/network.ts` has the
   typed commands and pure rules): speed now with peaks, data used today,
   active connections; a live chart of one or five minutes

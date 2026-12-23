@@ -62,6 +62,12 @@ base64 = "0.23"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8"
+# Reads the location data the user may download for the Network page
+# (ADR-078): the MaxMind DB format. No features: the file is read whole, no
+# memory mapping. Adds ipnetwork.
+maxminddb = "0.34"
+# Already in the tree through Tauri: unpacks that download.
+flate2 = "1"
 # Only with the `request-recorder` feature (ADR-024), both already in the
 # tree through aws-sdk-s3: the SDK types its interceptor reads (`Metadata`,
 # `RequestAttempts`, `Storable`), which aws-sdk-s3 does not re-export.

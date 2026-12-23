@@ -45,9 +45,11 @@ Where things are. Generated and ignored paths are listed in
 │   ├── calendar.ts           Typed wrappers of the seven calendar commands and the local date helpers (ADR-064)
 │   ├── volumeMixer.ts        Typed wrappers of the three volume mixer commands, wheelSteps (mouse wheel to volume steps), LevelSender (one level at a time per channel) (ADR-066)
 │   ├── VolumeMixer.svelte    The Volume Mixer page: the output's and each program's volume, mute, sliders that follow the mouse wheel (ADR-066) (+ VolumeMixer.test.ts)
-│   ├── network.ts            Typed wrappers of the nine Network commands, speeds from counters, history buckets, connections by program (ADR-076) (+ Network.test.ts)
+│   ├── network.ts            Typed wrappers of the fifteen Network commands, speeds from counters, history buckets, connections by program (ADR-076) (+ Network.test.ts)
 │   ├── networkMap.ts         The network map's rules: which steps are drawn and what they are called (ADR-077); tested in Network.test.ts
-│   ├── Network.svelte        The Network page: speed now, addresses, data used, interfaces (ADR-076), with NetworkMap.svelte (ADR-077), NetworkLiveChart.svelte, NetworkUsageChart.svelte, NetworkSpeedTest.svelte and NetworkConnections.svelte
+│   ├── worldMap.ts           The world map's rules (ADR-078): which steps have a place, projection, zoom, labels; tested in Network.test.ts
+│   ├── assets/world-map.json The world map's background: coasts and borders, cities, airports (built by scripts/build-world-map.mjs)
+│   ├── Network.svelte        The Network page: speed now, addresses, data used, interfaces (ADR-076), with NetworkMap.svelte (ADR-077), NetworkWorldMap.svelte (ADR-078), NetworkLiveChart.svelte, NetworkUsageChart.svelte, NetworkSpeedTest.svelte and NetworkConnections.svelte
 │   ├── CalendarCard.svelte   The Overview's calendar: link, one day's events, the event editor (ADR-064, docs/architecture/calendar.md) (+ CalendarCard.test.ts)
 │   ├── coinsModel.svelte.ts  CoinsModel: the Coins shown, the next coin's wait and spot, collecting (+ coinsModel.test.ts)
 │   ├── Overview.svelte       Tray/dashboard-only note, Hide dashboard, the calendar card, one card per feature, the account and updates
@@ -145,6 +147,7 @@ Where things are. Generated and ignored paths are listed in
 │   ├── tests/api.rs          The API over HTTP in process (fresh database, controllable clock)
 │   └── tests/mail.rs         Mail delivery against an SMTP server in the test process (sent, retried, dropped; a registration code by mail)
 ├── scripts/
+│   ├── build-world-map.mjs  Builds src/assets/world-map.json from Natural Earth and OurAirports files downloaded by hand (ADR-078)
 │   ├── check-rfd-patch.mjs   Guard (npm run check:rfd-patch): fails unless Cargo resolves rfd 0.17.2 from src-tauri/patches/rfd (ADR-023)
 │   ├── check-rfd-patch.test.mjs  Its tests (node --test, npm run test:rfd-patch-guard) against broken temporary copies of src-tauri
 │   ├── build-release.mjs  The normal release build (npm run build:release): tauri build with --remap-path-prefix for home, RUSTUP_HOME, CARGO_HOME and the checkout, then --local-paths on the binary (ADR-028)
@@ -219,7 +222,7 @@ Where things are. Generated and ignored paths are listed in
 │       ├── account/          sotyware accounts and encrypted sync (ADR-032): mod.rs (AccountService, StateStore, the 22 commands), crypto.rs (envelopes, wraps, sealed boxes, recovery key, key proof, fingerprint, sync item chunks), vault.rs (vault document and its formats, record kinds, three-way merge), items.rs (sync items of notes and macros, ADR-056: blobs, `ItemSource`, `NoteItems`, `MacroItems`), settings.rs (synced settings, ADR-058: `SettingSource` and one source per kind), client.rs (HTTPS client, ring TLS), tests.rs (end to end with the service in process and several device profiles)
 │       ├── backup/           Backups (ADR-031): mod.rs (Backups service, BackupStore trait, scheduler, unattended runs, the commands), model.rs (manifest format, folder sources and presets (ADR-065), plan, change check, retention, health; pure), engine.rs (run from a bucket or from folders on this computer, verify, prune, restore), tests.rs (disaster-recovery tests against two in-process servers, incl. the Python recovery tool and a backup of folders)
 │       ├── mixer/            Volume mixer (ADR-066): mod.rs (VolumeMixer service, the AudioBackend trait, the 3 commands), model.rs (channel ids, levels, one channel per program; pure), wasapi.rs (Windows: Core Audio), pulse.rs (Linux: pactl's JSON with PulseAudio or PipeWire), pipewire.rs (Linux without pactl: pw-dump's JSON and wpctl, ADR-068) + tests
-│       ├── network/          The Network page's Rust side (ADR-076): mod.rs (Network service, the NetworkStore trait, the history's timer, the 9 commands), model.rs (interfaces, counters, traffic per hour, connections, parsing; pure), system.rs (netdev, /proc on Linux, IP Helper on Windows), cloudflare.rs (public addresses, speed test), route.rs (the route to the internet by pings, ADR-077) + tests
+│       ├── network/          The Network page's Rust side (ADR-076): mod.rs (Network service, the NetworkStore trait, the history's timer, the 15 commands), model.rs (interfaces, counters, traffic per hour, connections, parsing; pure), system.rs (netdev, /proc on Linux, IP Helper on Windows), cloudflare.rs (public addresses, speed test), route.rs (the route to the internet by pings, ADR-077), location.rs (DB-IP's city database: download, lookup, ADR-078) + tests
 │       ├── storage/network.rs  SqliteNetworkStore: network.sqlite3, NETWORK_MIGRATIONS: traffic, speed_tests + tests
 │       ├── gw2/              Guild Wars 2 backups (ADR-065): mod.rs (the game's folders: registry, usual places, Documents, %APPDATA%; the 2 commands), model.rs (which files are kept, the registry's install path; pure), watch.rs (a backup 30 s after Gw2-64.exe ends, Windows)
 │       ├── cloud/            Cloud storage: backend, the dashboard's account commands, the bucket browser, downloads, upload batches and file management (ADR-026)

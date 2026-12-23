@@ -13,6 +13,12 @@ export const NETWORK_HISTORY = "network_history";
 export const CLEAR_NETWORK_HISTORY = "clear_network_history";
 export const FIND_PUBLIC_ADDRESSES = "find_public_addresses";
 export const TRACE_NETWORK_ROUTE = "trace_network_route";
+export const LOCATION_DATA_STATUS = "location_data_status";
+export const DOWNLOAD_LOCATION_DATA = "download_location_data";
+export const CANCEL_LOCATION_DOWNLOAD = "cancel_location_download";
+export const DELETE_LOCATION_DATA = "delete_location_data";
+export const LOCATE_ADDRESSES = "locate_addresses";
+export const OPEN_LOCATION_SOURCE = "open_location_source";
 export const RUN_SPEED_TEST = "run_speed_test";
 export const CANCEL_SPEED_TEST = "cancel_speed_test";
 
@@ -144,6 +150,25 @@ export interface Route {
   /** The last hop is the target. */
   reached: boolean;
   hops: Hop[];
+  /** The address this computer is seen under, once the target was reached. */
+  publicIp: string | null;
+  /** The target's site, an airport's code. */
+  site: string | null;
+}
+
+/** Roughly where an address is (`Place` in location.rs, ADR-078). */
+export interface Place {
+  latitude: number;
+  longitude: number;
+  city: string | null;
+  /** Two letters. */
+  country: string | null;
+}
+
+/** The location data on this computer. */
+export interface LocationStatus {
+  installed: { month: string; bytes: number; outdated: boolean } | null;
+  downloading: { received: number; total: number | null } | null;
 }
 
 export type SpeedProgress = { phase: "latency" } | { phase: "download" | "upload"; speed: number; done: number };
@@ -334,7 +359,31 @@ export function parseRoute(v: unknown): Route {
       const h = new Reader("network step", x);
       return { step: h.num("step"), ip: h.strOrNull("ip"), ms: h.numOrNull("ms") };
     }),
+    publicIp: r.strOrNull("publicIp"),
+    site: r.strOrNull("site"),
   };
+}
+
+export function parseLocationStatus(v: unknown): LocationStatus {
+  const r = new Reader("location data", v);
+  return {
+    installed: r.orNull("installed", (x) => {
+      const i = new Reader("location data", x);
+      return { month: i.str("month"), bytes: i.num("bytes"), outdated: i.bool("outdated") };
+    }),
+    downloading: r.orNull("downloading", (x) => {
+      const d = new Reader("location download", x);
+      return { received: d.num("received"), total: d.numOrNull("total") };
+    }),
+  };
+}
+
+function parsePlace(v: unknown): Place | null {
+  if (v === null) {
+    return null;
+  }
+  const r = new Reader("place", v);
+  return { latitude: r.num("latitude"), longitude: r.num("longitude"), city: r.strOrNull("city"), country: r.strOrNull("country") };
 }
 
 export function parseProgress(v: unknown): SpeedProgress {
@@ -380,6 +429,38 @@ export async function findPublicAddresses(): Promise<PublicAddresses> {
 /** Pings the steps on the way to Cloudflare; only on the user's click. */
 export async function traceRoute(): Promise<Route> {
   return parseRoute(await call(TRACE_NETWORK_ROUTE));
+}
+
+export async function readLocationStatus(): Promise<LocationStatus> {
+  return parseLocationStatus(await call(LOCATION_DATA_STATUS));
+}
+
+/** Downloads DB-IP's data; only on the user's click. Ends with the
+ * download; `readLocationStatus` tells its progress. */
+export async function downloadLocationData(): Promise<void> {
+  await call(DOWNLOAD_LOCATION_DATA);
+}
+
+export async function cancelLocationDownload(): Promise<void> {
+  await call(CANCEL_LOCATION_DOWNLOAD);
+}
+
+export async function deleteLocationData(): Promise<void> {
+  await call(DELETE_LOCATION_DATA);
+}
+
+/** Looks addresses up in the data on this computer, in their order. */
+export async function locateAddresses(addresses: string[]): Promise<(Place | null)[]> {
+  const places = await call(LOCATE_ADDRESSES, { addresses });
+  if (!Array.isArray(places) || places.length !== addresses.length) {
+    throw invalid("places", places);
+  }
+  return places.map(parsePlace);
+}
+
+/** Opens db-ip.com in the browser, which the data's licence asks for. */
+export async function openLocationSource(): Promise<void> {
+  await call(OPEN_LOCATION_SOURCE);
 }
 
 /** Runs a speed test against Cloudflare; only on the user's click. */

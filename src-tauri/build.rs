@@ -183,6 +183,12 @@ fn main() {
             "clear_network_history",
             "find_public_addresses",
             "trace_network_route",
+            "location_data_status",
+            "download_location_data",
+            "cancel_location_download",
+            "delete_location_data",
+            "locate_addresses",
+            "open_location_source",
             "run_speed_test",
             "cancel_speed_test",
         ]));

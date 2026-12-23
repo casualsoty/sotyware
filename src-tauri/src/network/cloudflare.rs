@@ -71,7 +71,7 @@ pub struct Measured {
     pub server: Option<String>,
 }
 
-fn client(local: Option<IpAddr>, https_only: bool) -> Result<reqwest::Client, String> {
+pub(super) fn client(local: Option<IpAddr>, https_only: bool) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .use_preconfigured_tls(crate::account::client::tls_config()?)
         .https_only(https_only)
@@ -104,6 +104,13 @@ fn check(r: &reqwest::Response) -> Result<(), String> {
         429 => Err("the test server refuses more tests for now; try again later".to_owned()),
         s => Err(format!("the test server answered HTTP {s}")),
     }
+}
+
+/// Which of Cloudflare's sites answers for the route's target, and the
+/// address this computer is seen under there; asked of the target itself,
+/// since another address may lead to another site.
+pub async fn edge(base: &str, https_only: bool) -> Result<PublicAddress, String> {
+    trace(&client(None, https_only)?, base).await
 }
 
 async fn trace(client: &reqwest::Client, base: &str) -> Result<PublicAddress, String> {

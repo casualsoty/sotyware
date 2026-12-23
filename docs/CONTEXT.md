@@ -197,7 +197,9 @@ does not work is in [limitations.md](status/limitations.md).
   (Windows, Linux), data used per hour, day and month (counted once a
   minute, `network.sqlite3`), and, only on a click, the public address and
   a speed test, both from Cloudflare, and the route on the network map
-  (computer, router, each step to the internet; Windows and Linux, ADR-077). Nothing syncs, the feature's switch
+  (computer, router, each step to the internet; Windows and Linux, ADR-077),
+  also on a world map down to the city, from location data (DB-IP, 60 MB)
+  the user may download (ADR-078). Nothing syncs, the feature's switch
   included (`features::LOCAL_ONLY`). Run in the app only on a
   Linux virtual display. Feature `network`.
 - **Feedback links** (ADR-049): GitHub issue forms and the privacy notice
@@ -237,7 +239,7 @@ Full map: [repository-map.md](architecture/repository-map.md).
   `tray::unavailable_reason()` (Linux, typed `ksni`/`zbus` errors) may
   select dashboard-only mode; every other error stays fatal. No retries or
   polling.
-- The frontend reaches Rust only through **180 custom commands** (listed in
+- The frontend reaches Rust only through **186 custom commands** (listed in
   [overview.md](architecture/overview.md#components-and-boundaries)), one
   `allow-<command>` permission each, no `dialog:`/`fs:`/`updater:`
   permission and no custom events (progress goes over per-call channels),

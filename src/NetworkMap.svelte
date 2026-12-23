@@ -3,6 +3,7 @@
   import Icon from "./Icon.svelte";
   import { formatMs, traceRoute, type NetworkStatus, type Route } from "./network";
   import { connectionKey, networkMap } from "./networkMap";
+  import NetworkWorldMap from "./NetworkWorldMap.svelte";
 
   // The way from this computer to the internet, step by step (ADR-077).
   // Drawn from what the system knows; the steps after the router only a
@@ -73,6 +74,7 @@
     Tracing finds the steps after your router. It runs only when you click and sends small test messages (pings) towards Cloudflare (1.1.1.1), which
     sees your IP address, as do the steps on the way. The route is not saved.
   </p>
+  <NetworkWorldMap route={current?.route ?? null} />
 </section>
 
 <style>

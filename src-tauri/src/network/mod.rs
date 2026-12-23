@@ -9,14 +9,17 @@
 //! sync too (`features::LOCAL_ONLY`). While the `network` feature runs, one
 //! timer reads the counters once a minute for the history; everything else
 //! is read when the page asks. Only the public addresses, the speed test
-//! (`cloudflare`) and the route to the internet (`route`, ADR-077) contact
-//! anyone, each only on the user's click.
+//! (`cloudflare`), the route to the internet (`route`, ADR-077) and the
+//! download of the location data (`location`, ADR-078) contact anyone, each
+//! only on the user's click.
 
 pub mod cloudflare;
+pub mod location;
 pub mod model;
 pub mod route;
 pub mod system;
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::Duration;
@@ -29,6 +32,7 @@ use crate::cloud::dashboard::{CommandError, ErrorKind};
 use crate::features::StoreError;
 use crate::journal::now_ms;
 use cloudflare::{Progress, PublicAddresses};
+use location::{LocationStatus, Locations, Place, Transfer};
 use model::{Connection, Counters, Hour, HourRow, Interface, Recorder, Share, SpeedTest};
 use route::Route;
 use system::System;
@@ -39,6 +43,8 @@ const RECORD_EVERY: Duration = Duration::from_secs(60);
 const SAVE_EVERY: u32 = 5;
 /// The speed tests kept and shown.
 pub const MAX_SPEED_TESTS: usize = 100;
+/// The addresses located at once: a route's and this computer's.
+const MAX_LOCATED: usize = 64;
 
 /// Where the history and the speed tests are kept.
 pub trait NetworkStore: Send {
@@ -120,6 +126,12 @@ pub struct Network {
     prober: Box<dyn route::Prober>,
     /// Held while a route is traced.
     tracing: Mutex<()>,
+    /// The target's web server, and whether it must be HTTPS.
+    edge: (String, bool),
+    locations: Locations,
+    location_service: (String, bool),
+    /// The running download of the location data.
+    transfer: Mutex<Option<Arc<Transfer>>>,
 }
 
 /// The link the `network` feature turns this on and off through; set once
@@ -135,11 +147,19 @@ fn other(message: impl Into<String>) -> CommandError {
 }
 
 impl Network {
-    pub fn load(store: Result<Box<dyn NetworkStore>, StoreError>) -> Arc<Self> {
-        Arc::new(Self::new(Box::new(system::Native), store))
+    /// `folder`: where the location data is kept.
+    pub fn load(
+        store: Result<Box<dyn NetworkStore>, StoreError>,
+        folder: Result<PathBuf, String>,
+    ) -> Arc<Self> {
+        Arc::new(Self::new(Box::new(system::Native), store, folder))
     }
 
-    fn new(system: Box<dyn System>, store: Result<Box<dyn NetworkStore>, StoreError>) -> Self {
+    fn new(
+        system: Box<dyn System>,
+        store: Result<Box<dyn NetworkStore>, StoreError>,
+        folder: Result<PathBuf, String>,
+    ) -> Self {
         let store = store.map_err(|e| {
             eprintln!("sotyware: the network history is not kept: {e}");
             e.to_string()
@@ -156,6 +176,10 @@ impl Network {
             plan: cloudflare::PLAN,
             prober: Box::new(route::Native),
             tracing: Mutex::default(),
+            edge: (route::EDGE.to_owned(), true),
+            locations: Locations::new(folder),
+            location_service: (location::SERVICE.to_owned(), true),
+            transfer: Mutex::default(),
         }
     }
 
@@ -192,6 +216,7 @@ impl Network {
             t.abort();
         }
         self.cancel_test();
+        self.cancel_location_download();
         if self.enabled.load(Ordering::SeqCst) {
             self.record();
             self.save();
@@ -329,6 +354,86 @@ impl Network {
             self.enabled.load(Ordering::SeqCst)
         })
         .map_err(|e| CommandError::new(ErrorKind::Network, e))
+    }
+
+    /// The traced route with the target's site, once it was reached. A site
+    /// that does not tell is only missing.
+    pub async fn route(self: &Arc<Self>) -> Result<Route, CommandError> {
+        let this = Arc::clone(self);
+        let mut route = blocking(move || this.trace_route()).await?;
+        if route.reached
+            && let Ok(seen) = cloudflare::edge(&self.edge.0, self.edge.1).await
+        {
+            route.public_ip = Some(seen.ip);
+            route.site = seen.server;
+        }
+        Ok(route)
+    }
+
+    pub fn location_status(&self) -> Result<LocationStatus, CommandError> {
+        self.require_enabled()?;
+        Ok(LocationStatus {
+            installed: self
+                .locations
+                .installed(now_ms())
+                .map_err(|e| CommandError::new(ErrorKind::Storage, e))?,
+            downloading: lock(&self.transfer).as_ref().map(|t| t.progress()),
+        })
+    }
+
+    /// Downloads the location data, one download at a time.
+    pub async fn download_locations(&self) -> Result<(), CommandError> {
+        self.require_enabled()?;
+        let transfer = Arc::new(Transfer::default());
+        {
+            let mut slot = lock(&self.transfer);
+            if slot.is_some() {
+                return Err(CommandError::new(
+                    ErrorKind::Busy,
+                    "the location data is already being downloaded",
+                ));
+            }
+            *slot = Some(Arc::clone(&transfer));
+        }
+        let (base, https_only) = &self.location_service;
+        let done = self
+            .locations
+            .download(base, *https_only, now_ms(), &transfer)
+            .await;
+        *lock(&self.transfer) = None;
+        done.map_err(|e| CommandError::new(ErrorKind::Network, e))
+    }
+
+    pub fn cancel_location_download(&self) {
+        if let Some(t) = lock(&self.transfer).as_ref() {
+            t.cancel();
+        }
+    }
+
+    pub fn delete_locations(&self) -> Result<(), CommandError> {
+        self.require_enabled()?;
+        if lock(&self.transfer).is_some() {
+            return Err(CommandError::new(
+                ErrorKind::Busy,
+                "the location data is being downloaded",
+            ));
+        }
+        self.locations
+            .delete()
+            .map_err(|e| CommandError::new(ErrorKind::Storage, e))
+    }
+
+    pub fn locate(&self, addresses: &[String]) -> Result<Vec<Option<Place>>, CommandError> {
+        self.require_enabled()?;
+        if addresses.len() > MAX_LOCATED {
+            return Err(CommandError::new(
+                ErrorKind::InvalidInput,
+                "too many addresses at once",
+            ));
+        }
+        self.locations
+            .locate(addresses)
+            .map_err(|e| CommandError::new(ErrorKind::Storage, e))
     }
 
     /// The history from `from_ms` on, up to now.
@@ -496,12 +601,61 @@ pub async fn find_public_addresses(state: Networks<'_>) -> Result<PublicAddresse
         .map_err(|e| CommandError::new(ErrorKind::Network, e))
 }
 
-/// Pings the routers on the way to Cloudflare; only on the user's click.
-/// Allowed by `allow-trace-network-route`.
+/// Pings the routers on the way to Cloudflare and asks which of its sites
+/// answered; only on the user's click. Allowed by
+/// `allow-trace-network-route`.
 #[tauri::command]
 pub async fn trace_network_route(state: Networks<'_>) -> Result<Route, CommandError> {
+    Arc::clone(&state).route().await
+}
+
+/// Allowed by `allow-location-data-status`.
+#[tauri::command]
+pub async fn location_data_status(state: Networks<'_>) -> Result<LocationStatus, CommandError> {
     let network = Arc::clone(&state);
-    blocking(move || network.trace_route()).await
+    blocking(move || network.location_status()).await
+}
+
+/// Downloads DB-IP's city database (ADR-078); only on the user's click.
+/// Allowed by `allow-download-location-data`.
+#[tauri::command]
+pub async fn download_location_data(state: Networks<'_>) -> Result<(), CommandError> {
+    // A task of its own: it ends properly when the page is gone.
+    let network = Arc::clone(&state);
+    tokio::spawn(async move { network.download_locations().await })
+        .await
+        .map_err(|e| other(e.to_string()))?
+}
+
+/// Allowed by `allow-cancel-location-download`.
+#[tauri::command]
+pub fn cancel_location_download(state: Networks<'_>) {
+    state.cancel_location_download();
+}
+
+/// Allowed by `allow-delete-location-data`.
+#[tauri::command]
+pub async fn delete_location_data(state: Networks<'_>) -> Result<(), CommandError> {
+    let network = Arc::clone(&state);
+    blocking(move || network.delete_locations()).await
+}
+
+/// Opens DB-IP's site in the browser: its licence asks for a link where its
+/// data is shown. Allowed by `allow-open-location-source`.
+#[tauri::command]
+pub async fn open_location_source() -> Result<(), CommandError> {
+    crate::github_page::open_in_browser(location::SOURCE).map_err(other)
+}
+
+/// Looks addresses up in the data on this computer; asks nobody. Allowed by
+/// `allow-locate-addresses`.
+#[tauri::command]
+pub async fn locate_addresses(
+    state: Networks<'_>,
+    addresses: Vec<String>,
+) -> Result<Vec<Option<Place>>, CommandError> {
+    let network = Arc::clone(&state);
+    blocking(move || network.locate(&addresses)).await
 }
 
 /// Allowed by `allow-run-speed-test`.
@@ -608,7 +762,11 @@ mod tests {
     }
 
     fn network(fake: &Fake) -> Network {
-        Network::new(Box::new(fake.clone()), Ok(Box::new(Memory::default())))
+        Network::new(
+            Box::new(fake.clone()),
+            Ok(Box::new(Memory::default())),
+            Err("no folder".to_owned()),
+        )
     }
 
     #[test]
@@ -620,6 +778,8 @@ mod tests {
         assert_eq!(n.traffic().unwrap_err().kind, ErrorKind::InvalidInput);
         assert!(n.connections().is_err() && n.history(0).is_err() && n.clear().is_err());
         assert_eq!(n.trace_route().unwrap_err().kind, ErrorKind::InvalidInput);
+        assert!(n.location_status().is_err() && n.delete_locations().is_err());
+        assert!(n.locate(&[]).is_err());
         n.stop();
         assert_eq!(*lock(&fake.reads), 0);
     }
@@ -653,6 +813,7 @@ mod tests {
         let n = Network::new(
             Box::new(Fake::default()),
             Err(StoreError::new("disk on fire")),
+            Err("no folder".to_owned()),
         );
         n.enabled.store(true, Ordering::SeqCst);
         assert_eq!(n.status().interfaces.len(), 2);
@@ -670,6 +831,48 @@ mod tests {
         assert_eq!(c.total, model::MAX_CONNECTIONS + 1);
         assert_eq!(c.connections.len(), model::MAX_CONNECTIONS);
         assert_eq!(c.connections[0].state, "established");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_reached_route_names_the_site_and_its_addresses_are_located() {
+        let folder = location::tests::Folder::new("network");
+        let mut n = network(&Fake::default());
+        n.locations = Locations::new(Ok(folder.0.clone()));
+        let month = "2026-11";
+        n.location_service = (
+            location::tests::server(month, "DBIP-City-Lite").await,
+            false,
+        );
+        n.edge = (cloudflare::tests::server(StatusCode::OK).await, false);
+        let way = [Some((route::tests::ROUTER, route::Kind::Reached))];
+        n.prober = Box::new(route::tests::Fake::new(&way));
+        n.enabled.store(true, Ordering::SeqCst);
+        let n = Arc::new(n);
+        let r = n.route().await.unwrap();
+        assert_eq!(r.site.as_deref(), Some("CDG"));
+        assert_eq!(r.public_ip.as_deref(), Some("203.0.113.7"));
+
+        // The clock decides the month asked for, so the data is put there.
+        let (base, _) = &n.location_service;
+        let now = location::tests::NOW;
+        n.locations
+            .download(base, false, now, &Transfer::default())
+            .await
+            .unwrap();
+        assert!(n.location_status().unwrap().installed.is_some());
+        let found = n.locate(&["203.0.113.7".to_owned()]).unwrap();
+        assert!(found[0].is_some());
+        let many = vec![String::new(); MAX_LOCATED + 1];
+        assert_eq!(n.locate(&many).unwrap_err().kind, ErrorKind::InvalidInput);
+
+        *lock(&n.transfer) = Some(Arc::default());
+        let busy = n.download_locations().await.unwrap_err();
+        assert_eq!(busy.kind, ErrorKind::Busy);
+        assert_eq!(n.delete_locations().unwrap_err().kind, ErrorKind::Busy);
+        assert!(n.location_status().unwrap().downloading.is_some());
+        *lock(&n.transfer) = None;
+        n.delete_locations().unwrap();
+        assert!(n.location_status().unwrap().installed.is_none());
     }
 
     #[test]

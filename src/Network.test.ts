@@ -32,12 +32,20 @@ import {
   stateLabel,
   today,
   TRACE_NETWORK_ROUTE,
+  CANCEL_LOCATION_DOWNLOAD,
+  DELETE_LOCATION_DATA,
+  DOWNLOAD_LOCATION_DATA,
+  LOCATE_ADDRESSES,
+  LOCATION_DATA_STATUS,
   type Connection,
   type NetworkInterface,
   type SpeedTest,
+  type LocationStatus,
+  type Place,
   type Route,
   type TrafficReading,
 } from "./network";
+import { addressesOf, cityLabels, clampView, copies, distanceKm, fitView, placeRoute, project, SIZE, spotLabels, toPixels, unroll, zoomAt, type WorldMap } from "./worldMap";
 import { hopTitle, networkMap } from "./networkMap";
 
 function card(overrides: Partial<NetworkInterface> = {}): NetworkInterface {
@@ -94,6 +102,8 @@ const speedTest: SpeedTest = {
 const route: Route = {
   target: "1.1.1.1",
   reached: true,
+  publicIp: "198.51.100.9",
+  site: "LHR",
   hops: [
     { step: 1, ip: "192.168.1.1", ms: 1.24 },
     { step: 2, ip: "100.64.0.1", ms: 22.8 },
@@ -104,6 +114,10 @@ const route: Route = {
   ],
 };
 
+const paris: Place = { latitude: 48.86, longitude: 2.35, city: "Paris", country: "FR" };
+const london: Place = { latitude: 51.52, longitude: -0.08, city: "London", country: "GB" };
+
+let locations: LocationStatus;
 let enabled: boolean;
 let calls: { cmd: string; payload: unknown }[];
 let answers: Record<string, () => unknown>;
@@ -121,6 +135,7 @@ const interfaces = (): NetworkInterface[] => [
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   enabled = true;
+  locations = { installed: { month: "2026-12", bytes: 125_000_000, outdated: false }, downloading: null };
   calls = [];
   atMs = 1_000_000;
   received = 5_000_000;
@@ -155,6 +170,8 @@ beforeEach(() => {
     [FIND_PUBLIC_ADDRESSES]: () => ({ ipv4: { ip: "198.51.100.9", country: "FR", server: "CDG" }, ipv6: null }),
     [RUN_SPEED_TEST]: () => speedTest,
     [TRACE_NETWORK_ROUTE]: () => route,
+    [LOCATION_DATA_STATUS]: () => locations,
+    [LOCATE_ADDRESSES]: () => [paris, london],
   };
   mockIPC((cmd, payload) => {
     calls.push({ cmd, payload });
@@ -225,7 +242,7 @@ describe("the Network page", () => {
   it("contacts nobody until asked, for the public address and the speed test", async () => {
     await open();
     await settle(65_000);
-    expect(count(FIND_PUBLIC_ADDRESSES) + count(RUN_SPEED_TEST) + count(TRACE_NETWORK_ROUTE)).toBe(0);
+    expect(count(FIND_PUBLIC_ADDRESSES) + count(RUN_SPEED_TEST) + count(TRACE_NETWORK_ROUTE) + count(DOWNLOAD_LOCATION_DATA)).toBe(0);
     button("Show my public address").click();
     await settle();
     expect(text("[data-network-public]")).toContain("198.51.100.9");
@@ -272,6 +289,81 @@ describe("the Network page", () => {
     expect(text('[data-network-map] [role="alert"]')).toContain("no way to the internet");
     expect(titles()).toEqual(["desk", "Router", "Internet"]);
     expect(button("Trace the route").disabled).toBe(false);
+  });
+
+  /** The background is a chunk of its own, loaded for real. */
+  async function worldLoaded(): Promise<void> {
+    for (let i = 0; i < 100 && document.querySelector(".map") === null; i++) {
+      await new Promise((r) => setImmediate(r));
+      await settle();
+    }
+  }
+  const spots = (): string[] => [...document.querySelectorAll<SVGElement>("[data-spot]")].map((x) => [...x.querySelectorAll("text")].map((t) => t.textContent).join(" "));
+  const land = (): string => document.querySelector(".land")?.getAttribute("transform") ?? "";
+
+  it("puts a traced route on the world map, which zooms and goes back", async () => {
+    await open();
+    await worldLoaded();
+    expect(count(LOCATE_ADDRESSES)).toBe(0);
+    button("Trace the route").click();
+    await settle();
+    // Only public addresses are looked up, and not the target's.
+    expect(calls.find((c) => c.cmd === LOCATE_ADDRESSES)?.payload).toEqual({ addresses: ["198.51.100.9", "203.0.113.1"] });
+    expect(spots()).toEqual(["You Paris, France", "Step 5 London, United Kingdom", "Cloudflare London (LHR)"]);
+    expect(text("[data-missing]")).toBe("Steps 1–2: private addresses, which have no place on a map.Steps 3–4: no answer.");
+    const all = land();
+    document.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.click();
+    await settle();
+    expect(land()).not.toBe(all);
+    const map = document.querySelector<HTMLElement>(".map")!;
+    map.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true }));
+    await settle();
+    expect(land()).toBe(all);
+    // The wheel scrolls the page until the map was clicked.
+    const wheel = (): boolean => map.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, cancelable: true }));
+    expect(wheel()).toBe(true);
+    map.focus();
+    expect(wheel()).toBe(false);
+    await settle();
+    expect(land()).not.toBe(all);
+  });
+
+  it("downloads the location data on a click, with progress, and deletes it", async () => {
+    locations = { installed: null, downloading: null };
+    let finish: () => void = () => undefined;
+    answers[DOWNLOAD_LOCATION_DATA] = () => new Promise<void>((r) => (finish = r));
+    answers[DELETE_LOCATION_DATA] = () => ((locations = { installed: null, downloading: null }), null);
+    await open();
+    expect(document.querySelector(".map")).toBeNull();
+    button("Download location data").click();
+    locations = { installed: null, downloading: { received: 30_000_000, total: 60_000_000 } };
+    await settle(600);
+    expect(text("[data-world-map]")).toContain("30.0 MB of 60.0 MB");
+    button("Cancel").click();
+    await settle();
+    expect(count(CANCEL_LOCATION_DOWNLOAD)).toBe(1);
+    locations = { installed: { month: "2026-11", bytes: 125_000_000, outdated: true }, downloading: null };
+    finish();
+    await settle();
+    await worldLoaded();
+    expect(text("[data-world-map]")).toContain("IP Geolocation by DB-IP, November 2026. Newer data may be out.");
+    button("Update location data");
+    button("Delete location data (125 MB)").click();
+    await settle();
+    expect(document.querySelector(".map")).toBeNull();
+    button("Download location data");
+  });
+
+  it("tells why the location data could not be downloaded", async () => {
+    locations = { installed: null, downloading: null };
+    answers[DOWNLOAD_LOCATION_DATA] = () => {
+      throw { kind: "network", message: "DB-IP's server could not be reached" };
+    };
+    await open();
+    button("Download location data").click();
+    await settle();
+    expect(text('[data-world-map] [role="alert"]')).toContain("could not be reached");
+    button("Download location data");
   });
 
   it("tells why a speed test failed, and nothing when it was cancelled", async () => {
@@ -456,15 +548,15 @@ describe("network rules", () => {
     // Without a connection.
     expect(drawn(null, { ...status, interfaces: [] })).toEqual([["This computer", "ok"], ["Internet", "off"]]);
     // A silent router is still the router, and not counted again.
-    expect(drawn({ target: "1.1.1.1", reached: true, hops: [{ step: 1, ip: null, ms: null }, { step: 2, ip: "1.1.1.1", ms: 9 }] })).toEqual([
+    expect(drawn({ target: "1.1.1.1", reached: true, publicIp: null, site: null, hops: [{ step: 1, ip: null, ms: null }, { step: 2, ip: "1.1.1.1", ms: 9 }] })).toEqual([
       ["This computer", "ok"],
       ["Router", "silent"],
       ["Cloudflare", "ok"],
     ]);
-    expect(drawn({ target: "1.1.1.1", reached: false, hops: [] })).toEqual([["This computer", "ok"], ["Router", "silent"], ["Cloudflare", "off"]]);
+    expect(drawn({ target: "1.1.1.1", reached: false, publicIp: null, site: null, hops: [] })).toEqual([["This computer", "ok"], ["Router", "silent"], ["Cloudflare", "off"]]);
     // Behind a VPN without a gateway, the first silent step counts.
     const vpn = { ...status, interfaces: [card({ kind: "Tunnel", gateways: [] })] };
-    expect(networkMap(vpn, { target: "1.1.1.1", reached: true, hops: [{ step: 1, ip: null, ms: null }, { step: 2, ip: "1.1.1.1", ms: 9 }] }, null)[1]?.detail).toBe("1 step");
+    expect(networkMap(vpn, { target: "1.1.1.1", reached: true, publicIp: null, site: null, hops: [{ step: 1, ip: null, ms: null }, { step: 2, ip: "1.1.1.1", ms: 9 }] }, null)[1]?.detail).toBe("1 step");
     expect(["10.1.2.3", "172.31.0.1", "172.32.0.1", "192.168.0.1", "100.64.0.1", "100.128.0.1"].map(hopTitle)).toEqual([
       "Private network",
       "Private network",
@@ -473,6 +565,62 @@ describe("network rules", () => {
       "Provider's network",
       "Internet router",
     ]);
+  });
+
+  const airports: WorldMap["airports"] = { LHR: ["London", 51.47, -0.46], NRT: ["Narita", 35.77, 140.39] };
+
+  it("places only what can be true", () => {
+    expect(addressesOf(route)).toEqual(["198.51.100.9", "203.0.113.1"]);
+    expect(addressesOf({ ...route, reached: false }).at(-1)).toBe("1.1.1.1");
+    expect(distanceKm(paris, london)).toBeGreaterThan(330);
+    expect(distanceKm(paris, london)).toBeLessThan(350);
+    const at = (p: Place | null, r: Route = route): string[] => {
+      const { spots, missing } = placeRoute(r, new Map([["198.51.100.9", paris], ...(p === null ? [] : [["203.0.113.1", p] as const])]), airports);
+      return [...spots.map((s) => s.title), ...missing];
+    };
+    expect(at(london)).toContain("Step 5");
+    // 27 ms there and back is 2,700 km at most.
+    const sydney: Place = { latitude: -33.87, longitude: 151.21, city: "Sydney", country: "AU" };
+    expect(at(sydney)).toContain("Step 5: answered too fast to be where the location data says.");
+    expect(at(null)).toContain("Step 5: not in the location data.");
+    expect(at(london, { ...route, site: "XXX" })).toContain("Cloudflare did not say which of its sites answered.");
+    // This computer's own place is checked against the site in the same way.
+    const wrong = placeRoute(route, new Map([["198.51.100.9", sydney]]), airports);
+    expect(wrong.spots.map((s) => s.title)).toEqual(["Cloudflare"]);
+    // Steps in a row at one place are one spot.
+    const two = { ...route, hops: route.hops.map((h) => (h.step === 4 ? { step: 4, ip: "203.0.113.2", ms: 26 } : h)) };
+    const both = placeRoute(two, new Map([["203.0.113.1", london], ["203.0.113.2", london]]), airports);
+    expect(both.spots.map((s) => [s.title, s.ms])).toEqual([["Steps 4–5", 26], ["Cloudflare", 24]]);
+  });
+
+  it("moves and zooms the map within the world", () => {
+    const box = { width: 800, height: 400 };
+    expect(project({ latitude: 0, longitude: 0 }).map(Math.round)).toEqual([SIZE / 2, SIZE / 2]);
+    const world = fitView([], box);
+    expect(world.scale).toBeCloseTo(0.04);
+    const near = zoomAt(world, box, 1000, [600, 100]);
+    expect(near.scale).toBe(4);
+    // What was under the pointer still is.
+    const before: [number, number] = [world.x + 200 / world.scale, world.y - 100 / world.scale];
+    expect(toPixels(near, box, before).map(Math.round)).toEqual([600, 100]);
+    expect(zoomAt(near, box, 0, [0, 0]).scale).toBeCloseTo(0.04);
+    expect(clampView({ x: 0, y: -5000, scale: 1 }, box).y).toBe(200);
+    // Tokyo to San Francisco goes over the map's edge, not across it.
+    const [tokyo, california] = unroll([{ latitude: 35.7, longitude: 139.7 }, { latitude: 37.8, longitude: -122.4 }]);
+    expect(california![0]).toBeGreaterThan(SIZE);
+    expect(california![0] - tokyo![0]).toBeLessThan(SIZE / 2);
+    expect(copies({ x: SIZE, y: SIZE / 2, scale: 1 }, box)).toEqual([0, 1]);
+    // Labels of spots side by side do not cover each other.
+    const { spots } = placeRoute(route, new Map([["198.51.100.9", paris], ["203.0.113.1", london]]), airports);
+    const labels = spotLabels(spots, [[100, 300], [400, 100], [408, 103]], box);
+    expect(labels.map((l) => l?.anchor)).toEqual(["start", "end", "start"]);
+    expect(spotLabels(spots, [[100, 300], [400, 100], [408, 103]], { width: 60, height: 40 })).toEqual([null, null, null]);
+    // The larger city is named where two are too close.
+    const cities: WorldMap["cities"] = [["Paris", 48.86, 2.35, 0], ["Versailles", 48.8, 2.13, 6]];
+    const names = (scale: number): string[] => cityLabels(cities, { x: project(paris)[0], y: project(paris)[1], scale }, box).map((l) => l.text);
+    expect(names(0.05)).toEqual(["Paris"]);
+    expect(names(0.7)).toEqual(["Paris"]);
+    expect(names(4)).toEqual(["Paris", "Versailles"]);
   });
 
   it("refuses answers of another shape", () => {

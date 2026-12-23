@@ -4425,3 +4425,35 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   one could run it: the map is drawn there, the trace says why not).
 - **Consequences:** one more command (180); `libc`, already in the tree, is
   a direct dependency on Linux, for the one message `rustix` does not know.
+
+## ADR-078: The world map places the route with data on this computer, down to the city
+
+- **Status:** accepted, 2026-12-23. Changes one point of ADR-077: a step's
+  place may now be shown.
+- **Context:** the maintainer asked for a real map to zoom into, to see
+  which houses and antennas the network goes through. No such data exists:
+  a trace gives addresses, and an address tells a city at best. They chose
+  a city-level map with location data as an optional download.
+- **Decision:**
+  - *Data:* DB-IP's free city database (CC BY 4.0, monthly, 59 MB,
+    unpacked 125 MB), downloaded only on the user's click and looked up in
+    Rust. The page links to db-ip.com, as the licence asks.
+  - *The route's end:* `1.1.1.1` is announced from hundreds of cities (the
+    database says Sydney), so its own web server is asked which site
+    answered; airport codes come with the background.
+  - *Honesty:* every place has a circle for how far off it may be, zooming
+    stops at a city's surroundings, places the response time rules out are
+    left out, and the steps without a place are listed with the reason.
+  - *Background:* outlines, cities and airports from Natural Earth and
+    OurAirports (public domain), built into the app (290 kB compressed),
+    drawn as SVG.
+- **Rejected:** a lookup service (tells it the route); MaxMind's GeoLite2
+  (needs an account and key); the data in the installer (60 MB for
+  everyone, old within a month); map tiles or a map library (loads from
+  others while zooming, streets that suggest exactness; the few pieces of
+  geometry are in `worldMap.ts`); memory-mapping the file (unsafe, for a
+  lookup that takes 0.1 s without).
+- **Consequences:** six more commands (186); a new dependency, `maxminddb`
+  with `ipnetwork`; `flate2`, already in the tree, is a direct one. If
+  DB-IP moves its files, the download fails with a message and a map
+  already downloaded keeps working.

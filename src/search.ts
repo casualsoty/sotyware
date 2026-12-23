@@ -73,7 +73,7 @@ export const PLACES: readonly SearchEntry[] = [
   { id: "snapshots", title: "Snapshots & backups", where: "Cloud Storage", icon: "snapshot", keywords: "bucket snapshot", target: { section: "cloud-storage", bucketTab: "snapshots" } },
 
   { id: "network-live", title: "Speed now", where: "Network", icon: "network", keywords: "live download upload", target: { section: "network", anchor: "network-live" } },
-  { id: "network-map", title: "Network map", where: "Network", icon: "router", keywords: "route trace traceroute ping steps hops router", target: { section: "network", anchor: "network-map" } },
+  { id: "network-map", title: "Network map", where: "Network", icon: "router", keywords: "route trace traceroute ping steps hops router world location city", target: { section: "network", anchor: "network-map" } },
   { id: "network-speed", title: "Speed test", where: "Network", icon: "network", keywords: "internet bandwidth latency cloudflare", target: { section: "network", anchor: "network-speed" } },
   { id: "network-usage", title: "Data used", where: "Network", icon: "usage", keywords: "traffic history month day usage", target: { section: "network", anchor: "network-usage" } },
   { id: "network-connections", title: "Connections", where: "Network", icon: "link", keywords: "programs ports", target: { section: "network", anchor: "network-connections" } },

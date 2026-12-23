@@ -11,6 +11,8 @@ use serde::Serialize;
 /// Where the route leads: Cloudflare's public DNS server, near everyone,
 /// at the company the rest of the page asks too (ADR-076).
 pub const TARGET: Ipv4Addr = Ipv4Addr::new(1, 1, 1, 1);
+/// The target as a web server, which tells its site (`cloudflare::edge`).
+pub const EDGE: &str = "https://1.1.1.1";
 /// The longest route followed.
 const MAX_STEPS: u8 = 32;
 /// How many steps are asked at once.
@@ -63,6 +65,10 @@ pub struct Route {
     /// last one.
     pub reached: bool,
     pub hops: Vec<Hop>,
+    /// The address this computer is seen under (ADR-078).
+    pub public_ip: Option<String>,
+    /// The target's site: an airport's code, such as `CDG`.
+    pub site: Option<String>,
 }
 
 /// Follows the route until the target answers, a router refuses, or
@@ -120,6 +126,8 @@ pub fn trace(
         target: TARGET.to_string(),
         reached,
         hops,
+        public_ip: None,
+        site: None,
     })
 }
 
@@ -523,12 +531,15 @@ pub mod tests {
                 ip: None,
                 ms: None,
             }],
+            public_ip: None,
+            site: Some("CDG".into()),
         };
         assert_eq!(
             serde_json::to_value(r).unwrap(),
             serde_json::json!({
                 "target": "1.1.1.1", "reached": false,
                 "hops": [{ "step": 1, "ip": null, "ms": null }],
+                "publicIp": null, "site": "CDG",
             })
         );
     }

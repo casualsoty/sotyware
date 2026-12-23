@@ -1605,6 +1605,14 @@ server only; no real provider was asked.
   network are not shown. None on macOS, nor on a Linux whose
   `net.ipv4.ping_group_range` leaves the user out. The Windows code has
   only been compiled.
+- **The world map** (ADR-078) is right to a city at best. The data is an
+  estimate: a step may be shown in the wrong city or at its owner's head
+  office, and only places its response time rules out are left out.
+  Private and silent steps have no place. The lines are not cables:
+  buildings, antennas and cables are in no data there is. A step placed
+  wrongly nearby cannot be told from a right one. The download is checked
+  by HTTPS, its size and its format only: DB-IP signs nothing. Needs
+  125 MB on disk, twice that for a moment while updating.
 - **The speed test** measures the way to Cloudflare's nearest server, at
   most for 10 s and 1 GB each way, and depends on an address Cloudflare
   does not document; it may refuse many tests in a row. Latency is that of

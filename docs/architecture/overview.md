@@ -79,7 +79,7 @@ chosen once at startup ([lifecycle.md](lifecycle.md#operating-modes)).
 
 Boundaries that hold today:
 
-- **Frontend ↔ Rust.** The frontend reaches Rust through 180 custom commands
+- **Frontend ↔ Rust.** The frontend reaches Rust through 186 custom commands
   and Tauri's window API. The commands are `operating_mode` (read-only, returns
   `"tray"` or `"dashboard-only"`), `list_features` (read-only),
   `set_feature_enabled` (switches one feature through the registry's lifecycle
@@ -179,12 +179,16 @@ Boundaries that hold today:
   changed meanwhile; [calendar.md](calendar.md#commands)), and the three
   volume mixer commands of ADR-066: `volume_mixer` (the output's and each
   program's volume), `set_mixer_level` and `set_mixer_muted` (one channel,
-  0–100 %; [features.md](features.md#volume-mixer)), and the nine Network
-  commands of ADR-076 and ADR-077: `network_status`, `network_traffic`,
+  0–100 %; [features.md](features.md#volume-mixer)), and the fifteen Network
+  commands of ADR-076 to ADR-078: `network_status`, `network_traffic`,
   `network_connections`, `network_history` (all read only this computer),
   `clear_network_history`, `find_public_addresses`, `run_speed_test` (both
   ask Cloudflare, on the user's click), `cancel_speed_test` and
-  `trace_network_route` (pings the way to Cloudflare, on the user's click)
+  `trace_network_route` (pings the way to Cloudflare, on the user's click),
+  `location_data_status`, `download_location_data` (from DB-IP, on the
+  user's click), `cancel_location_download`, `delete_location_data`,
+  `locate_addresses` (in that data, asking nobody) and
+  `open_location_source` (DB-IP's site in the browser)
   ([features.md](features.md#network));
   none returns a stored credential (a share link carries the access key
   id, never the secret), none accepts a local path, and only the folder

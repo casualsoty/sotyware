@@ -49,7 +49,8 @@ The app connects to other parties' servers only to do what you asked:
 | GitHub (`github.com` and its download servers) | checks for updates, if the "update-check" feature is on, and downloads of an update you chose to install | your IP address and an ordinary download request, under GitHub's privacy policy. No identifier of your installation is sent |
 | Google (`oauth2.googleapis.com`, `www.googleapis.com`; `accounts.google.com` in your web browser) | only if you link your Google Calendar on the Overview page: when you link it, while the Overview shows your events, and when you add, change or delete an event there | Google's sign-in opens in your browser and you choose what to allow there. sotyware asks only for the list of your calendars and their events (read and change), not your Google profile, mail or contacts. Google sees your IP address, your Google account and these requests, under Google's privacy policy; sotyware sends them directly, never through us. The link (a token from Google) is kept in your operating system's credential store; unlinking asks Google to end it |
 | Cloudflare (`speed.cloudflare.com`) | only when you click **Show my public address** (or **Check again**) or **Run speed test** on the Network page | your IP address and an ordinary request, or the test's data (meaningless bytes), under Cloudflare's privacy policy. No identifier of you or your installation is sent; the address is shown and not saved, a test's result is kept on your computer only |
-| Cloudflare (`1.1.1.1`) and the routers on the way to it | only when you click **Trace the route** (or **Trace again**) on the Network page | your IP address and small test messages (pings) without content. No identifier of you or your installation is sent; the route is shown and not saved |
+| Cloudflare (`1.1.1.1`) and the routers on the way to it | only when you click **Trace the route** (or **Trace again**) on the Network page | your IP address and small test messages (pings) without content; Cloudflare also an ordinary request, which it answers with your public address and the city it answered from. No identifier of you or your installation is sent; the route is shown and not saved |
+| DB-IP (`download.db-ip.com`; `db-ip.com` in your web browser) | only when you click **Download location data** (or **Update location data**) on the Network page, or the link to DB-IP there | your IP address and an ordinary download request, under DB-IP's privacy policy. The steps of your route are located on your computer with that data and never sent to anyone |
 | GitHub, in your web browser | when you click **Send feedback** or **Report a bug** in Settings › About & updates | the app only opens a page in your browser to write a GitHub issue, with sotyware's version and your operating system (for example "Windows, x86_64") filled in for a bug. Nothing is sent until you submit the issue yourself, with your GitHub account; **issues are public**, so do not put personal information, storage keys or file names you want to keep private in them |
 
 ## The sotyware account service
@@ -224,7 +225,8 @@ anyone who does not turn it on.
    link stays on the computer where you made it.
 
 Last changed: 2026-12-23, to list the pings the Network page sends when
-you ask it to trace the route to the internet. Before that: 2026-12-22, to list the Network page's history among what
+you ask it to trace the route to the internet, and DB-IP among the parties
+the app connects to when you download location data there. Before that: 2026-12-22, to list the Network page's history among what
 stays on your computer (it never syncs) and Cloudflare among the parties
 the app connects to when you ask for your public address or a speed test
 there. Before that: 2026-12-16, to call the currency Coins instead of gold

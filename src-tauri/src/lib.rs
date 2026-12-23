@@ -638,6 +638,12 @@ pub fn run() {
             network::clear_network_history,
             network::find_public_addresses,
             network::trace_network_route,
+            network::location_data_status,
+            network::download_location_data,
+            network::cancel_location_download,
+            network::delete_location_data,
+            network::locate_addresses,
+            network::open_location_source,
             network::run_speed_test,
             network::cancel_speed_test,
         ])
@@ -1073,7 +1079,10 @@ pub fn run() {
     // The Network page (ADR-076): its history in its own database, on this
     // computer only: unlike the others, no setting source for the account.
     // The `network` feature starts and stops the counting through this link.
-    let network = network::Network::load(storage::open_network_store(clone_dir(&data_dir)));
+    let network = network::Network::load(
+        storage::open_network_store(clone_dir(&data_dir)),
+        clone_dir(&data_dir).map_err(|e| e.to_string()),
+    );
     let _ = network::LINK.set(Arc::clone(&network));
     app.manage(network);
     app.manage(notes);
@@ -1785,6 +1794,12 @@ mod tests {
                 "allow-clear-network-history",
                 "allow-find-public-addresses",
                 "allow-trace-network-route",
+                "allow-location-data-status",
+                "allow-download-location-data",
+                "allow-cancel-location-download",
+                "allow-delete-location-data",
+                "allow-locate-addresses",
+                "allow-open-location-source",
                 "allow-run-speed-test",
                 "allow-cancel-speed-test",
                 "core:window:allow-set-theme",
