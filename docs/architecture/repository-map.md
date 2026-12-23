@@ -109,7 +109,8 @@ Where things are. Generated and ignored paths are listed in
 │   ├── Gw2BackupForm.svelte  The Guild Wars 2 backup's form on the Backups page (ADR-065): the game's folders Rust found, the parts to keep, "when the game closes", destination and retention
 │   ├── Account.svelte        The Account section (ADR-032): sign in, create, verify, reset; set up sync with the recovery key shown once and retyped; unlock by recovery key or approval with a fingerprint; sync, conflicts, devices, requests, revoke, rotate, password, delete
 │   ├── Account.test.ts       Tests of the Account section (mocked account commands)
-│   ├── account.ts            Typed wrappers for the 22 account commands
+│   ├── AccountServer.svelte  Its Server card (ADR-080): connect to a server of your own, update it
+│   ├── account.ts            Typed wrappers for the 25 account commands
 │   ├── Updates.svelte        The Overview's Updates panel (ADR-033): version, check, Update now / Later, progress, Cancel, verification and failure messages
 │   ├── Updates.test.ts       Its tests (mocked update commands and channels)
 │   ├── updates.ts            Typed wrappers for the five update commands; validates responses and events
@@ -136,12 +137,16 @@ Where things are. Generated and ignored paths are listed in
 │   └── features.ts           Typed wrappers for list_features / set_feature_enabled; validates responses
 ├── package.json              npm scripts and JS dependencies
 ├── server/                   The account and sync service (ADR-032), its own crate and Cargo.lock; operations: docs/development/server.md, first deployment: docs/development/server-setup.md
-│   ├── src/main.rs           sotyware-server: serve, backup <file>, restore <file>, send-test-mail <address>, outbox (development)
+│   ├── src/main.rs           sotyware-server: serve, supervise, health, fingerprint, version, backup <file>, restore <file or ->, send-test-mail <address>, outbox (development)
 │   ├── src/mail.rs           Delivery of the outbox through an SMTP relay (SmtpConfig from SOTYWARE_SMTP_*, Mailer, retries; ADR-044)
 │   ├── src/lib.rs            AppState, Config (token lifetimes, Argon2 cost, proxy trust)
 │   ├── src/api.rs            The /v1 HTTP API (axum): accounts, sessions, devices, enrollments, recovery wrap, vault, audit events, health
 │   ├── src/db.rs             SQLite schema (append-only MIGRATIONS), queries, online backup and checked restore
 │   ├── src/security.rs       Argon2id, random tokens/codes/ids, SHA-256 storage of secrets, constant-time comparison, rate limits, lockout
+│   ├── src/serve.rs, src/tls.rs  Listening and stopping; its own certificate, fingerprint and TLS (ADR-080)
+│   ├── src/release.rs, src/supervise.rs  Releases sent by the app: verified, installed, run on trial, rolled back (ADR-080)
+│   ├── tests/nas.rs          Tests of the above with the real binary (Unix)
+│   ├── nas/                  The image for a NAS: Dockerfile, compose.yaml, build.sh (also the release's files), test.sh (ci.yml)
 │   ├── ops/sotyware-backup   Hourly backup script for the VM (ADR-047): online backup, age encryption, SigV4 PUT to Backblaze B2 through curl, ETag check, local pruning, monitor ping; ops/sotyware-backup.service and .timer: its systemd units
 │   ├── ops/sotyware-deploy   Installs the service binary release.yml sends over SSH (ADR-061): checks, backup, database copy, install, /healthz, rollback; ops/sotyware-deploy.test.sh: its self-test in a disposable container (ci.yml)
 │   ├── ops/sotyware-uptime   The outside check uptime.yml runs (ADR-070): /healthz with the database ok and the certificate valid 14 more days, three tries, healthchecks.io ping; ops/sotyware-uptime.test.sh: its self-test with stubs (ci.yml)
@@ -221,7 +226,7 @@ Where things are. Generated and ignored paths are listed in
 │       ├── storage/notes.rs  SqliteNotesStore: notes.sqlite3 (ADR-052), NOTES_MIGRATIONS: notes, the settings and state documents + tests
 │       ├── folder_sync/      Folder sync (ADR-043, docs/architecture/folder-sync.md): mod.rs (FolderSyncs service, live status, subscriptions, choosing folders, the 16 commands), model.rs (paths and names, exclusions, the decision table, conflict names, deletion guard, retries; pure), scan.rs (walk, stamps, hashes, marker, .sotyware-sync staging and trash, free space), engine.rs (one sync's task: passes, listing, planning cycles, actions with live checks), watch.rs (notify watcher, desktop), migrate.rs (moving a sync folder: renames, verified copies), tests.rs (end to end against the in-process servers)
 │       ├── journal.rs        The operation journal (ADR-030): Journal, JournalLink, JournalStore trait, startup cleanup of sotyware's own recorded temporary files + tests
-│       ├── account/          sotyware accounts and encrypted sync (ADR-032): mod.rs (AccountService, StateStore, the 22 commands), crypto.rs (envelopes, wraps, sealed boxes, recovery key, key proof, fingerprint, sync item chunks), vault.rs (vault document and its formats, record kinds, three-way merge), items.rs (sync items of notes and macros, ADR-056: blobs, `ItemSource`, `NoteItems`, `MacroItems`), settings.rs (synced settings, ADR-058: `SettingSource` and one source per kind), client.rs (HTTPS client, ring TLS), tests.rs (end to end with the service in process and several device profiles)
+│       ├── account/          sotyware accounts and encrypted sync (ADR-032): mod.rs (AccountService, StateStore, OwnServer, the 25 commands), crypto.rs (envelopes, wraps, sealed boxes, recovery key, key proof, fingerprint, sync item chunks), vault.rs (vault document and its formats, record kinds, three-way merge), items.rs (sync items of notes and macros, ADR-056: blobs, `ItemSource`, `NoteItems`, `MacroItems`), settings.rs (synced settings, ADR-058: `SettingSource` and one source per kind), client.rs (HTTPS client, ring TLS), tests.rs (end to end with the service in process and several device profiles)
 │       ├── backup/           Backups (ADR-031): mod.rs (Backups service, BackupStore trait, scheduler, unattended runs, the commands), model.rs (manifest format, folder sources and presets (ADR-065), plan, change check, retention, health; pure), engine.rs (run from a bucket or from folders on this computer, verify, prune, restore), tests.rs (disaster-recovery tests against two in-process servers, incl. the Python recovery tool and a backup of folders)
 │       ├── mixer/            Volume mixer (ADR-066): mod.rs (VolumeMixer service, the AudioBackend trait, the 3 commands), model.rs (channel ids, levels, one channel per program; pure), wasapi.rs (Windows: Core Audio), pulse.rs (Linux: pactl's JSON with PulseAudio or PipeWire), pipewire.rs (Linux without pactl: pw-dump's JSON and wpctl, ADR-068) + tests
 │       ├── network/          The Network page's Rust side (ADR-076): mod.rs (Network service, the NetworkStore trait, the history's timer, the 15 commands), model.rs (interfaces, counters, traffic per hour, connections, parsing; pure), system.rs (netdev, /proc on Linux, IP Helper on Windows), cloudflare.rs (public addresses, speed test), route.rs (the route to the internet by pings, ADR-077), location.rs (DB-IP's city database: download, lookup, ADR-078) + tests

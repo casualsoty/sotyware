@@ -125,6 +125,20 @@ and the [journal](../status/journal.md), not here.
   of notes and macros, ADR-056). It could also present a malicious new-device
   enrollment request; the fingerprint comparison is the control.
 
+### The service on a NAS at home (ADR-080)
+
+- *Someone on the home network* can reach the port. Controls: TLS with a
+  pinned certificate (another machine at that address is refused), the
+  service's rate limits and lockout, no other port.
+- *A stolen administrator password* cannot run code on the NAS: a package
+  needs the release key's signature and a newer version. *A compromised
+  release key* can, as it can on every computer; the container then limits it
+  to `/data` and the network (not root, no capabilities, read-only).
+- *Residual:* whoever controls the NAS has what the operator of the service
+  has (above). The certificate's private key is in the volume. A fingerprint
+  copied from anywhere but the NAS's log proves nothing. Nobody but the user
+  watches the server or its disk.
+
 ### Compromised cloud provider account or key
 
 - *Controls:* backups go to a separate destination, ideally another provider

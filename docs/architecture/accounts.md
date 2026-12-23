@@ -333,6 +333,27 @@ device, the vault cannot be decrypted by anyone, including the operator. The
 storage data is unaffected: re-create provider keys in the provider's
 console and add the accounts again.
 
+## A server of your own
+
+ADR-080; setup: [nas-server.md](../user/nas-server.md). **Account** ›
+**Server** points this computer at another server than
+`PRODUCTION_SERVER`: an address (port 8788 unless given; 443 without a
+fingerprint) and the SHA-256 fingerprint of its certificate, kept in
+`account.sqlite3` (`account_server`), per computer, never synced. With a
+fingerprint, that exact certificate is the only one accepted (the handshake's
+signature is still checked); without one, the system's authorities decide.
+The server must answer `/healthz` before it is saved. The session stays, so
+a server restored from the old one's database goes on where that one stopped.
+A server that does not know the session is not saved: sign out first, then
+connect and sign in there.
+
+- `GET /v1/server` (signed in): its version, whether this account is the
+  administrator and whether it can be updated.
+- `POST /v1/server/update` (the administrator only): the release's manifest,
+  its signature and the package. The server verifies all three with the
+  release key, refuses anything not newer than itself, installs it beside the
+  running one and restarts ([server.md](../development/server.md#on-a-nas)).
+
 ## Tokens and sessions
 
 Opaque 256-bit random tokens, base64url; the service stores SHA-256 hashes

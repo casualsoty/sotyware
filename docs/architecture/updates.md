@@ -175,6 +175,14 @@ in the release jobs. A fixture made by the real
 Tauri CLI for all seven platforms (`scripts/fixtures/update-github/`, key
 deleted) is verified by both the script's and the Rust tests.
 
+## The server's updates
+
+`linux-x86_64-server` is the account service for a NAS (ADR-080), not an
+installation of the app: the app never installs it but sends it, on the
+administrator's click, to the server it is connected to
+(`server_release`, `server_package`;
+[accounts.md](accounts.md#a-server-of-your-own)).
+
 ## Keys and configuration
 
 - **Release key:** `src-tauri/update-key.pub` holds the public half (the

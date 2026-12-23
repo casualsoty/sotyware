@@ -268,6 +268,14 @@ gh api repos/casualsoty/sotyware/actions/permissions
 gh api repos/casualsoty/sotyware/environments --jq '.environments[] | {name, protection_rules, deployment_branch_policy}'
 ```
 
+### The server for a NAS
+
+The job `server-package` runs `server/nas/build.sh` (ADR-080). The release
+gets `sotyware-server_<version>_docker_amd64.tar.gz` (the image to import),
+`sotyware-server_compose.yaml` and `sotyware-server_<version>_linux_x86_64`,
+the package the app sends to a server, signed and listed in `latest.json` as
+`linux-x86_64-server`.
+
 ### Publishing a release
 
 Claude Code sessions can follow these steps with the `/release X.Y.Z` skill
@@ -458,6 +466,7 @@ with secrets or a write token next to code from a fork.
 | `APPLE_API_ISSUER`, `APPLE_API_KEY_ID`, `APPLE_API_KEY` | secrets, environment **`macos-signing`** | `macos.yml` package job, notarization step | for Mac packages |
 | `SOTYWARE_DEPLOY_SSH_KEY`, `SOTYWARE_DEPLOY_KNOWN_HOSTS` | secrets, environment **`server-deploy`** | `release.yml` server job, its install step | yes ([server-setup.md](server-setup.md#15-deploy-from-github-on-each-release)) |
 | `SOTYWARE_DEPLOY_TARGET` | variable, environment **`server-deploy`** | the same step | yes (`sotyware-deploy@<VM address>`) |
+| `SOTYWARE_SERVER_ON_VM` | variable, repository | `release.yml` server and publish jobs, `uptime.yml` | no; `false` once the service left the VM ([server-setup.md](server-setup.md#17-move-the-service-to-a-nas)): no deploy to it, no uptime check |
 | `SOTYWARE_ALLOW_UNSIGNED_WINDOWS` | variable, repository | `release.yml` prepare and publish | `true` while no Authenticode certificate exists |
 | `GITHUB_TOKEN` | automatic, per job | read-only in every job; `contents: write` only in the publish job, given to the steps that call `gh` | — |
 

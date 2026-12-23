@@ -665,3 +665,53 @@ minutes (ADR-070): `/healthz`, its database, and a certificate valid for
 
 To check by hand from any computer: `bash server/ops/sotyware-uptime
 https://accounts.example.com`.
+
+## 17. Move the service to a NAS
+
+Once the NAS is set up (ADR-080). **Not done yet, and not rehearsed on a
+NAS.** Before starting:
+
+- A release with the server package must be installed on every computer, and
+  the server on the NAS must have the same version as the VM's or a newer
+  one (an older one refuses the newer database).
+- **Other people's accounts:** they cannot reach a NAS at home and would
+  stop syncing. Check who uses the service, tell them, and decide whether the
+  VM stays on for them.
+- [privacy.md](../user/privacy.md) names the VM's host, its backups and
+  Brevo; it must change with the move.
+
+1. Set the NAS up as in [nas-server.md](../user/nas-server.md#set-it-up),
+   steps 1 to 5, then stop the project.
+2. On the VM, stop the service, so that no session changes after the copy
+   (a refresh token used twice ends its session), and take the copy. The
+   service's user writes it into its own data folder:
+
+   ```bash
+   sudo systemctl stop sotyware-server
+   sudo -u sotyware env SOTYWARE_SERVER_DB=/var/lib/sotyware/server.sqlite3 /usr/local/bin/sotyware-server backup /var/lib/sotyware/move.sqlite3
+   ```
+
+3. Bring the file to the NAS over SSH, by way of a computer you trust: it
+   holds email addresses and password hashes. In the project's folder on the
+   NAS, with the project stopped:
+
+   ```bash
+   sudo docker compose run --rm -T server restore - < move.sqlite3
+   ```
+
+4. Start the project. On each computer: **Account** › **Server** › **Use my
+   own server…**. It stays signed in. Press **Sync now** and check a change
+   from one computer on the other.
+5. Only then turn off what belongs to the VM:
+
+   ```bash
+   gh variable set SOTYWARE_SERVER_ON_VM --repo casualsoty/sotyware --body false
+   ```
+
+   Releases then no longer deploy to the VM and `uptime.yml` no longer checks
+   it. Pause the healthchecks.io checks of the uptime (ADR-070) and the
+   backup (ADR-047).
+6. Delete every `move.sqlite3`. Keep the stopped VM and its last backups for
+   some weeks. **To go back:** start the service on the VM, choose **Use
+   sotyware's service** in the app and set the variable to `true`. Computers
+   that synced with the NAS meanwhile may have to sign in again.

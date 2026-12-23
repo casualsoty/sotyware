@@ -89,6 +89,19 @@ platform may be called supported is below. Scope and procedures:
    look at it in WebView2 at 150 % and on several monitors (see
    [Desktop UX](#desktop-ux-usage-snapshots-accounts-after-adr-040-to-adr-042) 1).
 
+## The account service on the maintainer's NAS (after ADR-080)
+
+1. Publish a release that carries the server's files.
+2. Set it up on the UGREEN DXP2800 and correct
+   [nas-server.md](../user/nas-server.md) where UGOS differs.
+3. Move the service ([server-setup.md](../development/server-setup.md#17-move-the-service-to-a-nas)),
+   after deciding about other people's accounts and changing the privacy
+   notice.
+4. Update it once from the app with the release after that.
+5. Off-site, encrypted backups from the NAS.
+6. Later, if wanted: reachable from outside (a public name and certificate;
+   the app already accepts a server without a fingerprint).
+
 ## Desktop UX, usage, snapshots, accounts (after ADR-040 to ADR-042)
 
 1. `tests/desktop/windows.ps1` with its title-bar and placement checks:

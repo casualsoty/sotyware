@@ -4478,3 +4478,43 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   Windows tells only file by file and which differs by a few kB a file.
 - **Consequences:** one more command (187). The shared webview runtime
   (WebView2, WebKitGTK) is part of the system and not counted.
+
+## ADR-080: The account service can run on a NAS at home: one container, a pinned certificate, updates sent by the app
+
+- **Status:** accepted, 2026-12-23. Not run on a NAS yet.
+- **Context:** the maintainer will move the account service from the VM
+  (ADR-045) to a UGREEN DXP2800 (Intel, Docker), reachable on the home
+  network only for now. GitHub then cannot deploy it (ADR-061), so the app
+  must be able to update it. Setup must be easy and still safe.
+- **Decision:**
+  - *One container* (`server/nas/`): a static binary in a distroless image,
+    not root, read-only but for the volume `/data`, no capabilities, no
+    Docker socket. The image is a file of the release, imported once.
+  - *TLS without a domain:* the server makes its own certificate on first
+    start and logs its SHA-256 fingerprint; the user copies it into the app,
+    which then accepts that certificate and no other, whatever the address.
+    An empty fingerprint means a public certificate checked as usual, for
+    the day the server gets a public name.
+  - *Updates:* each release carries the server for Linux x86_64 as one more
+    platform in the signed manifest (ADR-033). The app verifies it and sends
+    manifest, signature and package; the server verifies them again with the
+    key compiled into it, takes only newer versions, and only from the
+    account named in `SOTYWARE_SERVER_ADMIN_EMAIL`. Being signed in is
+    therefore not enough to run code on the NAS: the release key is needed.
+  - *`supervise`*, the container's first process, runs the newest installed
+    release: database copied before, one minute on trial, else the old
+    binary and the old database come back and that release is not tried again.
+  - *One version:* the server reports the app's version, so the app can tell
+    whether it is behind.
+  - *After the move* the repository variable `SOTYWARE_SERVER_ON_VM=false`
+    turns off the VM's deploy job and the uptime check.
+- **Rejected:** a public name for a private address with Let's Encrypt over
+  DNS (a DNS provider's key on the NAS, blocked by routers' rebinding
+  protection); plain `http` on the LAN (passwords readable there); trusting
+  the first certificate seen; a proxy container (two things to set up);
+  Watchtower or the Docker socket (root on the NAS); pulling from a registry
+  (the NAS would trust the registry rather than the release key).
+- **Consequences:** three more commands (190); new dependencies of the
+  service: `rustls`, `tokio-rustls`, `rcgen`, `minisign-verify`, `semver`.
+  The image's own base is replaced only by importing a new image. Off-site
+  backups (ADR-047) do not run on the NAS yet.

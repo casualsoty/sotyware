@@ -50,7 +50,8 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   a volume mixer for the output's and each program's volume (ADR-066),
   and the Network page, whose data never syncs (ADR-076), with a map of
   the way to the internet (ADR-077), also on a world map from location data
-  the user may download (ADR-078).
+  the user may download (ADR-078), and the account service on a NAS at home
+  (ADR-080; never run on a real one, production is still the VM).
   One line per feature, with links:
   [docs/CONTEXT.md](docs/CONTEXT.md#what-works-today). No other product
   features exist yet. What was tested where:
@@ -102,6 +103,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
 | Network page / interface / network card | the built-in feature `network` and its page (ADR-076) / one network interface as the system lists it / a physical one, the only kind whose traffic counts towards the total and the history |
 | network map / route / step | the Network page's drawing of the way from this computer to the internet (ADR-077) / what a trace found on the user's click / one router on it, or the target (`Hop`) |
 | location data / site | DB-IP's city database, downloaded on the user's click, `network-locations-<month>.mmdb` (ADR-078) / the one of Cloudflare's data centres that answered a trace, named by an airport's code |
+| own server / fingerprint / administrator | an account service the user runs, chosen per computer under Account › Server (ADR-080) / the SHA-256 of its certificate, the only one the app then accepts / the one account that may update it |
 | update manifest / version floor | `sotyware-update.json`, the minisign-signed description of a release (version, channel, per-platform installer URL, signature and SHA-256) / the highest version a verified manifest ever offered this installation; anything lower is refused as a replay (ADR-033) |
 
 Use these words consistently in code, UI, commits and docs. Docs use British
@@ -170,7 +172,7 @@ Declared ranges are in the manifests; resolved versions are from the lockfiles
 | `http` (dev only, already in the tree: the test server's `ListMultipartUploads` route) | `1` | 1.5.0 |
 | `bytes`, `futures-core` (dev only, already in the tree: the test server's slow, stalled or cut-off object bodies) | `1`, `0.3` | 1.12.1, 0.3.34 |
 | Linux webview / tray | WebKitGTK 4.1 / StatusNotifierItem via `ksni` (libayatana-appindicator3 is not loaded) | system packages / crate |
-| **Account service** (`server/`, own `Cargo.lock`, ADR-032): `axum` (http1, json, tokio, query), `tokio`, `serde`, `serde_json`, `rusqlite` (bundled, backup), `argon2` (Argon2id), `getrandom`, `sha2`, `subtle`, `base64`, `lettre` (no default features; `smtp-transport`, `builder`, `hostname`, `tokio1-rustls`, `ring`, `rustls-native-certs`: SMTP over rustls on ring, ADR-044; adds `rustls` 0.23.46, `tokio-rustls` 0.26.6, `rustls-native-certs` 0.8.5, `hostname` 0.4.2); dev: `tower`, `http-body-util`, `tokio` (`io-util`: the test SMTP server) | `0.8`, `1`, `1`, `1`, `0.41`, `0.5`, `0.3`, `0.10`, `2`, `0.22`, `0.11.23`; `0.5`, `0.1`, `1` | 0.8.9, 1.54.1, 1.0.229, 1.0.154, 0.41.1, 0.5.3, 0.3.4, 0.10.9, 2.6.1, 0.22.1, 0.11.23; 0.5.3, 0.1.5, 1.54.1 |
+| **Account service** (`server/`, own `Cargo.lock`, ADR-032): `axum` (http1, json, tokio, query), `tokio`, `serde`, `serde_json`, `rusqlite` (bundled, backup), `argon2` (Argon2id), `getrandom`, `sha2`, `subtle`, `base64`, `lettre` (no default features; `smtp-transport`, `builder`, `hostname`, `tokio1-rustls`, `ring`, `rustls-native-certs`: SMTP over rustls on ring, ADR-044; adds `rustls` 0.23.46, `tokio-rustls` 0.26.6, `rustls-native-certs` 0.8.5, `hostname` 0.4.2); for a NAS (ADR-080) also direct: `rustls` 0.23.46 and `tokio-rustls` 0.26.6 (ring), `rcgen` `0.14` 0.14.12 (its certificate), `minisign-verify` `0.3` and `semver` `1` (updates); dev: `minisign` `0.7`, `tower`, `http-body-util`, `tokio` (`io-util`: the test SMTP server) | `0.8`, `1`, `1`, `1`, `0.41`, `0.5`, `0.3`, `0.10`, `2`, `0.22`, `0.11.23`; `0.5`, `0.1`, `1` | 0.8.9, 1.54.1, 1.0.229, 1.0.154, 0.41.1, 0.5.3, 0.3.4, 0.10.9, 2.6.1, 0.22.1, 0.11.23; 0.5.3, 0.1.5, 1.54.1 |
 | Windows webview | WebView2 | system |
 
 Re-check this table against the lockfiles when you change dependencies.
@@ -301,7 +303,8 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `settings.rs`: settings as vault records, `SettingSource` (ADR-058);
   `client.rs`:
   HTTPS to the service (loopback HTTP only for development); `mod.rs`:
-  `AccountService`, 22 commands); secrets in the OS store through
+  `AccountService`, 25 commands, `OwnServer`: a server of the user's own,
+  its certificate pinned, updated from the app, ADR-080); secrets in the OS store through
   `cloud::keyring::OsSecretStore` (entries `sotyware-account/<name>`),
   local state in `account.sqlite3`; `PRODUCTION_SERVER` is
   `https://accounts.sotyware.com` (ADR-045; test-profile builds have none);
@@ -501,7 +504,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/Gw2BackupForm.svelte`, `src/Account.svelte`, `src/Updates.svelte`, `src/Autoclicker.svelte` and
   its tabs, `src/VolumeMixer.svelte`, `src/Network.svelte`, `src/Backpack.svelte`;
   pure list logic in `src/fileList.ts`). Its only access to Rust is the
-  187 custom commands listed in
+  190 custom commands listed in
   [overview.md](docs/architecture/overview.md#components-and-boundaries)
   (one `allow-<command>` permission each in
   `src-tauri/capabilities/default.json`; the overlay's window gets its
@@ -543,6 +546,9 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   Backblaze B2 bucket with Object Lock, running on the VM since
   2026-11-17; each release installs the service first through
   `release.yml`'s `server` job and `server/ops/sotyware-deploy` (ADR-061);
+  `server/nas/` (ADR-080): the same service as a container for a NAS
+  (`tls.rs` own certificate, `release.rs` and `supervise.rs` updates sent by
+  the app, verified with the release key, rolled back if they fail);
   `.github/workflows/uptime.yml` checks it from outside every 15 minutes
   with `server/ops/sotyware-uptime` (ADR-070)
   ([server.md](docs/development/server.md),
@@ -559,7 +565,7 @@ notes overlay's notes, settings and state, the Coins and the Backpack's
 arrangement and the Network page's history and location data (the volume
 mixer stores nothing), no
 settings, autostart,
-third-party plugin system, feature-management UI, a second account service instance or failover, XEmbed
+third-party plugin system, feature-management UI, a second account service instance or failover, off-site backups of an account service on a NAS, XEmbed
 tray fallback, overwriting uploads (other than folder sync replacing the
 version it synced), parallel uploads, ZIP downloads,
 multipart copies above 5 GiB, permanent deletion of versions, a trash of
@@ -588,7 +594,7 @@ or macOS, restoring a Guild Wars 2 backup into the game's folders in
 place, traffic per program, Wi-Fi names or signal, a list of connections or a
 traced route on macOS, the other devices on the local network, street-level or exact places on the
 world map, a volume mixer on macOS, for an output device other than the
-default one or that follows changes made elsewhere while it is open, or custom command besides the 187 listed above. Never describe these as existing.
+default one or that follows changes made elsewhere while it is open, or custom command besides the 190 listed above. Never describe these as existing.
 
 ## Coding conventions
 

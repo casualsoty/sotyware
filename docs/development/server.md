@@ -3,7 +3,8 @@
 `server/` is sotyware's account and end-to-end encrypted sync service
 (ADR-032; design and API: [accounts.md](../architecture/accounts.md)). It is a
 separate Rust crate with its own `Cargo.lock`, not part of the desktop app's
-build. **No production instance exists**: hosting, a domain, a TLS
+build. It can also run on a NAS at home (ADR-080,
+[below](#on-a-nas)). **No production instance exists**: hosting, a domain, a TLS
 certificate, an email provider and backup storage are external decisions
 (see [External gates](#external-gates)). Everything below is tested locally.
 A step-by-step guide to a first deployment (domain, Brevo, Oracle Cloud,
@@ -36,6 +37,10 @@ Environment variables only (nothing secret is passed on the command line):
 | `SOTYWARE_SERVER_DB` | `sotyware-server.sqlite3` | The database file (WAL mode, `secure_delete` on) |
 | `SOTYWARE_SERVER_ADDR` | `127.0.0.1:8787` | Listen address |
 | `SOTYWARE_SERVER_TRUST_PROXY` | unset | `1`: take the client address from `X-Forwarded-For` (only behind a proxy that overwrites that header) |
+| `SOTYWARE_SERVER_TLS_DIR` | unset (image: `/data/tls`) | Serve HTTPS with a certificate of its own kept in this folder, made on first start; its fingerprint is logged |
+| `SOTYWARE_SERVER_RELEASES_DIR` | unset (image: `/data/releases`) | Where `supervise` and the update endpoint keep installed releases; unset: no updates from the app |
+| `SOTYWARE_SERVER_BACKUP_DIR` | unset (image: `/data/backups`) | A daily copy of the database (14 kept) and one before each update (5 kept) |
+| `SOTYWARE_SERVER_ADMIN_EMAIL` | unset | The account that may update this server from the app; unset: none |
 | `SOTYWARE_SMTP_HOST` | unset | The mail relay ([Email](#email)); unset: no mail is sent, mails stay in the outbox (development) |
 | `SOTYWARE_SMTP_SECURITY` | `starttls` | `starttls` (required upgrade, nothing is sent if it fails), `tls` (TLS from the first byte) or `none` (only to `localhost` or a loopback address) |
 | `SOTYWARE_SMTP_PORT` | 587 / 465 / 25 | By the security above |
@@ -47,6 +52,26 @@ An invalid mail setting stops `serve` at startup with the reason.
 The service has no secret of its own: no signing key, no encryption key.
 Tokens are random and stored as SHA-256 hashes; passwords as Argon2id
 (19 MiB, 2 passes, 1 lane).
+
+## On a NAS
+
+`server/nas/` (ADR-080; for users: [nas-server.md](../user/nas-server.md)):
+
+```bash
+bash server/nas/build.sh <out>   # image, update package and compose.yaml; needs only Docker
+bash server/nas/test.sh          # builds, runs it restricted, restarts, restores a copy; about a minute (CI job `server`)
+```
+
+Commands besides `serve`: `supervise` (what the image runs: the newest
+installed release, rolled back if it fails its first minute), `health` (the
+image's health check), `fingerprint`, `version` and `restore -` (a copy
+from standard input). An installed release is a folder
+`releases/<version>/` with the binary and a marker, `proven` or `failed`.
+What `supervise` expects of every later release: the command `serve`,
+stopping when standard input closes (`SOTYWARE_SERVER_SUPERVISED`), exit
+code 75 after taking an update, and `/healthz`. Do not change these without
+keeping the old behaviour: the supervisor in an image is older than the
+releases it runs. `tests/nas.rs` checks them.
 
 ## Deploying (outline)
 

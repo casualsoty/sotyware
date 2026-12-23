@@ -7,6 +7,9 @@ files, keep backups in it and sync a folder with it (ADR-072,
 NAS through the S3 API, the same way it talks to Backblaze B2 or Hetzner, so
 the NAS has to run an **S3-compatible server**.
 
+To run sotyware's own server for accounts and sync on the NAS, see
+[nas-server.md](nas-server.md).
+
 Not tried against a real NAS yet: only the rules below are tested
 ([limitations](../status/limitations.md#a-nas-on-your-network-adr-072)).
 

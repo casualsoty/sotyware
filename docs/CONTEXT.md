@@ -121,6 +121,11 @@ does not work is in [limitations.md](status/limitations.md).
   published (ADR-061; [server.md](development/server.md),
   [server-setup.md](development/server-setup.md)). An external review is
   still open.
+- **The account service on a NAS** (ADR-080,
+  [user guide](user/nas-server.md)): the same server as one container on the
+  home network, its own certificate pinned by fingerprint in **Account** ›
+  **Server**, updated from there by its administrator with the release's
+  signed package. Never run on a real NAS; production is still the VM.
 - **Signed updates** (ADR-033, ADR-036, ADR-039,
   [updates.md](architecture/updates.md)): the latest GitHub release's
   minisign-signed `latest.json` is verified with the key in
@@ -241,7 +246,7 @@ Full map: [repository-map.md](architecture/repository-map.md).
   `tray::unavailable_reason()` (Linux, typed `ksni`/`zbus` errors) may
   select dashboard-only mode; every other error stays fatal. No retries or
   polling.
-- The frontend reaches Rust only through **187 custom commands** (listed in
+- The frontend reaches Rust only through **190 custom commands** (listed in
   [overview.md](architecture/overview.md#components-and-boundaries)), one
   `allow-<command>` permission each, no `dialog:`/`fs:`/`updater:`
   permission and no custom events (progress goes over per-call channels),

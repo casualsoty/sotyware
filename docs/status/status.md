@@ -141,7 +141,7 @@ state, the gold and the Network page's history, no overwriting
 uploads (other than folder sync replacing the version it synced), ZIP downloads, permanent deletion of versions, content search, transfer queue UI or download history, no
 online-only (on-demand) files, selective folder sync, bandwidth limits or exclusion
 patterns, no background (periodic) sync of the sotyware account, no billing data from a provider, no custom Tauri events, no feature-management UI, no third-party
-plugins, and no custom command other than the 187 listed in
+plugins, and no custom command other than the 190 listed in
 [overview.md](../architecture/overview.md#components-and-boundaries).
 
 ## Validation matrix
@@ -411,6 +411,29 @@ card per feature, and the sidebar a search
 
 Not run: Windows and macOS, a Linux desktop a person used, and in the app
 Folder Sync's link with a storage account.
+
+### The account service on a NAS (2026-12-23)
+
+ADR-080. Run on native Ubuntu 26.04 in containers, on this change:
+
+- **Service:** `cargo fmt --check`, clippy, all tests; new `tests/nas.rs`
+  (7): the real binary over TLS with its own certificate, an update sent
+  over the API with a signed manifest, a release that does not start rolled
+  back with its database, unsigned, older and other accounts' updates refused.
+- **Image** (`server/nas/test.sh`): built and run with `compose.yaml`'s
+  restrictions, reached over TLS, same fingerprint after a restart, a copy
+  restored from standard input, a clean stop.
+- **App:** `cargo test` (new: a signed-in computer moves to its own server
+  with the same database; the administrator updates the server from the
+  app, both against a server in the test), clippy, also for
+  `x86_64-pc-windows-gnu`, `npm run check`, all frontend tests, the guards;
+  the Server card looked at in headless Chrome with mocked data.
+  `tests/desktop/virtual.sh` (test-profile release build): 140/0/0.
+- **Release tools:** their tests; the workflows only parsed as YAML.
+
+Not run: a real NAS or UGOS, the move of the production service, a release
+with the new job, an update of a container by the app, Windows (the app only
+compiled), macOS.
 
 ### Disk space (2026-12-23)
 

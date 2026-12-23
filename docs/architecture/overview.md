@@ -79,7 +79,7 @@ chosen once at startup ([lifecycle.md](lifecycle.md#operating-modes)).
 
 Boundaries that hold today:
 
-- **Frontend ↔ Rust.** The frontend reaches Rust through 187 custom commands
+- **Frontend ↔ Rust.** The frontend reaches Rust through 190 custom commands
   and Tauri's window API. The commands are `operating_mode` (read-only, returns
   `"tray"` or `"dashboard-only"`), `list_features` (read-only),
   `set_feature_enabled` (switches one feature through the registry's lifecycle
@@ -126,8 +126,8 @@ Boundaries that hold today:
   `backup_snapshot_details`, `delete_backup_snapshot`
   ([backup.md](backup.md#commands-and-page)), and the two Guild Wars 2
   backup commands of ADR-065: `find_gw2_folders`, `save_gw2_backup_job`
-  ([backup.md](backup.md#backups-of-folders-on-this-computer-guild-wars-2)), and the 22 account
-  commands of ADR-032 and ADR-069: `account_status`, `account_register`, `account_verify`, `account_sign_in`, `account_sign_out`, `account_set_up_sync`, `account_check_recovery_key`, `account_unlock`, `account_request_approval`, `account_approval_status`, `account_enrollments`, `account_answer_enrollment`, `account_devices`, `account_revoke_device`, `account_rotate_keys`, `account_sync`, `account_accept_sync_more` (ADR-060), `account_resolve_conflict`, `account_change_password`, `account_reset_password`, `account_delete`, `account_cancel_deletion` (ADR-069)
+  ([backup.md](backup.md#backups-of-folders-on-this-computer-guild-wars-2)), and the 25 account
+  commands of ADR-032, ADR-069 and ADR-080: `account_status`, `account_register`, `account_verify`, `account_sign_in`, `account_sign_out`, `account_set_up_sync`, `account_check_recovery_key`, `account_unlock`, `account_request_approval`, `account_approval_status`, `account_enrollments`, `account_answer_enrollment`, `account_devices`, `account_revoke_device`, `account_rotate_keys`, `account_sync`, `account_accept_sync_more` (ADR-060), `account_resolve_conflict`, `account_change_password`, `account_reset_password`, `account_delete`, `account_cancel_deletion` (ADR-069), `account_use_server`, `account_server_info`, `account_update_server` (ADR-080)
   ([accounts.md](accounts.md)), and the five update commands of ADR-033:
   `update_status`, `check_for_update`, `install_update`, `cancel_update`,
   `postpone_update`, and `restart_after_update` (ADR-036;

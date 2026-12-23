@@ -586,6 +586,21 @@ Design: [cloud-storage.md](../architecture/cloud-storage.md); providers:
 - **Dependencies:** `aws-sdk-s3` is held at 1.102.0 by `rust-version = 1.90`;
   `s3s` 0.12 needs the dev-only `digest` release-candidate pin.
 
+### The server on a NAS (ADR-080)
+
+- **Never run on a real NAS** or on UGOS: only in Docker on a Linux
+  computer. Whether UGOS imports the image and reads `sotyware.env` as the
+  guide says is not known. x86-64 only.
+- **An update from the app has never run between a published release and a
+  container**: each half is tested with keys and packages made in the tests.
+  The first release after `v0.1.13` is the first to carry the server's files.
+- **Backups stay on the NAS**, in the same volume; the encrypted off-site
+  copies of ADR-047 are only made on the VM.
+- **At home only.** A computer away for more than 30 days has to sign in
+  again. No sync between two computers outside that network.
+- **The image's base** (certificate authorities, the supervisor) is renewed
+  only by importing a new image.
+
 ### A NAS on your network (ADR-072)
 
 - **Never run against a real NAS** or a real MinIO or Garage server: only
