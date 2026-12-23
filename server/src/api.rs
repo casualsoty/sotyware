@@ -125,7 +125,12 @@ impl FromRequestParts<Arc<AppState>> for ClientIp {
             parts
                 .extensions
                 .get::<ConnectInfo<SocketAddr>>()
-                .map_or_else(|| "unknown".into(), |c| c.0.ip().to_string()),
+                .map(|c| c.0)
+                .or_else(|| {
+                    let c = parts.extensions.get::<ConnectInfo<crate::tls::Peer>>()?;
+                    Some(c.0.0)
+                })
+                .map_or_else(|| "unknown".into(), |a| a.ip().to_string()),
         ))
     }
 }
@@ -185,6 +190,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/enrollments/{id}", get(enrollment_status))
         .route("/v1/enrollments/{id}/approve", post(approve_enrollment))
         .route("/v1/enrollments/{id}/reject", post(reject_enrollment))
+        .route("/v1/server", get(server_info))
+        .route("/v1/server/update", post(update_server))
         .layer(axum::extract::DefaultBodyLimit::max(crate::MAX_BODY))
         .with_state(state)
 }
@@ -197,6 +204,96 @@ async fn health(State(state): State<Arc<AppState>>) -> ApiResult<Json<serde_json
         ))
     })
     .await
+}
+
+// ------------------------------------------------------------- the service
+
+fn is_admin(state: &AppState, who: &Caller) -> bool {
+    who.account.verified && state.config.admin_email.as_deref() == Some(who.account.email.as_str())
+}
+
+/// What runs here (ADR-080): the version, and whether this account may
+/// update it from the app. Only for a signed-in client.
+async fn server_info(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> ApiResult<Json<serde_json::Value>> {
+    let s = Arc::clone(&state);
+    authed(&state, &headers, move |_, _, who| {
+        Ok(Json(json!({
+            "version": crate::version().to_string(),
+            "admin": is_admin(&s, &who),
+            "updatable": s.config.updates.is_some(),
+        })))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct Update {
+    /// The release's `latest.json`, base64 of exactly the signed bytes.
+    manifest: String,
+    signature: String,
+    /// The package, base64.
+    package: String,
+}
+
+/// Installs a release of the service sent by the administrator's app and
+/// ends, so that `supervise` starts it. The release key's signature is
+/// what is trusted, not the sender: an administrator's stolen session can
+/// only install a newer genuine release. The body is read after the caller
+/// was checked, so nobody else can make the service hold it.
+async fn update_server(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    request: axum::extract::Request,
+) -> ApiResult<(StatusCode, Json<serde_json::Value>)> {
+    let s = Arc::clone(&state);
+    let (account, device) = authed(&state, &headers, move |_, _, who| {
+        if !is_admin(&s, &who) {
+            return Err(ApiError::forbidden(
+                "not-admin",
+                "only the server's administrator may update it (SOTYWARE_SERVER_ADMIN_EMAIL)",
+            ));
+        }
+        Ok((who.account.id, who.device.id))
+    })
+    .await?;
+    let Some(store) = state.config.updates.clone() else {
+        return Err(ApiError::bad("this server cannot be updated from the app"));
+    };
+    let Ok(_one) = state.updating.try_lock() else {
+        return Err(ApiError::limited(30));
+    };
+    let body = axum::body::to_bytes(request.into_body(), crate::MAX_UPDATE_BODY)
+        .await
+        .map_err(|_| ApiError::bad("the update did not arrive completely or is too large"))?;
+    let version = tokio::task::spawn_blocking(move || {
+        use base64::Engine;
+        let b64 = &base64::engine::general_purpose::STANDARD;
+        let u: Update = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
+        drop(body);
+        let manifest = b64.decode(&u.manifest).map_err(|e| e.to_string())?;
+        let package = b64.decode(&u.package).map_err(|e| e.to_string())?;
+        store.install(&manifest, &u.signature, &package, &crate::version())
+    })
+    .await
+    .map_err(ApiError::internal)?
+    .map_err(|e| {
+        eprintln!("sotyware-server: refused an update: {e}");
+        ApiError::bad(e)
+    })?;
+    with_db(&state, move |c, now| {
+        db::audit(c, now, Some(&account), Some(&device), "server-update");
+        Ok(())
+    })
+    .await?;
+    eprintln!("sotyware-server: received {version}; restarting");
+    state.restart.notify_one();
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(json!({ "version": version.to_string() })),
+    ))
 }
 
 // ---------------------------------------------------------------- accounts

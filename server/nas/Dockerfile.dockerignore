@@ -1,0 +1,5 @@
+*
+!package.json
+!src-tauri/update-key.pub
+!server
+server/target
