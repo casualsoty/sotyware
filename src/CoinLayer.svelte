@@ -94,7 +94,7 @@
     {@const p = pop}
     {#key p.key}
       <span class="coin-pop" style:--x={p.x} style:--y={p.y} aria-hidden="true" onanimationend={() => popDone(p.key)}
-        >+{COIN_VALUE}</span
+        ><span class="coin-pop-text">+{COIN_VALUE}</span></span
       >
     {/key}
   {/if}
@@ -151,32 +151,58 @@
     outline-offset: 2px;
   }
 
+  /* Read over any page, in both themes, and over the bright coin tossed up
+     behind it: light gold on its own dark pill, still long enough to read. */
   .coin-pop {
+    display: grid;
+    justify-items: center;
     width: var(--coin);
-    text-align: center;
+    animation: pop-up 1400ms linear forwards;
+  }
+
+  .coin-pop-text {
+    padding: 2px 10px;
+    border-radius: var(--radius-full);
+    background: rgb(28 22 8 / 0.92);
+    box-shadow:
+      0 0 0 1px rgb(255 209 92 / 0.55),
+      0 2px 8px rgb(0 0 0 / 0.35);
+    color: #ffd768;
+    font-size: 18px;
     font-weight: var(--weight-semibold);
-    color: #b7800e;
-    text-shadow: 0 1px 0 rgb(255 255 255 / 0.6);
-    animation: pop-up 900ms var(--ease) forwards;
+    line-height: 1.3;
+    white-space: nowrap;
   }
 
   @keyframes pop-up {
     from {
+      opacity: 0;
+      transform: translateY(0) scale(0.7);
+      animation-timing-function: var(--ease);
+    }
+    18% {
       opacity: 1;
-      transform: translateY(0);
+      transform: translateY(-20px) scale(1);
+    }
+    70% {
+      opacity: 1;
+      transform: translateY(-28px) scale(1);
     }
     to {
       opacity: 0;
-      transform: translateY(-28px);
+      transform: translateY(-36px) scale(1);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
     .coin-pop {
-      animation: pop-fade 900ms linear forwards;
+      animation: pop-fade 1400ms linear forwards;
     }
 
     @keyframes pop-fade {
+      70% {
+        opacity: 1;
+      }
       to {
         opacity: 0;
       }
