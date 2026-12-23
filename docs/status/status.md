@@ -161,6 +161,27 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### The coin's memory (2026-12-23)
+
+The coin's sheets cut to what they draw (ADR-084). Same driver, container
+and day as below, the build before and this one run one after the other:
+
+| State | Before | After |
+| --- | --- | --- |
+| No coin, Overview in front | 405 MB | 404 MB |
+| A coin just fallen | 504 MB | 442 MB |
+| A coin, another window focused | 497 MB | 437 MB |
+| A coin that waited 30 s | 502 MB | 447 MB |
+| A coin, hidden in the tray | 493 MB | 452 MB |
+
+In headless Chrome, old and new sheets side by side look the same, and over
+40 frames of `idle` at three sizes and six display scales (100 to 200 %) no
+frame jumps (largest jerk 0.14 px; before, 1.2 px at two of the
+18). `virtual.sh` on the real binary: 140 passed; frontend tests: 621
+passed; `npm run check` clean.
+Not run: Windows, macOS, a real screen, and the exporter on real renders
+(only on frames taken from the previous sheets).
+
 ### What sotyware uses (2026-12-23)
 
 The Performance page, the resting coin and the resting dashboard (ADR-083).
@@ -183,7 +204,9 @@ for Linux and for Windows (`x86_64-pc-windows-gnu`), the Rust tests on
 Linux, `performance/system.rs` through clippy for `aarch64-apple-darwin`,
 the page in headless Chrome (light, dark, narrow), and `virtual.sh` (140
 passed). Not run: anything on Windows or macOS, where most of the gain is
-expected on Windows (the dashboard no longer drawing in the tray).
+expected on Windows (the dashboard no longer drawing in the tray). After
+the push (`dab5d58`) CI's headless tests passed on Windows and Ubuntu; the
+macOS job got no runner in 15 minutes and did not run.
 
 ### The coin's animations at 60 fps (2026-12-23)
 

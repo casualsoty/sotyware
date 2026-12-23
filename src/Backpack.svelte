@@ -313,7 +313,7 @@
       <!-- Carried over the page, a coin casts no shadow on it. -->
       <CoinSprite {size} animation="lift" then="held" shadow={motion === "carried" ? "off" : "on"} />
     {:else}
-      <CoinSprite {size} still />
+      <CoinSprite {size} animation="hover" still />
     {/if}
   {:else}
     <span class="unknown" aria-hidden="true"><Icon name="info" size={Math.round(size * 0.7)} /></span>

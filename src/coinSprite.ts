@@ -5,7 +5,9 @@
 // Each animation has two sheets: the coin alone and its shadow alone, so the
 // page can move the coin without its shadow (falling from the top of the
 // window) or hide the shadow (a coin carried in the Backpack). The shadow's
-// sheet has smaller frames; both are drawn at the same size.
+// sheet has smaller frames; both are drawn at the same size. A sheet holds
+// only the part of the frame its animation draws on (its `Cut`, ADR-084): the
+// browser keeps 4 bytes for each pixel of a decoded picture, empty or not.
 //
 // Every animation starts and ends on a pose another one picks up from, so
 // they chain without a jump:
@@ -32,9 +34,19 @@ import spawnShadowUrl from "./assets/coins/sprites/shadow-spawn.webp";
 export const COIN_ANIMATIONS = ["spawn", "idle", "hover", "collect", "lift", "held", "drop"] as const;
 export type CoinAnimation = (typeof COIN_ANIMATIONS)[number];
 
+/** The part of the frame a sheet holds, in frame pixels, on the grid. */
+export interface Cut {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface Sheet {
   url: string;
   shadowUrl: string;
+  cut: Cut;
+  shadowCut: Cut;
   frames: number;
   loop: boolean;
 }
@@ -62,7 +74,7 @@ const SHADOW_URLS: Record<CoinAnimation, string> = {
 export const SHEETS: Record<CoinAnimation, Sheet> = Object.fromEntries(
   COIN_ANIMATIONS.map((name) => {
     const a = meta.animations[name];
-    return [name, { url: URLS[name], shadowUrl: SHADOW_URLS[name], frames: a.frames, loop: a.loop }];
+    return [name, { url: URLS[name], shadowUrl: SHADOW_URLS[name], cut: a.coin, shadowCut: a.shadow, frames: a.frames, loop: a.loop }];
   }),
 ) as Record<CoinAnimation, Sheet>;
 
@@ -74,19 +86,21 @@ export const FPS = meta.fps;
  * pixels wide: the frame is larger than the coin (room for its shadow, a fall
  * from above, a toss), placed so the coin at rest is centred on the box.
  *
- * The frame is a whole number of device pixels (`pixelRatio` per CSS pixel):
- * with a fraction, the browser rounds each frame's place in the sheet
- * differently and the coin shakes by up to a pixel while it plays.
+ * One square of the sheets' grid is a whole number of device pixels
+ * (`pixelRatio` per CSS pixel), and so is every cut: with a fraction, the
+ * browser rounds each frame's place in the sheet differently and the coin
+ * shakes by up to a pixel while it plays. The coin is up to about one pixel
+ * wider or narrower than asked for.
  */
-export function frameBox(size: number, pixelRatio = 1): { frame: number; left: number; top: number; sheetWidth: number } {
+export function frameBox(size: number, pixelRatio = 1): { frame: number; left: number; top: number; scale: number } {
   const snap = (v: number): number => Math.round(v * pixelRatio) / pixelRatio;
-  const frame = snap((meta.frameSize * size) / meta.rest.width);
-  const scale = frame / meta.frameSize;
+  const square = Math.max(1, Math.round(((meta.grid * size) / meta.rest.width) * pixelRatio)) / pixelRatio;
+  const scale = square / meta.grid;
   return {
-    frame,
+    frame: (meta.frameSize / meta.grid) * square,
     left: snap(size / 2 - meta.rest.x * scale),
     top: snap(size / 2 - meta.rest.y * scale),
-    sheetWidth: meta.columns * frame,
+    scale,
   };
 }
 
@@ -102,16 +116,34 @@ export function fallOffset(step: number, distance: number): number {
   return -distance * (1 - u * u);
 }
 
-/** The CSS background position that shows frame `index` of a sheet. */
-export function framePosition(index: number, frame: number): string {
-  const col = index % meta.columns;
-  const row = Math.floor(index / meta.columns);
-  return `${-col * frame}px ${-row * frame}px`;
+/** Where a sheet's cut is drawn in the box, and its size there, in CSS pixels. */
+export function cutBox(cut: Cut, box: { left: number; top: number; scale: number }): { left: number; top: number; width: number; height: number } {
+  return {
+    left: box.left + cut.x * box.scale,
+    top: box.top + cut.y * box.scale,
+    width: cut.width * box.scale,
+    height: cut.height * box.scale,
+  };
 }
 
-/** Sheet height in CSS pixels for an animation, at a given frame size. */
-export function sheetHeight(name: CoinAnimation, frame: number): number {
-  return Math.ceil(SHEETS[name].frames / meta.columns) * frame;
+function rows(name: CoinAnimation): number {
+  return Math.ceil(SHEETS[name].frames / meta.columns);
+}
+
+/**
+ * The CSS background position that shows frame `index` of an animation's
+ * sheet. In percent, not pixels: Chromium keeps lengths in 1/64 px, and with
+ * a display scale like 125 % the error of a long offset moved some columns
+ * by a whole device pixel.
+ */
+export function framePosition(name: CoinAnimation, index: number): string {
+  const share = (at: number, count: number): number => (count > 1 ? (at / (count - 1)) * 100 : 0);
+  return `${share(index % meta.columns, meta.columns)}% ${share(Math.floor(index / meta.columns), rows(name))}%`;
+}
+
+/** The CSS background size of an animation's sheet, one frame filling the element. */
+export function sheetSize(name: CoinAnimation): string {
+  return `${meta.columns * 100}% ${rows(name) * 100}%`;
 }
 
 /** The frame an animation ends on (its first, for a loop). */

@@ -242,7 +242,8 @@ describe("the Backpack page", () => {
   it("shows Coins as the 3D coin: at rest, rising when picked up, landing when put down", async () => {
     const root = await render();
     const sheet = (i: number): string => slot(root, i).querySelector<HTMLElement>(".frame.coin")?.style.backgroundImage ?? "";
-    expect(sheet(0)).toContain("coin-idle");
+    // The rest pose from the small sheet, not from the long waiting loop.
+    expect(sheet(0)).toContain("coin-hover");
     // Carried over the page, the coin has no shadow; landing, it fades in.
     const source = slot(root, 0);
     document.elementFromPoint = vi.fn(() => slot(root, 9));

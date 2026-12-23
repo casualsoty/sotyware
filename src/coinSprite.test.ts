@@ -2,7 +2,17 @@
 // reversed animation picks up, and where the frame goes around the coin.
 import { describe, expect, it } from "vitest";
 import meta from "./assets/coins/sprites/sprites.json";
-import { COIN_ANIMATIONS, FPS, SHEETS, fallOffset, frameAt, frameBox, framePosition, lastFrame, sheetHeight, startStep, stepAt } from "./coinSprite";
+import { COIN_ANIMATIONS, FPS, SHEETS, cutBox, fallOffset, frameAt, frameBox, framePosition, lastFrame, sheetSize, startStep, stepAt, type CoinAnimation } from "./coinSprite";
+
+const FILES = import.meta.glob<string>("./assets/coins/sprites/*.webp", { query: "?inline", import: "default", eager: true });
+
+/** A sheet's size in pixels, from its WebP header (extended format: it has transparency). */
+function webpSize(file: string): { width: number; height: number } {
+  const head = atob(FILES[`./assets/coins/sprites/${file}`]!.split(",")[1]!.slice(0, 40));
+  expect(head.slice(8, 16), file).toBe("WEBPVP8X");
+  const at = (i: number): number => 1 + head.charCodeAt(i) + (head.charCodeAt(i + 1) << 8) + (head.charCodeAt(i + 2) << 16);
+  return { width: at(24), height: at(27) };
+}
 
 describe("coin sprite sheets", () => {
   it("has a sheet with frames for every animation the app plays", () => {
@@ -59,7 +69,8 @@ describe("coin sprite sheets", () => {
     for (const ratio of [1, 1.25, 1.5, 1.75, 2]) {
       for (const size of [36, 40, 48]) {
         const box = frameBox(size, ratio);
-        for (const v of [box.frame, box.left, box.top]) {
+        const cuts = COIN_ANIMATIONS.flatMap((n) => [SHEETS[n].cut, SHEETS[n].shadowCut]).map((c) => cutBox(c, box));
+        for (const v of [box.frame, box.left, box.top, ...cuts.flatMap((c) => [c.left, c.top, c.width, c.height])]) {
           expect(Math.abs(v * ratio - Math.round(v * ratio)), `${size} at ${ratio}`).toBeLessThan(1e-9);
         }
       }
@@ -88,9 +99,43 @@ describe("coin sprite sheets", () => {
     expect(box.frame).toBe(meta.frameSize / 2);
     expect(Math.abs(box.left + meta.rest.x / 2 - meta.rest.width / 4)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(box.top + meta.rest.y / 2 - meta.rest.width / 4)).toBeLessThanOrEqual(0.5);
-    expect(box.sheetWidth).toBe(meta.columns * box.frame);
-    expect(framePosition(0, 50)).toBe("0px 0px");
-    expect(framePosition(meta.columns + 2, 50)).toBe("-100px -50px");
-    expect(sheetHeight("hover", 50)).toBe(Math.ceil(SHEETS.hover.frames / meta.columns) * 50);
+  });
+
+  it("shows one frame of a sheet in percent", () => {
+    // hover: 19 frames in two rows of ten.
+    expect(sheetSize("hover")).toBe("1000% 200%");
+    expect(framePosition("hover", 0)).toBe("0% 0%");
+    expect(framePosition("hover", 9)).toBe("100% 0%");
+    expect(framePosition("hover", 10)).toBe("0% 100%");
+  });
+
+  it("draws the coin about as wide as asked for", () => {
+    for (const ratio of [1, 1.25, 1.5, 1.75, 2]) {
+      for (const size of [36, 40, 48]) {
+        const wide = frameBox(size, ratio).scale * meta.rest.width;
+        expect(Math.abs(wide - size) * ratio, `${size} at ${ratio}`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  // The browser keeps every pixel of a decoded sheet, empty or not (ADR-084).
+  it("keeps the decoded sheets small, and says how big they are", () => {
+    const bytes = (name: CoinAnimation): number => {
+      let total = 0;
+      for (const [kind, cut, scale] of [
+        ["coin", SHEETS[name].cut, 1],
+        ["shadow", SHEETS[name].shadowCut, meta.shadowFrameSize / meta.frameSize],
+      ] as const) {
+        const { width, height } = webpSize(`${kind}-${name}.webp`);
+        expect(width, `${kind}-${name}`).toBe(meta.columns * cut.width * scale);
+        expect(height, `${kind}-${name}`).toBe(Math.ceil(SHEETS[name].frames / meta.columns) * cut.height * scale);
+        total += width * height * 4;
+      }
+      return total;
+    };
+    const onDashboard = bytes("spawn") + bytes("idle") + bytes("hover") + bytes("collect");
+    expect(onDashboard).toBeLessThan(26_000_000);
+    expect(bytes("lift") + bytes("held") + bytes("drop")).toBeLessThan(26_000_000);
+    expect(bytes("hover")).toBeLessThan(bytes("idle") / 5);
   });
 });

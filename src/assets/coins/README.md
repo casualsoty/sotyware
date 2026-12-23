@@ -15,8 +15,9 @@ Backpack's are the 3D coin (ADR-075):
 `sprites/coin-<name>.webp` are the 3D coin's animations as sprite sheets
 (192 px frames with transparency, 10 a row, read left to right and top to
 bottom, 60 fps), `sprites/shadow-<name>.webp` the same animations' shadow
-alone (96 px frames, drawn at the coin's frame size), and
-`sprites/sprites.json` their frame counts, which ones loop, how long
+alone (96 px frames, drawn at the coin's frame size), each cut to the part
+of the frame its animation draws on (ADR-084), and
+`sprites/sprites.json` their frame counts, their cuts, which ones loop, how long
 `spawn`'s fall lasts, how far into `hover` the waiting coin floats and where the coin sits in a frame. `src/coinSprite.ts` and
 `src/CoinSprite.svelte` play them.
 

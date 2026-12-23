@@ -8,8 +8,11 @@ read left to right and top to bottom: `coin-<name>.webp`, the coin alone
 is soft, and the page scales it to the coin's frame). build_coin.py renders
 them as two passes so the page can move the coin without its shadow (the
 fall from the top of the window) or show it without one (carried in the
-Backpack). sprites.json gives the frame sizes, columns, fps, each
-animation's frame count and whether it loops, how long `spawn`'s fall
+Backpack). A sheet holds only the part of the frame its animation ever draws
+on, cut on a GRID (ADR-084): a decoded picture takes 4 bytes a pixel, empty
+or not. sprites.json gives the frame sizes, the grid, columns, fps, each
+animation's frame count, whether it loops and where its two cuts lie in the
+frame (in the coin's frame pixels), how long `spawn`'s fall
 lasts (in frames), and where the coin sits in a frame at rest (its centre and
 width), so src/CoinSprite.svelte can place and scale it.
 """
@@ -24,6 +27,10 @@ SRC, DEST = sys.argv[1:3]
 FRAMES = os.path.join(SRC, "frames")
 FRAME = 192
 SHADOW_FRAME = 96
+# Sheets are cut on multiples of this many of the coin's frame pixels: the page
+# draws one such square as a whole number of device pixels, so every cut
+# frame still starts on one (the coin shakes otherwise, ADR-075).
+GRID = 48
 COLUMNS = 10
 FPS = 60
 SPAWN_FALL = 0.4  # build_coin.py's SPAWN_FALL: the share of spawn that is the fall
@@ -81,16 +88,29 @@ def steady(frames, reach):
     return [Image.merge("RGBa", [mean(i, c) for c in range(4)]).convert("RGBA") for i in range(n)]
 
 
+def used_box(frames, grid):
+    """The smallest box on the grid that holds everything any frame draws."""
+    boxes = [b for b in (f.getchannel("A").getbbox() for f in frames) if b]
+    x0, y0 = (min(b[i] for b in boxes) // grid * grid for i in (0, 1))
+    x1, y1 = (-(-max(b[i] for b in boxes) // grid) * grid for i in (2, 3))
+    return x0, y0, x1, y1
+
+
 def sheet(frames, size):
+    """The frames, cut to what they use, as one grid of COLUMNS; and where
+    the cut lies in the coin's frame."""
+    scale = FRAME // size
+    box = used_box(frames, GRID // scale)
+    w, h = box[2] - box[0], box[3] - box[1]
     rows = (len(frames) + COLUMNS - 1) // COLUMNS
-    img = Image.new("RGBA", (COLUMNS * size, rows * size), (0, 0, 0, 0))
+    img = Image.new("RGBA", (COLUMNS * w, rows * h), (0, 0, 0, 0))
     for i, f in enumerate(frames):
-        img.paste(f, ((i % COLUMNS) * size, (i // COLUMNS) * size))
-    return img
+        img.paste(f.crop(box), ((i % COLUMNS) * w, (i // COLUMNS) * h))
+    return img, {"x": box[0] * scale, "y": box[1] * scale, "width": w * scale, "height": h * scale}
 
 
 os.makedirs(DEST, exist_ok=True)
-meta = {"frameSize": FRAME, "shadowFrameSize": SHADOW_FRAME, "columns": COLUMNS, "fps": FPS, "animations": {}}
+meta = {"frameSize": FRAME, "shadowFrameSize": SHADOW_FRAME, "grid": GRID, "columns": COLUMNS, "fps": FPS, "animations": {}}
 sizes = {}
 for name, loops in APP.items():
     coin = load(name, FRAME, 4)
@@ -99,9 +119,11 @@ for name, loops in APP.items():
         coin, shadow = steady(coin, STEADY[name]), steady(shadow, STEADY[name])
     if len(coin) != len(shadow):
         raise SystemExit(f"{name}: {len(coin)} coin frames but {len(shadow)} shadow frames")
-    sheet(coin, FRAME).save(os.path.join(DEST, f"coin-{name}.webp"), "WEBP", quality=86, method=6)
-    sheet(shadow, SHADOW_FRAME).save(os.path.join(DEST, f"shadow-{name}.webp"), "WEBP", quality=80, method=6)
-    meta["animations"][name] = {"frames": len(coin), "loop": loops}
+    coin_sheet, coin_cut = sheet(coin, FRAME)
+    shadow_sheet, shadow_cut = sheet(shadow, SHADOW_FRAME)
+    coin_sheet.save(os.path.join(DEST, f"coin-{name}.webp"), "WEBP", quality=86, method=6)
+    shadow_sheet.save(os.path.join(DEST, f"shadow-{name}.webp"), "WEBP", quality=80, method=6)
+    meta["animations"][name] = {"frames": len(coin), "loop": loops, "coin": coin_cut, "shadow": shadow_cut}
     sizes[name] = sum(os.path.getsize(os.path.join(DEST, f"{k}-{name}.webp")) for k in ("coin", "shadow")) // 1024
 
 # The fall lasts this many frames (build_coin.py: u = t / SPAWN_FALL with

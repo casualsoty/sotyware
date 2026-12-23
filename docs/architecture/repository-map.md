@@ -38,7 +38,7 @@ Where things are. Generated and ignored paths are listed in
 │   ├── Coin.svelte           The coin picture from assets/coins/coin.png (the sidebar's)
 │   ├── CoinSprite.svelte     The 3D coin (ADR-075): plays one of its sprite sheets, chains a loop after a one-shot, reverses from the frame shown
 │   ├── coinSprite.ts         The 3D coin's sheets and pure playback rules (+ coinSprite.test.ts)
-│   ├── assets/coins/         coin.png, the coin picture; sprites/: the 3D coin's sprite sheets and sprites.json (ADR-075); README.md: sources
+│   ├── assets/coins/         coin.png, the coin picture; sprites/: the 3D coin's sprite sheets and sprites.json (ADR-075, cut by ADR-084); README.md: sources
 │   ├── coins.ts              Typed wrappers of the three Coins commands (ADR-063)
 │   ├── backpack.ts           Typed wrappers of the two Backpack commands, dropAction (move, split or refuse), slotFrom (arrow keys), slotCount (ADR-074)
 │   ├── Backpack.svelte       The Backpack page: 40 slots, drag with pointer events, Alt to split, keyboard moves, tooltips (ADR-074) (+ Backpack.test.ts)

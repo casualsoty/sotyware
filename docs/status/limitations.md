@@ -255,8 +255,8 @@ Design and rationale: [features.md](../architecture/features.md),
   before it is idle (virtual display, software drawing; seen on every page
   tried, also before ADR-083). The cause was not looked for.
 - **Memory is mostly the browser engine's** and was not reduced on Linux:
-  about 280 of 400 MB on the virtual display. A coin adds about 100 MB, its
-  decoded pictures included, also while it rests.
+  about 280 of 400 MB on the virtual display. A coin adds about 40 MB, its
+  decoded pictures included, also while it rests (100 before ADR-084).
 
 ## Feature preferences
 

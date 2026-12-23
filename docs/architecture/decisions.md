@@ -4289,7 +4289,7 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
 ## ADR-075: The coin is a 3D model played as pre-rendered sprite sheets
 
 - **Status:** accepted, 2026-12-21; amended 2026-12-23 (60 fps, a new
-  `idle`, whole device pixels). Extends ADR-063 and ADR-074.
+  `idle`, whole device pixels; sheets cut, ADR-084). Extends ADR-063 and ADR-074.
 - **Context:** the maintainer asked for a 3D coin made in Blender, looking
   as close as possible to `src/assets/coins/coin.png`, with animations for
   what happens to a coin in sotyware: appearing on the dashboard, waiting,
@@ -4650,3 +4650,30 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   browser engine's processes cannot be told from other programs' and are not
   counted; the page says so. The keys follow the sidebar's order, so one
   moved: Performance is Ctrl+7, Volume Mixer Ctrl+8.
+
+## ADR-084: The coin's sheets hold only what is drawn, cut on a 48 px grid
+
+- **Status:** accepted, 2026-12-23. Amends ADR-075.
+- **Context:** a browser keeps a decoded picture at 4 bytes a pixel, empty
+  or not, and a waiting coin added about 100 MB to sotyware's memory. Most
+  of every frame was empty: the frame has room for the fall, the toss and
+  the shadow, while the waiting coin draws on a sixth of it.
+- **Decision:** `export_app_sprites.py` cuts every sheet to the smallest box
+  its animation draws on, and `sprites.json` says where each cut lies in the
+  frame. The cuts lie on a grid of 48 frame pixels, and the page draws one
+  grid square as a whole number of device pixels, so every cut still starts
+  and ends on one (the coin shakes otherwise). The frame and its place in the
+  sheet are given in percent instead of pixels: Chromium keeps lengths in
+  1/64 px, and at display scales like 125 % long offsets moved some columns
+  by a whole pixel, also before this change. A coin at rest (Backpack) shows
+  the first frame of `hover`, the same pose, instead of decoding `idle`.
+- **Rejected:** smaller frames or fewer of them (visible on a 200 % display,
+  or in the motion); tighter cuts drawn on a `<canvas>` (about 10 MB less,
+  for a drawing path of its own); lossless sheets (3 times the download).
+- **Consequences:** decoded, the dashboard's sheets take 25 MB instead of 61,
+  the Backpack's three moving ones 24 instead of 33, a coin at rest there 1
+  instead of 33. The coin is drawn up to one device pixel wider or narrower
+  than asked for. The committed sheets were cut from the previous ones, since
+  the renders were no longer there, and encoded once more at quality 95:
+  1.76 MB of WebP instead of 1.54. A test checks the sheets' sizes against
+  `sprites.json` and a limit.

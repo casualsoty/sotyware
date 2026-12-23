@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import { devicePixelRatio } from "svelte/reactivity/window";
-  import { FPS, SHEETS, fallOffset, frameAt, frameBox, framePosition, lastFrame, sheetHeight, startStep, stepAt, type CoinAnimation } from "./coinSprite";
+  import { FPS, SHEETS, cutBox, fallOffset, frameAt, frameBox, framePosition, lastFrame, sheetSize, startStep, stepAt, type CoinAnimation, type Cut } from "./coinSprite";
 
   // The 3D coin (ADR-075), played from its sprite sheets: a box `size` pixels
   // wide where the coin sits at rest, with the frame (shadow, falls, tosses)
@@ -29,7 +29,8 @@
     reverse?: boolean;
     /** Played, looping, once a one-shot `animation` ends. */
     then?: CoinAnimation | null;
-    /** Show the animation's first frame and play nothing (a coin at rest). */
+    /** Show the animation's first frame and play nothing. For a coin at rest,
+     * `hover`: its sheet is a tenth of `idle`'s, and all of it is decoded. */
     still?: boolean;
     /** Called once the one-shot `animation` has ended. */
     onend?: () => void;
@@ -158,26 +159,27 @@
 
 <svelte:window {onfocus} />
 
-{#snippet layer(kind: "shadow" | "coin", url: string)}
+{#snippet layer(kind: "shadow" | "coin", url: string, cut: Cut)}
+  {@const at = cutBox(cut, box)}
   <span
     class="frame {kind}"
     class:fade-in={kind === "shadow" && shadow === "fade-in"}
-    style:left="{box.left}px"
-    style:top="{box.top}px"
-    style:width="{box.frame}px"
-    style:height="{box.frame}px"
+    style:left="{at.left}px"
+    style:top="{at.top}px"
+    style:width="{at.width}px"
+    style:height="{at.height}px"
     style:transform={kind === "coin" && fall !== 0 ? `translateY(${fall}px)` : undefined}
     style:background-image="url({url})"
-    style:background-size="{box.sheetWidth}px {sheetHeight(shownName, box.frame)}px"
-    style:background-position={framePosition(shown, box.frame)}
+    style:background-size={sheetSize(shownName)}
+    style:background-position={framePosition(shownName, shown)}
   ></span>
 {/snippet}
 
 <span class="coin-sprite" style:width="{size}px" style:height="{size}px" aria-hidden="true" bind:this={root}>
   {#if shadow !== "off"}
-    {@render layer("shadow", SHEETS[shownName].shadowUrl)}
+    {@render layer("shadow", SHEETS[shownName].shadowUrl, SHEETS[shownName].shadowCut)}
   {/if}
-  {@render layer("coin", SHEETS[shownName].url)}
+  {@render layer("coin", SHEETS[shownName].url, SHEETS[shownName].cut)}
 </span>
 
 <style>
