@@ -176,7 +176,8 @@ windows-native-keyring-store = { version = "1", default-features = false }
 # (`SetWinEventHook`), ADR-055; the Guild Wars 2 install folder in the
 # registry (`RegGetValueW`) and waiting for the game to end, ADR-065; the
 # network counters and the list of connections (`GetIfEntry2`,
-# `GetExtendedTcpTable`), ADR-076. Every
+# `GetExtendedTcpTable`), ADR-076, and its pings (`IcmpSendEcho`),
+# ADR-077. Every
 # feature listed is compiled in the tree already
 # (through tao, tray-icon, muda and others).
 windows-sys = { version = "0.61", features = [
@@ -256,6 +257,10 @@ x11-dl = "2"
 # pipe (ADR-050); an exit waits in `poll` on pidfds of WebKit's web
 # processes (ADR-062).
 rustix = { version = "1", default-features = false, features = ["event", "pipe", "process"] }
+# Already in the tree: the Network page's route (ADR-077) reads routers'
+# answers to pings from an ICMP socket's error queue, whose message
+# (`IP_RECVERR`) rustix does not know.
+libc = "0.2"
 
 [patch.crates-io]
 # rfd 0.17.2 (through tauri-plugin-dialog) with one function changed: the

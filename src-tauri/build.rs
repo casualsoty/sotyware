@@ -182,6 +182,7 @@ fn main() {
             "network_history",
             "clear_network_history",
             "find_public_addresses",
+            "trace_network_route",
             "run_speed_test",
             "cancel_speed_test",
         ]));

@@ -8,15 +8,17 @@
 //! `account::settings`, and the feature's own switch is left out of the
 //! sync too (`features::LOCAL_ONLY`). While the `network` feature runs, one
 //! timer reads the counters once a minute for the history; everything else
-//! is read when the page asks. Only the public addresses and the speed test
-//! contact anyone (`cloudflare`), each only on the user's click.
+//! is read when the page asks. Only the public addresses, the speed test
+//! (`cloudflare`) and the route to the internet (`route`, ADR-077) contact
+//! anyone, each only on the user's click.
 
 pub mod cloudflare;
 pub mod model;
+pub mod route;
 pub mod system;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -28,6 +30,7 @@ use crate::features::StoreError;
 use crate::journal::now_ms;
 use cloudflare::{Progress, PublicAddresses};
 use model::{Connection, Counters, Hour, HourRow, Interface, Recorder, Share, SpeedTest};
+use route::Route;
 use system::System;
 
 /// How often the counters are read for the history.
@@ -114,6 +117,9 @@ pub struct Network {
     test: Mutex<Option<tokio::task::AbortHandle>>,
     service: (String, bool),
     plan: cloudflare::Plan,
+    prober: Box<dyn route::Prober>,
+    /// Held while a route is traced.
+    tracing: Mutex<()>,
 }
 
 /// The link the `network` feature turns this on and off through; set once
@@ -148,6 +154,8 @@ impl Network {
             test: Mutex::default(),
             service: (cloudflare::SERVICE.to_owned(), true),
             plan: cloudflare::PLAN,
+            prober: Box::new(route::Native),
+            tracing: Mutex::default(),
         }
     }
 
@@ -295,6 +303,32 @@ impl Network {
                 connections: Vec::new(),
             },
         })
+    }
+
+    /// Traces the route to the internet, one at a time. Takes seconds;
+    /// nothing of it is kept.
+    pub fn trace_route(&self) -> Result<Route, CommandError> {
+        self.require_enabled()?;
+        let _tracing = match self.tracing.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::Poisoned(e)) => e.into_inner(),
+            Err(TryLockError::WouldBlock) => {
+                return Err(CommandError::new(
+                    ErrorKind::Busy,
+                    "the route is already being traced",
+                ));
+            }
+        };
+        let own: Vec<_> = self
+            .read_interfaces()
+            .iter()
+            .flat_map(|i| &i.ipv4)
+            .filter_map(|a| a.ip.parse().ok())
+            .collect();
+        route::trace(self.prober.as_ref(), &own, || {
+            self.enabled.load(Ordering::SeqCst)
+        })
+        .map_err(|e| CommandError::new(ErrorKind::Network, e))
     }
 
     /// The history from `from_ms` on, up to now.
@@ -462,6 +496,14 @@ pub async fn find_public_addresses(state: Networks<'_>) -> Result<PublicAddresse
         .map_err(|e| CommandError::new(ErrorKind::Network, e))
 }
 
+/// Pings the routers on the way to Cloudflare; only on the user's click.
+/// Allowed by `allow-trace-network-route`.
+#[tauri::command]
+pub async fn trace_network_route(state: Networks<'_>) -> Result<Route, CommandError> {
+    let network = Arc::clone(&state);
+    blocking(move || network.trace_route()).await
+}
+
 /// Allowed by `allow-run-speed-test`.
 #[tauri::command]
 pub async fn run_speed_test(
@@ -577,6 +619,7 @@ mod tests {
         assert!(!status.enabled && status.interfaces.is_empty() && status.host_name.is_none());
         assert_eq!(n.traffic().unwrap_err().kind, ErrorKind::InvalidInput);
         assert!(n.connections().is_err() && n.history(0).is_err() && n.clear().is_err());
+        assert_eq!(n.trace_route().unwrap_err().kind, ErrorKind::InvalidInput);
         n.stop();
         assert_eq!(*lock(&fake.reads), 0);
     }
@@ -627,6 +670,20 @@ mod tests {
         assert_eq!(c.total, model::MAX_CONNECTIONS + 1);
         assert_eq!(c.connections.len(), model::MAX_CONNECTIONS);
         assert_eq!(c.connections[0].state, "established");
+    }
+
+    #[test]
+    fn one_route_is_traced_at_a_time() {
+        let mut n = network(&Fake::default());
+        let way = [Some((route::tests::ROUTER, route::Kind::Reached))];
+        n.prober = Box::new(route::tests::Fake::new(&way));
+        n.enabled.store(true, Ordering::SeqCst);
+        let held = lock(&n.tracing);
+        assert_eq!(n.trace_route().unwrap_err().kind, ErrorKind::Busy);
+        drop(held);
+        let r = n.trace_route().unwrap();
+        assert!(r.reached);
+        assert_eq!(r.hops.len(), 1);
     }
 
     #[tokio::test(flavor = "multi_thread")]

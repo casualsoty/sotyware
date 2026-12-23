@@ -637,6 +637,7 @@ pub fn run() {
             network::network_history,
             network::clear_network_history,
             network::find_public_addresses,
+            network::trace_network_route,
             network::run_speed_test,
             network::cancel_speed_test,
         ])
@@ -1783,6 +1784,7 @@ mod tests {
                 "allow-network-history",
                 "allow-clear-network-history",
                 "allow-find-public-addresses",
+                "allow-trace-network-route",
                 "allow-run-speed-test",
                 "allow-cancel-speed-test",
                 "core:window:allow-set-theme",

@@ -5093,6 +5093,7 @@ dependencies = [
  "hyper-util",
  "keyring-core",
  "ksni",
+ "libc",
  "minisign",
  "minisign-verify",
  "netdev",

@@ -25,16 +25,20 @@ import {
   niceMax,
   parseHistory,
   parseProgress,
+  parseRoute,
   parseTraffic,
   RUN_SPEED_TEST,
   sampleBetween,
   stateLabel,
   today,
+  TRACE_NETWORK_ROUTE,
   type Connection,
   type NetworkInterface,
   type SpeedTest,
+  type Route,
   type TrafficReading,
 } from "./network";
+import { hopTitle, networkMap } from "./networkMap";
 
 function card(overrides: Partial<NetworkInterface> = {}): NetworkInterface {
   return {
@@ -87,6 +91,19 @@ const speedTest: SpeedTest = {
   interface: "Wi-Fi",
 };
 
+const route: Route = {
+  target: "1.1.1.1",
+  reached: true,
+  hops: [
+    { step: 1, ip: "192.168.1.1", ms: 1.24 },
+    { step: 2, ip: "100.64.0.1", ms: 22.8 },
+    { step: 3, ip: null, ms: null },
+    { step: 4, ip: null, ms: null },
+    { step: 5, ip: "203.0.113.1", ms: 27 },
+    { step: 6, ip: "1.1.1.1", ms: 24 },
+  ],
+};
+
 let enabled: boolean;
 let calls: { cmd: string; payload: unknown }[];
 let answers: Record<string, () => unknown>;
@@ -137,6 +154,7 @@ beforeEach(() => {
     }),
     [FIND_PUBLIC_ADDRESSES]: () => ({ ipv4: { ip: "198.51.100.9", country: "FR", server: "CDG" }, ipv6: null }),
     [RUN_SPEED_TEST]: () => speedTest,
+    [TRACE_NETWORK_ROUTE]: () => route,
   };
   mockIPC((cmd, payload) => {
     calls.push({ cmd, payload });
@@ -207,7 +225,7 @@ describe("the Network page", () => {
   it("contacts nobody until asked, for the public address and the speed test", async () => {
     await open();
     await settle(65_000);
-    expect(count(FIND_PUBLIC_ADDRESSES) + count(RUN_SPEED_TEST)).toBe(0);
+    expect(count(FIND_PUBLIC_ADDRESSES) + count(RUN_SPEED_TEST) + count(TRACE_NETWORK_ROUTE)).toBe(0);
     button("Show my public address").click();
     await settle();
     expect(text("[data-network-public]")).toContain("198.51.100.9");
@@ -216,6 +234,44 @@ describe("the Network page", () => {
     await settle();
     expect(text("[data-network-speed]")).toContain("94.2 Mbit/s");
     expect(text("[data-network-speed]")).toContain("12 ms");
+  });
+
+  const titles = (): string[] => [...document.querySelectorAll("[data-network-map] li strong")].map((x) => x.textContent ?? "");
+
+  it("maps the way to the internet, and every step once traced", async () => {
+    await open();
+    expect(titles()).toEqual(["desk", "Router", "Internet"]);
+    expect(text("[data-network-map] ol")).toContain("192.168.1.20 Wi-Fi, 866 Mbit/s");
+    button("Show my public address").click();
+    await settle();
+    expect(text("[data-network-map] li:last-child")).toContain("198.51.100.9");
+    button("Trace the route").click();
+    await settle();
+    expect(titles()).toEqual(["desk", "Router", "Provider's network", "No answer", "Internet router", "Cloudflare"]);
+    expect(text("[data-network-map] li:nth-child(2)")).toBe("Router 192.168.1.1 Step 1 1.2 ms");
+    expect(text("[data-network-map] li:nth-child(4)")).toContain("2 steps");
+  });
+
+  it("forgets a traced route when the connection changes", async () => {
+    await open();
+    button("Trace the route").click();
+    await settle();
+    expect(titles()).toHaveLength(6);
+    answers[NETWORK_STATUS] = () => ({ enabled, hostName: "desk", interfaces: [card({ gateways: ["10.0.0.1"] })] });
+    await settle(10_000);
+    expect(titles()).toEqual(["desk", "Router", "Internet"]);
+  });
+
+  it("tells why the route could not be traced, and keeps the map", async () => {
+    answers[TRACE_NETWORK_ROUTE] = () => {
+      throw { kind: "network", message: "there is no way to the internet" };
+    };
+    await open();
+    button("Trace the route").click();
+    await settle();
+    expect(text('[data-network-map] [role="alert"]')).toContain("no way to the internet");
+    expect(titles()).toEqual(["desk", "Router", "Internet"]);
+    expect(button("Trace the route").disabled).toBe(false);
   });
 
   it("tells why a speed test failed, and nothing when it was cancelled", async () => {
@@ -394,9 +450,35 @@ describe("network rules", () => {
     expect(matches(connection(), "")).toBe(true);
   });
 
+  it("draws what a route does not tell", () => {
+    const status = { enabled: true, hostName: null, interfaces: interfaces() };
+    const drawn = (r: Route | null, s = status): string[][] => networkMap(s, r, null).map((n) => [n.title, n.state]);
+    // Without a connection.
+    expect(drawn(null, { ...status, interfaces: [] })).toEqual([["This computer", "ok"], ["Internet", "off"]]);
+    // A silent router is still the router, and not counted again.
+    expect(drawn({ target: "1.1.1.1", reached: true, hops: [{ step: 1, ip: null, ms: null }, { step: 2, ip: "1.1.1.1", ms: 9 }] })).toEqual([
+      ["This computer", "ok"],
+      ["Router", "silent"],
+      ["Cloudflare", "ok"],
+    ]);
+    expect(drawn({ target: "1.1.1.1", reached: false, hops: [] })).toEqual([["This computer", "ok"], ["Router", "silent"], ["Cloudflare", "off"]]);
+    // Behind a VPN without a gateway, the first silent step counts.
+    const vpn = { ...status, interfaces: [card({ kind: "Tunnel", gateways: [] })] };
+    expect(networkMap(vpn, { target: "1.1.1.1", reached: true, hops: [{ step: 1, ip: null, ms: null }, { step: 2, ip: "1.1.1.1", ms: 9 }] }, null)[1]?.detail).toBe("1 step");
+    expect(["10.1.2.3", "172.31.0.1", "172.32.0.1", "192.168.0.1", "100.64.0.1", "100.128.0.1"].map(hopTitle)).toEqual([
+      "Private network",
+      "Private network",
+      "Internet router",
+      "Private network",
+      "Provider's network",
+      "Internet router",
+    ]);
+  });
+
   it("refuses answers of another shape", () => {
     expect(() => parseTraffic({ atMs: 1, wrapsAt32Bits: false, interfaces: [{ id: "a" }] })).toThrow(/^invalid network counters/);
     expect(() => parseHistory({ hours: null })).toThrow(/^invalid network history/);
+    expect(() => parseRoute({ target: "1.1.1.1", reached: true, hops: [{ step: 1 }] })).toThrow(/^invalid network step/);
     expect(() => parseProgress({ phase: "sideways" })).toThrow(/^invalid speed test progress/);
     expect(parseProgress({ phase: "upload", speed: 1, done: 0.5 })).toEqual({ phase: "upload", speed: 1, done: 0.5 });
   });

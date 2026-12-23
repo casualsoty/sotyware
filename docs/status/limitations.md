@@ -1596,6 +1596,15 @@ server only; no real provider was asked.
   a minute is counted too low.
 - **DNS on Linux** shows what `/etc/resolv.conf` names, often the local
   resolver (`127.0.0.53`) and not the servers behind it.
+- **The network map** (ADR-077) shows one way out, over IPv4, to
+  Cloudflare; other sites are reached over other steps, and a route may
+  change at any time. Steps that do not answer pings stay unnamed, a
+  firewall that drops pings hides all of them, and behind a VPN the steps
+  are the VPN's. Whose a step is, is only guessed from its address: no
+  names, places or providers are looked up. Other devices on the local
+  network are not shown. None on macOS, nor on a Linux whose
+  `net.ipv4.ping_group_range` leaves the user out. The Windows code has
+  only been compiled.
 - **The speed test** measures the way to Cloudflare's nearest server, at
   most for 10 s and 1 GB each way, and depends on an address Cloudflare
   does not document; it may refuse many tests in a row. Latency is that of

@@ -457,6 +457,10 @@ layers, the first two in every `cargo test`:
   against `speed.cloudflare.com`, so it uses real data (90 MB on a
   180 Mbit/s connection) and shows Cloudflare the computer's IP address.
   `cd src-tauri && cargo test --lib the_real_service_answers -- --ignored --nocapture`
+- **The real route**, opt-in only: `network::route::tests::the_real_route_is_traced`
+  (ADR-077) pings the steps to `1.1.1.1` and prints them, their addresses
+  included.
+  `cd src-tauri && cargo test --lib the_real_route_is_traced -- --ignored --nocapture`
 
 ## OS credential store test
 

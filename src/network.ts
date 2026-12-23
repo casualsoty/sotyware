@@ -12,6 +12,7 @@ export const NETWORK_CONNECTIONS = "network_connections";
 export const NETWORK_HISTORY = "network_history";
 export const CLEAR_NETWORK_HISTORY = "clear_network_history";
 export const FIND_PUBLIC_ADDRESSES = "find_public_addresses";
+export const TRACE_NETWORK_ROUTE = "trace_network_route";
 export const RUN_SPEED_TEST = "run_speed_test";
 export const CANCEL_SPEED_TEST = "cancel_speed_test";
 
@@ -128,6 +129,21 @@ export interface PublicAddress {
 export interface PublicAddresses {
   ipv4: PublicAddress | null;
   ipv6: PublicAddress | null;
+}
+
+/** One step of the route (`Hop` in route.rs); `null`: it does not answer. */
+export interface Hop {
+  step: number;
+  ip: string | null;
+  ms: number | null;
+}
+
+/** The route to the internet (ADR-077). */
+export interface Route {
+  target: string;
+  /** The last hop is the target. */
+  reached: boolean;
+  hops: Hop[];
 }
 
 export type SpeedProgress = { phase: "latency" } | { phase: "download" | "upload"; speed: number; done: number };
@@ -309,6 +325,18 @@ export function parsePublicAddresses(v: unknown): PublicAddresses {
   return { ipv4: r.orNull("ipv4", one), ipv6: r.orNull("ipv6", one) };
 }
 
+export function parseRoute(v: unknown): Route {
+  const r = new Reader("network route", v);
+  return {
+    target: r.str("target"),
+    reached: r.bool("reached"),
+    hops: r.list("hops", (x) => {
+      const h = new Reader("network step", x);
+      return { step: h.num("step"), ip: h.strOrNull("ip"), ms: h.numOrNull("ms") };
+    }),
+  };
+}
+
 export function parseProgress(v: unknown): SpeedProgress {
   const r = new Reader("speed test progress", v);
   const phase = r.str("phase");
@@ -347,6 +375,11 @@ export async function clearHistory(): Promise<void> {
 /** Asks Cloudflare; only on the user's click. */
 export async function findPublicAddresses(): Promise<PublicAddresses> {
   return parsePublicAddresses(await call(FIND_PUBLIC_ADDRESSES));
+}
+
+/** Pings the steps on the way to Cloudflare; only on the user's click. */
+export async function traceRoute(): Promise<Route> {
+  return parseRoute(await call(TRACE_NETWORK_ROUTE));
 }
 
 /** Runs a speed test against Cloudflare; only on the user's click. */
@@ -425,6 +458,11 @@ export function formatBits(bitsPerSecond: number): string {
   }
   const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
   return `${value.toLocaleString(LOCALE, { maximumFractionDigits: digits, minimumFractionDigits: digits })} ${units[unit]}`;
+}
+
+/** A response time ("4.2 ms", "38 ms"). */
+export function formatMs(ms: number): string {
+  return `${ms.toFixed(ms < 10 ? 1 : 0)} ms`;
 }
 
 /** The end of a chart's axis: the next 1, 2 or 5 times a power of ten. */

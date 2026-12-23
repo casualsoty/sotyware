@@ -4396,3 +4396,32 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   a documented API: if it changes, the test and the address fail with a
   message and the rest keeps working. The sections after Cloud Storage
   moved one key: Network is Ctrl+5, Notes Ctrl+6, Volume Mixer Ctrl+7.
+
+## ADR-077: The network map traces the route with pings, only on a click
+
+- **Status:** accepted, 2026-12-23.
+- **Context:** the maintainer asked for a map on the Network page that
+  shows each step of the network (computer, router and so on). The system
+  knows the first two; the steps after the router only answer when asked.
+- **Decision:**
+  - *Always drawn,* without contacting anyone: this computer, its router
+    (the gateway) and the internet, from `network_status`.
+  - *Every step* on the user's click (**Trace the route**), as ADR-076
+    asks of anything that leaves the computer: `trace_network_route` pings
+    `1.1.1.1` with a rising TTL and notes which router each ping ends at.
+    Cloudflare, because the page asks that company already.
+  - *Without administrator rights:* `IcmpSendEcho` on Windows; on Linux an
+    ICMP datagram socket, whose error queue (`IP_RECVERR`) names the
+    router. Both behind the `Prober` trait, with the rules tested apart.
+  - *Not kept, not looked up:* the route lives on the open page only. A
+    step is named by the kind of its address.
+- **Rejected:** running `tracert` or `traceroute` (often missing,
+  translated output); raw sockets (administrator rights); UDP probes (the
+  target does not answer them, so the end is not seen); names by reverse
+  DNS, places or providers of the steps (tells others the route, and
+  places are often wrong); tracing when the page opens; scanning the local
+  network for other devices (a different question, and looks like an
+  attack to some networks); macOS (its sockets answer differently and no
+  one could run it: the map is drawn there, the trace says why not).
+- **Consequences:** one more command (180); `libc`, already in the tree, is
+  a direct dependency on Linux, for the one message `rustix` does not know.

@@ -2,7 +2,7 @@
   import { onDestroy } from "svelte";
   import { formatDateTime, formatDecimalSize } from "./format";
   import Icon from "./Icon.svelte";
-  import { cancelSpeedTest, formatBits, runSpeedTest, type SpeedProgress, type SpeedTest } from "./network";
+  import { cancelSpeedTest, formatBits, formatMs, runSpeedTest, type SpeedProgress, type SpeedTest } from "./network";
 
   // The speed test (ADR-076): run by Rust against Cloudflare, only on the
   // user's click. Leaving the page cancels it. Results stay on this
@@ -65,8 +65,6 @@
       void cancel();
     }
   });
-
-  const ms = (v: number): string => `${v.toFixed(v < 10 ? 1 : 0)} ms`;
 </script>
 
 <section class="card" aria-labelledby="network-speed" data-network-speed>
@@ -96,11 +94,11 @@
     </div>
     <div>
       <dt>Latency</dt>
-      <dd>{running || last === null ? "–" : ms(last.latencyMs)}</dd>
+      <dd>{running || last === null ? "–" : formatMs(last.latencyMs)}</dd>
     </div>
     <div>
       <dt>Jitter</dt>
-      <dd>{running || last === null ? "–" : ms(last.jitterMs)}</dd>
+      <dd>{running || last === null ? "–" : formatMs(last.jitterMs)}</dd>
     </div>
   </dl>
   {#if !running && last !== null}
@@ -132,7 +130,7 @@
                 <td>{t.server ?? "–"}</td>
                 <td class="num">{formatBits(t.download)}</td>
                 <td class="num">{formatBits(t.upload)}</td>
-                <td class="num">{ms(t.latencyMs)}</td>
+                <td class="num">{formatMs(t.latencyMs)}</td>
                 <td class="num">{formatDecimalSize(t.bytes)}</td>
               </tr>
             {/each}

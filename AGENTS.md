@@ -48,7 +48,8 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   the browser and editable there (ADR-064), Guild Wars 2 add-on
   backups, a backup job that reads folders on this computer (ADR-065),
   a volume mixer for the output's and each program's volume (ADR-066),
-  and the Network page, whose data never syncs (ADR-076).
+  and the Network page, whose data never syncs (ADR-076), with a map of
+  the way to the internet (ADR-077).
   One line per feature, with links:
   [docs/CONTEXT.md](docs/CONTEXT.md#what-works-today). No other product
   features exist yet. What was tested where:
@@ -98,6 +99,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
 | calendar / link (calendar) | the built-in feature `calendar` and the Overview's calendar card (ADR-064) / the refresh token Google gave for one Google account, with its address, in the OS credential store (entry `google-calendar`) and, from 2027-01-10, the vault record `calendar-link:google`; never a sotyware account or a storage account |
 | volume mixer / channel | the built-in feature `volume-mixer` and its **Volume Mixer** page (ADR-066) / one volume in it: the default output device's (`output`) or one program's, all its audio streams together (`app:<key>`) |
 | Network page / interface / network card | the built-in feature `network` and its page (ADR-076) / one network interface as the system lists it / a physical one, the only kind whose traffic counts towards the total and the history |
+| network map / route / step | the Network page's drawing of the way from this computer to the internet (ADR-077) / what a trace found on the user's click / one router on it, or the target (`Hop`) |
 | update manifest / version floor | `sotyware-update.json`, the minisign-signed description of a release (version, channel, per-platform installer URL, signature and SHA-256) / the highest version a verified manifest ever offered this installation; anything lower is refused as a replay (ADR-033) |
 
 Use these words consistently in code, UI, commits and docs. Docs use British
@@ -147,8 +149,9 @@ Declared ranges are in the manifests; resolved versions are from the lockfiles
 | `notify` (desktop targets only, no default features but `macos_fsevent`: folder sync's file watcher, ADR-043; adds `notify-types`, `inotify`, `inotify-sys`, `kqueue`, `kqueue-sys`, `objc2-core-services`) | `8` | 8.2.2 |
 | `netdev` (desktop targets only, no default features but `gateway`, `apple-system-configuration-extra`: the Network page's interfaces, ADR-076; adds `mac-addr`, `netlink-packet-core`, `netlink-packet-route`, `netlink-sys`, `objc2-system-configuration`) | `0.48` | 0.48.1 |
 | `tauri-plugin-opener` (desktop targets only: folder sync's "Open folder" through its `open_path` and the feedback buttons through its `open_url` (feedback, bug reports, privacy notice: ADR-049), called from Rust; not registered, no `opener:` permission, ADR-043; adds `open`, `is-wsl`, `is-docker`) | `2` | 2.7.3 |
-| `rustix` (Unix only, `fs`, `std`: folder sync's free space, `statvfs`; Linux only also `event`, `pipe`: the autoclicker's X11 shortcut thread, ADR-050, and `process`: the pidfds an exit waits on, ADR-062; already in the tree with all five) / `windows-sys` (Windows only, `Win32_Storage_FileSystem`: free space and the hidden attribute; `Win32_Foundation`, `Win32_Graphics_Gdi`, `Win32_System_LibraryLoader`, `Win32_System_Threading`, `Win32_UI_Input_KeyboardAndMouse`, `Win32_UI_WindowsAndMessaging`: the autoclicker's input backend, ADR-050; `Win32_UI_Accessibility`: its WinEvent hooks for the window in front, ADR-055; `Win32_System_Registry`: the Guild Wars 2 install folder (`RegGetValueW`), ADR-065; `Win32_NetworkManagement_IpHelper`, `Win32_NetworkManagement_Ndis`, `Win32_Networking_WinSock`: network counters and connections, ADR-076; every feature already compiled in the tree) | `1` / `0.61` | 1.1.6 / 0.61.2 |
+| `rustix` (Unix only, `fs`, `std`: folder sync's free space, `statvfs`; Linux only also `event`, `pipe`: the autoclicker's X11 shortcut thread, ADR-050, and `process`: the pidfds an exit waits on, ADR-062; already in the tree with all five) / `windows-sys` (Windows only, `Win32_Storage_FileSystem`: free space and the hidden attribute; `Win32_Foundation`, `Win32_Graphics_Gdi`, `Win32_System_LibraryLoader`, `Win32_System_Threading`, `Win32_UI_Input_KeyboardAndMouse`, `Win32_UI_WindowsAndMessaging`: the autoclicker's input backend, ADR-050; `Win32_UI_Accessibility`: its WinEvent hooks for the window in front, ADR-055; `Win32_System_Registry`: the Guild Wars 2 install folder (`RegGetValueW`), ADR-065; `Win32_NetworkManagement_IpHelper`, `Win32_NetworkManagement_Ndis`, `Win32_Networking_WinSock`: network counters and connections, ADR-076, and pings, ADR-077; every feature already compiled in the tree) | `1` / `0.61` | 1.1.6 / 0.61.2 |
 | `windows` (Windows only: the volume mixer's Core Audio COM interfaces, ADR-066; features `Win32_Devices_FunctionDiscovery`, `Win32_Foundation`, `Win32_Media_Audio`, `Win32_Media_Audio_Endpoints`, `Win32_System_Com`, `Win32_System_Com_StructuredStorage`, `Win32_System_Threading`, `Win32_System_Variant`, `Win32_UI_Shell_PropertiesSystem`; already in the tree through webview2-com and tao) | `0.62` | 0.62.2 |
+| `libc` (Linux only: the ICMP socket's error queue for the Network page's route, ADR-077; already in the tree) | `0.2` | 0.2.191 |
 | `x11-dl` (Linux only: the autoclicker's X11 backend, ADR-050; loads libX11, libXtst, libXrandr at runtime; already in the tree through tao and wry) | `2` | 2.21.0 |
 | `semver` (update versions and the version floor, ADR-033; already in the tree through Tauri) | `1` | 1.0.28 |
 | `minisign` (dev only: signs test manifests and packages with keys generated in the tests) and `tauri` feature `test` (dev only: the mock runtime that drives the updater plugin in tests) | `0.7`, `2` | 0.7.9, 2.12.5 |
@@ -462,12 +465,16 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src-tauri/src/network/` (`model.rs` pure rules: counters to traffic per
   hour, which interfaces count, parsing; `system.rs`: the `System` trait,
   `netdev`, `/proc` on Linux, IP Helper on Windows; `cloudflare.rs`: public
-  addresses and speed test, only on the user's click; `mod.rs`: `Network`
-  managed state, `NetworkStore`, one timer a minute for the history, eight
+  addresses and speed test, only on the user's click; `route.rs`: the
+  route to the internet, pings with a rising TTL through the `Prober`
+  trait, `IcmpSendEcho` on Windows and an ICMP datagram socket on Linux,
+  only on the user's click, ADR-077; `mod.rs`: `Network`
+  managed state, `NetworkStore`, one timer a minute for the history, nine
   commands), `src-tauri/src/storage/network.rs` (`network.sqlite3`), the
   built-in feature `network` (on by default); nothing syncs, its switch
   neither (`features::LOCAL_ONLY`); page `src/Network.svelte` with
-  `src/network.ts` and `src/Network*.svelte`.
+  `src/network.ts`, `src/networkMap.ts` (the map's rules) and
+  `src/Network*.svelte`.
 - **macOS menu bar** (ADR-037): `src-tauri/src/app_menu.rs` (Quit ⌘Q
   through `AppControl::quit`, Edit for the webview's clipboard keys,
   Window); `RunEvent::Reopen` (Dock click) shows the dashboard; credentials
@@ -487,7 +494,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/Gw2BackupForm.svelte`, `src/Account.svelte`, `src/Updates.svelte`, `src/Autoclicker.svelte` and
   its tabs, `src/VolumeMixer.svelte`, `src/Network.svelte`, `src/Backpack.svelte`;
   pure list logic in `src/fileList.ts`). Its only access to Rust is the
-  179 custom commands listed in
+  180 custom commands listed in
   [overview.md](docs/architecture/overview.md#components-and-boundaries)
   (one `allow-<command>` permission each in
   `src-tauri/capabilities/default.json`; the overlay's window gets its
@@ -571,9 +578,9 @@ front on Wayland or macOS, programs recognised by anything but the
 window in front (processes running, launch commands), backups of
 folders other than Guild Wars 2's, a backup when the game closes on Linux
 or macOS, restoring a Guild Wars 2 backup into the game's folders in
-place, traffic per program, Wi-Fi names or signal, a list of connections on
-macOS, a volume mixer on macOS, for an output device other than the
-default one or that follows changes made elsewhere while it is open, or custom command besides the 179 listed above. Never describe these as existing.
+place, traffic per program, Wi-Fi names or signal, a list of connections or a
+traced route on macOS, the other devices on the local network, a volume mixer on macOS, for an output device other than the
+default one or that follows changes made elsewhere while it is open, or custom command besides the 180 listed above. Never describe these as existing.
 
 ## Coding conventions
 
@@ -697,7 +704,8 @@ Every coding agent must:
    (calendar), `FolderSource`/`Preset`/`engine::Source` and the `gw2`
    `model` and `watch` (Guild Wars 2 backups), `VolumeMixer`/
    `AudioBackend` and the mixer `model` (volume mixer), `Network`/`System`/
-   `NetworkStore` with `Recorder` and the network `model` (Network page),
+   `NetworkStore` with `Recorder` and the network `model`, `route::Prober`
+   and `networkMap` (Network page),
    `Updates`/`release_resources` (updates), `WindowStates`/`window_state`
    and `title_bar` (placement and Windows chrome), `StorageUsage`/`usage`
    and `pricing` (usage and estimates), the frontend shell and design

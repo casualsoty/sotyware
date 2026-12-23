@@ -424,11 +424,11 @@ Nothing is stored and nothing runs in the background.
 
 ## Network
 
-ADR-076. `crate::network::Network` (managed state) reads this computer's
+ADR-076, ADR-077. `crate::network::Network` (managed state) reads this computer's
 network (`network/system.rs`: the `netdev` crate, `/proc` on Linux, the IP
 Helper API on Windows), keeps a history in `network.sqlite3`
 (`storage/network.rs`) and, on a click only, asks Cloudflare
-(`network/cloudflare.rs`). The rules are in `network/model.rs`.
+(`network/cloudflare.rs`) or traces the route to it (`network/route.rs`). The rules are in `network/model.rs`.
 
 - **Commands.** `network_status` (the interfaces with their addresses,
   gateway, DNS servers, MTU and link speed, and the computer's name),
@@ -437,7 +437,8 @@ Helper API on Windows), keeps a history in `network.sqlite3`
   those in use first; or why there are none), `network_history` (traffic
   per hour and per interface from a time on, and the speed tests),
   `clear_network_history`, `find_public_addresses`, `run_speed_test`
-  (progress on a channel; one at a time) and `cancel_speed_test`. Switched
+  (progress on a channel; one at a time), `cancel_speed_test` and
+  `trace_network_route` (the route, one at a time). Switched
   off, `network_status` says so and the others refuse.
 - **Counting.** Once a minute the network cards' counters are read
   (`Recorder`); the first reading after a start is only where counting
@@ -445,6 +446,17 @@ Helper API on Windows), keeps a history in `network.sqlite3`
   A counter that went down started again (macOS: wrapped at 4 GiB).
   Written every fifth reading, when the page reads the history, and when
   the feature stops or sotyware quits.
+- **The map** (`src/NetworkMap.svelte`, rules in `src/networkMap.ts`):
+  this computer, its router and the internet, drawn from the interface the
+  internet is reached through; **Trace the route** adds every step between.
+  `route::trace` pings `1.1.1.1` with a TTL of 1, 2, 3…, eight steps at
+  once, three times each with 1 s to answer, until the target answers, a
+  router refuses, eight steps in a row are silent, or 32 steps: about 4 s,
+  at most 12. Silent steps are drawn as "No answer"; the router is
+  recognised by the gateway's address, others are named by what their
+  address tells (private, a provider's shared range, internet). A route is
+  dropped when the interface, its gateway or IPv4 address changes, and
+  when the page is left.
 - **The page** (`src/Network.svelte`, Ctrl+5; `src/network.ts` has the
   typed commands and pure rules): speed now with peaks, data used today,
   active connections; a live chart of one or five minutes

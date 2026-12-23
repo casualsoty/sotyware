@@ -31,11 +31,12 @@
   } from "./network";
   import NetworkConnections from "./NetworkConnections.svelte";
   import NetworkLiveChart from "./NetworkLiveChart.svelte";
+  import NetworkMap from "./NetworkMap.svelte";
   import NetworkSpeedTest from "./NetworkSpeedTest.svelte";
   import NetworkUsageChart from "./NetworkUsageChart.svelte";
 
-  // The Network page (ADR-076): speed now, addresses, data used, speed
-  // tests, interfaces and connections, read by Rust
+  // The Network page (ADR-076): speed now, the map (ADR-077), addresses,
+  // data used, speed tests, interfaces and connections, read by Rust
   // (src-tauri/src/network/). Everything stays on this computer. A speed is
   // the difference between two readings, so the page reads again while it
   // is open and visible, and only then; "Pause" stops that.
@@ -314,6 +315,8 @@
       </div>
       <NetworkLiveChart {samples} {ids} {windowMs} />
     </section>
+
+    <NetworkMap {status} publicIp={addresses?.ipv4?.ip ?? addresses?.ipv6?.ip ?? null} />
 
     <div class="columns">
       <section class="card" aria-labelledby="network-details" data-network-details>
