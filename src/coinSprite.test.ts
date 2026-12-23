@@ -2,7 +2,7 @@
 // reversed animation picks up, and where the frame goes around the coin.
 import { describe, expect, it } from "vitest";
 import meta from "./assets/coins/sprites/sprites.json";
-import { COIN_ANIMATIONS, SHEETS, fallOffset, frameAt, frameBox, framePosition, lastFrame, sheetHeight, startStep } from "./coinSprite";
+import { COIN_ANIMATIONS, FPS, SHEETS, fallOffset, frameAt, frameBox, framePosition, lastFrame, sheetHeight, startStep, stepAt } from "./coinSprite";
 
 describe("coin sprite sheets", () => {
   it("has a sheet with frames for every animation the app plays", () => {
@@ -34,8 +34,36 @@ describe("coin sprite sheets", () => {
     expect(startStep("hover", false, { name: "hover", reverse: true, shown: 2 })).toBe(2);
     // The same animation again, another one, or a first one: from the start.
     expect(startStep("drop", false, { name: "drop", reverse: false, shown: SHEETS.drop.frames - 1 })).toBe(0);
-    expect(startStep("hover", false, { name: "idle", reverse: false, shown: 40 })).toBe(0);
+    expect(startStep("collect", false, { name: "idle", reverse: false, shown: 40 })).toBe(0);
     expect(startStep("spawn", false, null)).toBe(0);
+  });
+
+  it("starts hover from as high as the waiting coin has floated", () => {
+    const from = (shown: number): number => startStep("hover", false, { name: "idle", reverse: false, shown });
+    expect(from(0)).toBe(0);
+    const top = from(SHEETS.idle.frames / 2);
+    expect(top).toBe(Math.round(meta.idleHoverShare * (SHEETS.hover.frames - 1)));
+    expect(top).toBeGreaterThan(0);
+    expect(from(SHEETS.idle.frames - 1)).toBe(0);
+  });
+
+  it("plays 60 frames a second, each once on a 60 Hz screen even with timer jitter", () => {
+    expect(FPS).toBe(60);
+    const jitter = [0, -0.4, 0.3, -0.1, 0.4];
+    const steps = Array.from({ length: 200 }, (_, i) => stepAt(0, (i * 1000) / 60 + jitter[i % jitter.length]!));
+    expect(steps).toEqual(Array.from({ length: 200 }, (_, i) => i));
+    expect(stepAt(3, 1000)).toBe(63);
+  });
+
+  it("draws every frame on whole device pixels, so the coin does not shake", () => {
+    for (const ratio of [1, 1.25, 1.5, 1.75, 2]) {
+      for (const size of [36, 40, 48]) {
+        const box = frameBox(size, ratio);
+        for (const v of [box.frame, box.left, box.top]) {
+          expect(Math.abs(v * ratio - Math.round(v * ratio)), `${size} at ${ratio}`).toBeLessThan(1e-9);
+        }
+      }
+    }
   });
 
   it("continues spawn's fall above the frame with the rendered ease, and lands with it", () => {
@@ -58,8 +86,8 @@ describe("coin sprite sheets", () => {
   it("centres the coin at rest on its box and scales the sheet with it", () => {
     const box = frameBox(meta.rest.width / 2);
     expect(box.frame).toBe(meta.frameSize / 2);
-    expect(box.left + (meta.rest.x / 2)).toBeCloseTo(meta.rest.width / 4);
-    expect(box.top + (meta.rest.y / 2)).toBeCloseTo(meta.rest.width / 4);
+    expect(Math.abs(box.left + meta.rest.x / 2 - meta.rest.width / 4)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(box.top + meta.rest.y / 2 - meta.rest.width / 4)).toBeLessThanOrEqual(0.5);
     expect(box.sheetWidth).toBe(meta.columns * box.frame);
     expect(framePosition(0, 50)).toBe("0px 0px");
     expect(framePosition(meta.columns + 2, 50)).toBe("-100px -50px");

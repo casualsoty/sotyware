@@ -161,6 +161,18 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### The coin's animations at 60 fps (2026-12-23)
+
+The waiting coin shook; its animations are rendered again at 60 frames a
+second, with a new `idle`, and drawn on whole device pixels (ADR-075).
+Rendered with Blender 5.3.1 (Cycles on OptiX, an RTX 500 Ada) on native
+Ubuntu 26.04. Measured in headless Chrome at 60 Hz, before and after:
+30 and 60 new frames a second while the coin waits, half the frames
+repeated and none, and the largest jerk of the picture's centre between
+frames 0.14 and 0.05 px. `npm run check`, `npm run build` and the 605
+frontend tests pass. Not run: WebView2, macOS, and the Rust tests (no Rust
+code changed).
+
 ### The 3D coin's shadow and fall (2026-12-21)
 
 After the maintainer tried the 3D coin in the app (Windows 11): the frames'

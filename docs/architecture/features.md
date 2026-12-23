@@ -343,7 +343,7 @@ collected or split an account's wallets between versions.
   double click adds 10, not 20). Then the page asks for the next coin.
   The coin is the 3D coin's animations (ADR-075, `src/CoinSprite.svelte`):
   it falls in from the top of the window while its shadow grows on its
-  spot (`spawn`), waits (`idle`), rises toward the pointer or the
+  spot (`spawn`), waits, floating gently (`idle`), rises toward the pointer or the
   focus (`hover`, reversed when they leave) and is tossed away when
   collected (`collect`). Switched off, the coin
   waiting goes and none comes; the page learns it when it reads the

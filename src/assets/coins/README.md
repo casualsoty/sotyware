@@ -14,13 +14,14 @@ Backpack's are the 3D coin (ADR-075):
 
 `sprites/coin-<name>.webp` are the 3D coin's animations as sprite sheets
 (192 px frames with transparency, 10 a row, read left to right and top to
-bottom, 30 fps), `sprites/shadow-<name>.webp` the same animations' shadow
+bottom, 60 fps), `sprites/shadow-<name>.webp` the same animations' shadow
 alone (96 px frames, drawn at the coin's frame size), and
 `sprites/sprites.json` their frame counts, which ones loop, how long
-`spawn`'s fall lasts and where the coin sits in a frame. `src/coinSprite.ts` and
+`spawn`'s fall lasts, how far into `hover` the waiting coin floats and where the coin sits in a frame. `src/coinSprite.ts` and
 `src/CoinSprite.svelte` play them.
 
-- **Source:** made for sotyware on 2026-12-21: modelled, animated and
+- **Source:** made for sotyware on 2026-12-21, rendered again at 60 fps on
+  2026-12-23: modelled, animated and
   rendered in Blender 5.3.1 by `design/coin-3d/build_coin.py`, exported by
   `design/coin-3d/export_app_sprites.py`
   ([how to rebuild](../../../design/coin-3d/README.md)). The model was made

@@ -17,7 +17,7 @@ from PIL import Image
 SRC, DEST, REF = sys.argv[1:4]
 FRAMES = os.path.join(SRC, "frames")
 COLUMNS = 10
-FPS = 30
+FPS = 60
 
 # name: (loops, starts at, ends at, sotyware interaction)
 ANIMS = {

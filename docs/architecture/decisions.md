@@ -4288,7 +4288,8 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
 
 ## ADR-075: The coin is a 3D model played as pre-rendered sprite sheets
 
-- **Status:** accepted, 2026-12-21. Extends ADR-063 and ADR-074.
+- **Status:** accepted, 2026-12-21; amended 2026-12-23 (60 fps, a new
+  `idle`, whole device pixels). Extends ADR-063 and ADR-074.
 - **Context:** the maintainer asked for a 3D coin made in Blender, looking
   as close as possible to `src/assets/coins/coin.png`, with animations for
   what happens to a coin in sotyware: appearing on the dashboard, waiting,
@@ -4307,8 +4308,9 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   shows), so the page can move or hide the shadow on its own;
   `export_app_sprites.py` writes them to `src/assets/coins/sprites/` as
   WebP sprite sheets (`coin-<name>`, 192 px frames; `shadow-<name>`,
-  96 px; 10 a row, 30 fps) with `sprites.json` (frame counts, loops, the
-  length of `spawn`'s fall, where the coin sits in a frame). The page
+  96 px; 10 a row, 60 fps) with `sprites.json` (frame counts, loops, the
+  length of `spawn`'s fall, how far `idle` floats along `hover`, where the
+  coin sits in a frame). The page
   plays them, nothing is rendered at run time:
   `src/coinSprite.ts` holds the pure rules (which frame a step shows,
   where a reversed animation picks up, where the frame goes around the
@@ -4324,18 +4326,31 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   it is carried over the page; the keyboard's Enter, in its slot) and
   `drop` where one is put down (also after Escape), its shadow fading in. With reduced
   motion nothing moves: each animation shows its last frame at once. The
-  sidebar keeps `coin.png` (16 px). The Blender scene, the glTF file with
-  the same animations and baked textures, and previews are generated
-  output, not committed.
+  sidebar keeps `coin.png` (16 px).
+- **Smoothness (2026-12-23):** the maintainer saw the waiting coin shake.
+  Since then the sheets hold 60 frames a second (30
+  before), and a step is the nearest one, not rounded down, so timer jitter
+  on a 60 Hz screen neither repeats nor skips a frame; a frame is a whole
+  number of device pixels, because the browser rounded each frame's place
+  in the sheet differently otherwise; and `idle`, which rocked the coin by
+  less than a pixel, now floats it up along the start of `hover`'s path and
+  back, still at rest where it loops, so `hover` can start from where the
+  coin is. `held` also starts exactly in its shared pose, and the wobble
+  after a landing builds up instead of starting tilted. The exporter
+  averages each frame of the two loops with its neighbours, because
+  separately denoised frames sparkled.
+- **Not committed:** the Blender scene, the glTF file with the same
+  animations and baked textures, and previews: generated output.
 - **Rejected:** a 3D engine in the page (three.js or similar: a new
   runtime dependency, WebGL in WebView2 and WebKitGTK for a 48 px coin,
   and lighting that would not match the renders); CSS `steps()` on a
-  one-row strip (an `idle` strip would be 90 frames wide, beyond texture
+  one-row strip (an `idle` strip would be 180 frames wide, beyond texture
   limits, and CSS cannot reverse from the frame shown or chain a loop
   after a one-shot); animated WebP or APNG (no control: cannot reverse,
   stop on a frame or chain); video with alpha (support differs between
   WebView2 and WebKitGTK).
-- **Consequences:** about 780 KB of WebP in the bundle. While a coin waits
+- **Consequences:** about 1.5 MB of WebP in the bundle
+  (780 KB at 30 fps). While a coin waits
   on the dashboard, `idle` keeps an animation frame request running (its
   cost in the app is not measured). Changing the coin means running the
   script in Blender and exporting the sheets again

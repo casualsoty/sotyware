@@ -73,14 +73,19 @@ export const FPS = meta.fps;
  * Where the coin's frame goes and how big it is, for a coin drawn `size` CSS
  * pixels wide: the frame is larger than the coin (room for its shadow, a fall
  * from above, a toss), placed so the coin at rest is centred on the box.
+ *
+ * The frame is a whole number of device pixels (`pixelRatio` per CSS pixel):
+ * with a fraction, the browser rounds each frame's place in the sheet
+ * differently and the coin shakes by up to a pixel while it plays.
  */
-export function frameBox(size: number): { frame: number; left: number; top: number; sheetWidth: number } {
-  const scale = size / meta.rest.width;
-  const frame = meta.frameSize * scale;
+export function frameBox(size: number, pixelRatio = 1): { frame: number; left: number; top: number; sheetWidth: number } {
+  const snap = (v: number): number => Math.round(v * pixelRatio) / pixelRatio;
+  const frame = snap((meta.frameSize * size) / meta.rest.width);
+  const scale = frame / meta.frameSize;
   return {
     frame,
-    left: size / 2 - meta.rest.x * scale,
-    top: size / 2 - meta.rest.y * scale,
+    left: snap(size / 2 - meta.rest.x * scale),
+    top: snap(size / 2 - meta.rest.y * scale),
     sheetWidth: meta.columns * frame,
   };
 }
@@ -121,14 +126,29 @@ export function lastFrame(name: CoinAnimation, reverse: boolean): number {
 /**
  * The step to start a new animation at. Switching direction on the same
  * sheet (the pointer leaves while the coin is still rising) carries on from
- * the frame shown; anything else starts at the beginning.
+ * the frame shown, and `hover` starts from as high as `idle` has floated
+ * (idle moves along hover's own path); anything else starts at the beginning.
  */
 export function startStep(name: CoinAnimation, reverse: boolean, previous: { name: CoinAnimation; reverse: boolean; shown: number } | null): number {
   const n = SHEETS[name].frames;
+  if (previous?.name === "idle" && name === "hover" && !reverse) {
+    const swell = (1 - Math.cos((2 * Math.PI * previous.shown) / SHEETS.idle.frames)) / 2;
+    return Math.round(meta.idleHoverShare * swell * (n - 1));
+  }
   if (previous === null || previous.name !== name || previous.reverse === reverse || SHEETS[name].loop) {
     return 0;
   }
   return reverse ? n - 1 - previous.shown : previous.shown;
+}
+
+/**
+ * The step `elapsedMs` after an animation started at step `from`. Rounded to
+ * the nearest, not down: on a 60 Hz screen each refresh falls on a step's
+ * exact time, and rounding down would turn a few microseconds of timer jitter
+ * into a frame shown twice and the next one skipped.
+ */
+export function stepAt(from: number, elapsedMs: number): number {
+  return Math.round(from + (elapsedMs / 1000) * FPS);
 }
 
 /**

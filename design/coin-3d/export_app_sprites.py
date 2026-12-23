@@ -18,17 +18,24 @@ import json
 import os
 import sys
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageMath
 
 SRC, DEST = sys.argv[1:3]
 FRAMES = os.path.join(SRC, "frames")
 FRAME = 192
 SHADOW_FRAME = 96
 COLUMNS = 10
-FPS = 30
+FPS = 60
 SPAWN_FALL = 0.4  # build_coin.py's SPAWN_FALL: the share of spawn that is the fall
+IDLE_HOVER_SHARE = 0.12  # build_coin.py's IDLE_HOVER_SHARE: how far into hover idle floats up
 # name: loops
 APP = {"spawn": False, "idle": True, "hover": False, "collect": False, "lift": False, "held": True, "drop": False}
+
+# The loops move slowly enough that the fine noise of separately denoised
+# frames shows as sparkling: each frame is averaged with this many neighbours
+# on each side (nearer ones count more). The coin moves far less than a pixel
+# over them, so nothing blurs.
+STEADY = {"idle": 4, "held": 2}
 
 # Renders leave a few stray pixels of low alpha (noise, the floor far from
 # the coin): drop them, rescale the rest.
@@ -57,6 +64,23 @@ def load(name, size, border):
     return out
 
 
+def steady(frames, reach):
+    """A loop's frames, each averaged with its neighbours (in premultiplied
+    alpha and floating point, so edges and rounding stay clean)."""
+    n = len(frames)
+    channels = [[c.convert("F") for c in f.convert("RGBa").split()] for f in frames]
+    near = [(k, reach + 1 - abs(k)) for k in range(-reach, reach + 1)]
+    total = sum(weight for _, weight in near)
+
+    def mean(i, c):
+        acc = Image.new("F", frames[0].size, 0.5)  # rounds to the nearest when cut to 8 bits
+        for k, weight in near:
+            acc = ImageMath.lambda_eval(lambda v: v["a"] + v["b"] * v["w"], a=acc, b=channels[(i + k) % n][c], w=weight / total)
+        return acc.convert("L")
+
+    return [Image.merge("RGBa", [mean(i, c) for c in range(4)]).convert("RGBA") for i in range(n)]
+
+
 def sheet(frames, size):
     rows = (len(frames) + COLUMNS - 1) // COLUMNS
     img = Image.new("RGBA", (COLUMNS * size, rows * size), (0, 0, 0, 0))
@@ -71,6 +95,8 @@ sizes = {}
 for name, loops in APP.items():
     coin = load(name, FRAME, 4)
     shadow = load(name + "-shadow", SHADOW_FRAME, 8)
+    if name in STEADY:
+        coin, shadow = steady(coin, STEADY[name]), steady(shadow, STEADY[name])
     if len(coin) != len(shadow):
         raise SystemExit(f"{name}: {len(coin)} coin frames but {len(shadow)} shadow frames")
     sheet(coin, FRAME).save(os.path.join(DEST, f"coin-{name}.webp"), "WEBP", quality=86, method=6)
@@ -83,6 +109,7 @@ for name, loops in APP.items():
 # same ease, height * (1 - u^2).
 n = meta["animations"]["spawn"]["frames"]
 meta["spawnFallSpan"] = (n - 1) * SPAWN_FALL
+meta["idleHoverShare"] = IDLE_HOVER_SHARE
 
 # The coin's opaque pixels in the first idle frame: the rest pose.
 rest = load("idle", FRAME, 4)[0].getchannel("A").point(lambda v: 255 if v > 200 else 0)

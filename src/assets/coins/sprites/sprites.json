@@ -2,41 +2,42 @@
   "frameSize": 192,
   "shadowFrameSize": 96,
   "columns": 10,
-  "fps": 30,
+  "fps": 60,
   "animations": {
     "spawn": {
-      "frames": 36,
+      "frames": 71,
       "loop": false
     },
     "idle": {
-      "frames": 90,
+      "frames": 180,
       "loop": true
     },
     "hover": {
-      "frames": 10,
+      "frames": 19,
       "loop": false
     },
     "collect": {
-      "frames": 22,
+      "frames": 43,
       "loop": false
     },
     "lift": {
-      "frames": 9,
+      "frames": 17,
       "loop": false
     },
     "held": {
-      "frames": 48,
+      "frames": 96,
       "loop": true
     },
     "drop": {
-      "frames": 28,
+      "frames": 55,
       "loop": false
     }
   },
-  "spawnFallSpan": 14.0,
+  "spawnFallSpan": 28.0,
+  "idleHoverShare": 0.12,
   "rest": {
     "x": 96.0,
-    "y": 106.5,
+    "y": 107.0,
     "width": 88
   }
 }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { FPS, SHEETS, fallOffset, frameAt, frameBox, framePosition, lastFrame, sheetHeight, startStep, type CoinAnimation } from "./coinSprite";
+  import { devicePixelRatio } from "svelte/reactivity/window";
+  import { FPS, SHEETS, fallOffset, frameAt, frameBox, framePosition, lastFrame, sheetHeight, startStep, stepAt, type CoinAnimation } from "./coinSprite";
 
   // The 3D coin (ADR-075), played from its sprite sheets: a box `size` pixels
   // wide where the coin sits at rest, with the frame (shadow, falls, tosses)
@@ -44,7 +45,7 @@
   let fall = $state(0);
   let root: HTMLElement | undefined = $state();
 
-  const box = $derived(frameBox(size));
+  const box = $derived(frameBox(size, devicePixelRatio.current ?? 1));
 
   /** From how far above its frame the coin starts so it comes from above the window. */
   function fallDistance(): number {
@@ -75,10 +76,10 @@
     let started: number | null = null;
     const step = (now: number): void => {
       started ??= now;
-      const exact = from + ((now - started) / 1000) * FPS;
-      const at = frameAt(name, rev, Math.floor(exact));
+      const elapsed = now - started;
+      const at = frameAt(name, rev, stepAt(from, elapsed));
       shown = at.shown;
-      fall = falls ? fallOffset(exact, distance) : 0;
+      fall = falls ? fallOffset(from + (elapsed / 1000) * FPS, distance) : 0;
       if (at.done) {
         raf = null;
         ended?.();

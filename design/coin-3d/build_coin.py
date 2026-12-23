@@ -24,7 +24,7 @@ starting and ending on a shared pose so they chain without a jump:
     HELD ──drop──▶ REST                       Backpack: released on a slot
 
 All motion is keyed on the coin object (location, rotation, scale), one key
-per frame at 30 fps with linear interpolation, so any engine (or a sprite
+per frame at 60 fps with linear interpolation, so any engine (or a sprite
 sheet) plays exactly what was rendered.
 """
 
@@ -44,7 +44,7 @@ MODEL_ONLY = "--model-only" in argv
 ANIMS_ONLY = "--anims-only" in argv
 ONLY = next((a.split("=", 1)[1].split(",") for a in argv if a.startswith("--only=")), None)
 SIZE = 256  # animation frame size in pixels
-FPS = 30
+FPS = 60  # the app's animations play one rendered frame per screen refresh at 60 Hz
 
 os.makedirs(OUT, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -365,15 +365,25 @@ def on_floor(rot, dz=0.0, s=1.0):
 
 
 def wobble(u, amp, cycles, phase=0.0):
-    """A settling coin: its tilt precesses and dies away, ending exactly at rest."""
-    window = (1 - u) ** 2
+    """A settling coin: its tilt precesses and dies away, ending exactly at rest.
+    It builds up over the first few frames, so the landing does not snap the
+    coin from flat to tilted between two frames."""
+    window = (1 - u) ** 2 * ease_in_out(min(u / 0.12, 1.0))
     ph = u * cycles * 2 * math.pi + phase
     return (amp * math.sin(ph) * window, amp * 0.8 * math.cos(ph) * window * (1 - u), 0.0)
 
 
-def idle(t):  # loops: it rocks a little where it lies, light sliding over it
-    w = 2 * math.pi * t
-    return on_floor(add(REST_ROT, (D(2.2) * math.sin(w), D(1.6) * math.sin(w + 1.6), D(6) * math.sin(w))))
+# How far into `hover` the waiting coin floats up. export_app_sprites.py has
+# the same number: the page uses it to start `hover` from where the coin is.
+IDLE_HOVER_SHARE = 0.12
+
+
+def idle(t):  # loops: it floats up a little toward the viewer and sinks back
+    # Along hover's own path, one slow swell, still at rest where it loops: a
+    # motion of a pixel or less (as rocking on the spot was) reads as shaking.
+    pose = hover(IDLE_HOVER_SHARE * (1 - math.cos(2 * math.pi * t)) / 2)
+    # It tilts less than hover does there: the face would go dark each time.
+    return dict(pose, rot=lerp3(REST["rot"], pose["rot"], 0.4))
 
 
 def turntable(t):
@@ -420,11 +430,13 @@ def lift(t):
     return mix_pose(REST, HELD, ease_out_back(t, 1.5), rot_t=ease_out_cubic(t))
 
 
-def held(t):  # loops
+def held(t):  # loops: it sways, starting and ending still in the HELD pose
     w = 2 * math.pi * t
+    swell = (1 - math.cos(w)) / 2
+    sway = math.sin(w) - math.sin(2 * w) / 2
     return dict(
-        loc=add(HELD["loc"], (0, 0, 0.05 * math.sin(w))),
-        rot=add(HELD["rot"], (D(4) * math.sin(w + 0.8), D(6) * math.sin(w), D(8) * math.sin(w + 2.0))),
+        loc=add(HELD["loc"], (0, 0, 0.08 * swell)),
+        rot=add(HELD["rot"], (D(-6) * swell, D(4) * sway, D(6) * sway)),
         s=HELD["s"],
     )
 
@@ -439,16 +451,17 @@ def drop(t):
     return on_floor(add(REST_ROT, wobble(u, D(11), 3.0, phase=1.2)), dz=dz)
 
 
-# name: (function, frames, loops)
+# name: (function, frames, loops), at FPS. A one-shot has one frame more than
+# its length in steps: both its ends are shown.
 ANIMATIONS = {
-    "idle": (idle, 90, True),
-    "turntable": (turntable, 72, True),
-    "spawn": (spawn, 36, False),
-    "hover": (hover, 10, False),
-    "collect": (collect, 22, False),
-    "lift": (lift, 9, False),
-    "held": (held, 48, True),
-    "drop": (drop, 28, False),
+    "idle": (idle, 180, True),
+    "turntable": (turntable, 144, True),
+    "spawn": (spawn, 71, False),
+    "hover": (hover, 19, False),
+    "collect": (collect, 43, False),
+    "lift": (lift, 17, False),
+    "held": (held, 96, True),
+    "drop": (drop, 55, False),
 }
 
 
@@ -685,6 +698,10 @@ scene.view_settings.view_transform = "Standard"
 scene.view_settings.look = "None"
 scene.view_settings.exposure = -0.2
 cy.use_denoising = True
+# Keep the scene and the denoiser on the GPU between frames: about 0.3 s a
+# frame instead of 7 on a laptop GPU.
+cy.denoising_use_gpu = cy.device == "GPU"
+r.use_persistent_data = True
 cy.max_bounces = 8
 frame_camera(4.4, 0.75)
 r.resolution_x = r.resolution_y = SIZE
@@ -715,7 +732,6 @@ if MODEL_ONLY:
 # Animation frames.
 frame_camera(4.4, 0.75)
 r.resolution_x = r.resolution_y = SIZE
-cy.samples = 160
 # Two passes per animation, so the page can move or hide the shadow on its
 # own (the falling coin, a coin carried in the Backpack): the coin alone (the
 # floor still lights and reflects in it, unseen), then the shadow alone (the
@@ -729,7 +745,7 @@ for name, (fn, frames, loops) in ANIMATIONS.items():
     for suffix, coin_seen in (("", True), ("-shadow", False)):
         coin.visible_camera = coin_seen
         floor.visible_camera = not coin_seen
-        cy.samples = 160 if coin_seen else 128
+        cy.samples = 384 if coin_seen else 192  # enough that the noise does not flicker between frames
         r.filepath = os.path.join(OUT, "frames", name + suffix, "")
         bpy.ops.render.render(animation=True)
 coin.visible_camera = True
