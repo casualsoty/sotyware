@@ -27,12 +27,15 @@
 #                the Apple credentials are not repository secrets; unsigned
 #                Windows installers were explicitly allowed. A dry run only
 #                warns about these.
-#  2. ci       - ci.yml on the same commit (Linux, Windows, account service).
+#  2. ci       - ci.yml on the same commit (Linux, Windows, account service);
+#                a job that already passed on this very commit is not run
+#                again, here and in macos.yml (ADR-081).
 #  3. builds   - Windows (release-build.yml: MSI + NSIS, unpacked and
 #                checked), Linux (AppImage, deb, rpm on Ubuntu 22.04), macOS
-#                (macos.yml: the tests natively on Apple Silicon and on Intel,
-#                and the .app/.dmg, signed and notarized only with the Apple
-#                credentials of its `macos-signing` environment).
+#                (macos.yml: the tests natively on Apple Silicon and on Intel;
+#                with SOTYWARE_MACOS_PACKAGES also the .app/.dmg, signed and
+#                notarized with the Apple credentials of its `macos-signing`
+#                environment).
 #  4. server   - real releases only. Environment `server-deploy`: builds
 #                the account service (server/) on Ubuntu 24.04 like the VM,
 #                sends it over SSH to the VM's forced command
@@ -79,6 +82,8 @@
 #   repository variable SOTYWARE_SERVER_ON_VM=false once the account service
 #     left the VM (ADR-080): releases then no longer deploy it, and
 #     uptime.yml no longer checks it.
+#   repository variable SOTYWARE_MACOS_PACKAGES=true once those secrets
+#     exist: until then no macOS package is built (ADR-081).
 #   repository variable SOTYWARE_ALLOW_UNSIGNED_WINDOWS=true while no
 #     Authenticode certificate exists.
 name: release
@@ -268,9 +273,16 @@ jobs:
           [ "${ALLOW_UNSIGNED_WINDOWS:-}" = "true" ] || refuse "the Windows installers are not Authenticode-signed: set the repository variable SOTYWARE_ALLOW_UNSIGNED_WINDOWS to true to publish them unsigned on purpose (docs/development/release.md#secrets)"
           exit "$failed"
 
+  # Only the jobs that have not passed on this very commit yet, on its push
+  # or in a rehearsal, run again (ADR-081).
   ci:
     needs: prepare
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/ci.yml
+    with:
+      exact: true
 
   windows:
     needs: prepare
@@ -282,9 +294,15 @@ jobs:
   # from its own `macos-signing` environment, never the update key.
   macos:
     needs: prepare
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/macos.yml
     with:
-      package: true
+      exact: true
+      # Unsigned packages never enter a release, so none are built until the
+      # Apple credentials exist and this repository variable says so.
+      package: ${{ vars.SOTYWARE_MACOS_PACKAGES == 'true' }}
 
   linux:
     needs: prepare
@@ -374,7 +392,11 @@ jobs:
   # material: nothing trusts that key.
   rehearse:
     needs: [prepare, ci, windows, macos, linux, server-package]
-    if: ${{ needs.prepare.outputs.dry-run == 'true' }}
+    # Spelled out as in publish: ci and macos may hold skipped jobs (ADR-081).
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.dry-run == 'true'
+      && needs.ci.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success'
+      && needs.linux.result == 'success' && needs.server-package.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -437,7 +459,11 @@ jobs:
     needs: [prepare, ci, windows, macos, linux, server-package]
     # Skipped once the service left the VM (ADR-080): the repository
     # variable SOTYWARE_SERVER_ON_VM is then `false`.
-    if: ${{ needs.prepare.outputs.dry-run != 'true' && vars.SOTYWARE_SERVER_ON_VM != 'false' }}
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.dry-run != 'true'
+      && vars.SOTYWARE_SERVER_ON_VM != 'false'
+      && needs.ci.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success'
+      && needs.linux.result == 'success' && needs.server-package.result == 'success' }}
     # Ubuntu 24.04, as the VM: the binary needs the VM's glibc or older.
     runs-on: ubuntu-24.04
     timeout-minutes: 30

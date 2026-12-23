@@ -10,6 +10,8 @@
 #   no secrets anyway, and no step here names one;
 # - skips commits that change only documentation or the desktop test scripts,
 #   which the headless jobs do not exercise;
+# - leaves out a job that already passed on the same files (job `plan`, ADR-081);
+#   run by hand it tests everything;
 # - cancels an older run of the same pull request or branch when a newer one starts;
 # - runs no desktop test, builds no release binary or installer, uploads no artifact;
 # - caches only npm downloads and compiled Cargo dependencies, and saves the Cargo
@@ -32,9 +34,19 @@ on:
       - "tests/desktop/**"
       - ".github/workflows/desktop-*.yml"
   workflow_dispatch:
+    inputs:
+      full:
+        description: "Run every test job, also those that passed on the same files"
+        type: boolean
+        default: true
   # release.yml runs the same checks on the tagged commit before it builds
   # anything (docs/development/release.md#publishing-a-release).
   workflow_call:
+    inputs:
+      exact:
+        description: "Reuse only results of this very commit"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -50,8 +62,46 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Leaves out the jobs that already passed on the same files (ADR-081). The
+  # matrices of the jobs below are in scripts/ci-plan.mjs.
+  plan:
+    name: what still needs testing
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # earlier runs and their jobs
+    outputs:
+      headless: ${{ steps.plan.outputs.headless }}
+      server: ${{ steps.plan.outputs.server }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The commits whose results may be reused; file contents only of
+          # the one checked out.
+          fetch-depth: 50
+          filter: blob:none
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Look for earlier passes
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXACT: ${{ inputs.exact }}
+          FULL: ${{ inputs.full }}
+        run: |
+          set -eu
+          args=(ci)
+          if [ "$EXACT" = "true" ]; then args+=(--exact); fi
+          if [ "$FULL" = "true" ]; then args+=(--full); fi
+          node scripts/ci-plan.mjs "${args[@]}"
+
   headless:
     name: headless (${{ matrix.os }})
+    needs: plan
+    if: ${{ needs.plan.outputs.headless != '[]' }}
     strategy:
       # Independent results per platform: a Linux failure must not hide the
       # Windows result, or the other way round.
@@ -62,7 +112,8 @@ jobs:
         # so these checks compile against the libraries a release links to;
         # ubuntu-latest is moving to Ubuntu 26.04. Move both together: GitHub
         # removes ubuntu-22.04 on 2027-04-17, with brownouts from 2027-03-23.
-        os: [ubuntu-22.04, windows-latest]
+        # The list is in scripts/ci-plan.mjs.
+        include: ${{ fromJSON(needs.plan.outputs.headless) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 40 || 30 }}
     steps:
@@ -155,6 +206,9 @@ jobs:
       - name: test the .deb dependency step
         if: runner.os == 'Linux'
         run: npm run test:deb-drop-appindicator
+      # What lets a job of this workflow or macos.yml be left out (ADR-081).
+      - name: test the CI plan
+        run: npm run test:ci-plan
       # Desktop tests run in test profiles only (ADR-027): the static check
       # of the drivers is part of test:headless; these are the guards' and
       # helpers' own tests.
@@ -209,8 +263,13 @@ jobs:
   # (it is deployed on a server, not shipped with the desktop app). On the
   # headless job's Ubuntu, not ubuntu-latest, which is moving to 26.04.
   server:
-    name: account service (ubuntu-22.04)
-    runs-on: ubuntu-22.04
+    name: account service (${{ matrix.os }})
+    needs: plan
+    if: ${{ needs.plan.outputs.server != '[]' }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.server) }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

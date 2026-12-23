@@ -289,7 +289,8 @@ asking before each push, tag, deletion or merge.
    `src-tauri/tauri.conf.json`; commit; let `ci.yml` and `macos.yml` pass
    on `main`.
 2. Rehearse (recommended before the first release and after workflow
-   changes): `gh workflow run release.yml --ref main` (`dry_run` is the
+   changes), once the push's runs have passed, so that it reuses their
+   results (ADR-081): `gh workflow run release.yml --ref main` (`dry_run` is the
    default for a manual run). **Create `macos-signing` first**
    ([Secrets](#secrets), step 2): the macOS package job runs in it, and a
    running job that names a missing environment makes GitHub create it
@@ -323,8 +324,8 @@ asking before each push, tag, deletion or merge.
      can be downloaded by any signed-in GitHub user while they are kept
      (the repository is public). They are not release material: nothing
      trusts that key.
-   - From any branch but `main` the macOS package job is refused by
-     `macos-signing`'s rules, and the run fails.
+   - With `SOTYWARE_MACOS_PACKAGES`, the macOS package job is refused by
+     `macos-signing`'s rules from any branch but `main`, and the run fails.
 3. Tag and push: `git tag -s vX.Y.Z -m "sotyware X.Y.Z" -m "<release
    notes>"`, `git push origin vX.Y.Z`. The tag's message becomes the
    published release notes and the notes the app shows.
@@ -343,8 +344,9 @@ asking before each push, tag, deletion or merge.
    - **ci, windows, linux, macos:** `ci.yml` on the commit; the Windows
      installers (`release-build.yml`, unpacked and checked); Linux
      (Ubuntu 22.04: AppImage, deb, rpm); macOS (`macos.yml`: tests on both
-     architectures, packages signed and notarized in `macos-signing` when
-     the Apple credentials are there).
+     architectures; with `SOTYWARE_MACOS_PACKAGES` also packages, signed and
+     notarized in `macos-signing`). A test job that already passed on this
+     very commit is not run again (ADR-081).
    - **server**, in the `server-deploy` environment (ADR-061): builds
      `server/` on Ubuntu 24.04, installs it on the VM over SSH through
      `server/ops/sotyware-deploy` (backup off the host, a database copy,
@@ -467,6 +469,7 @@ with secrets or a write token next to code from a fork.
 | `SOTYWARE_DEPLOY_SSH_KEY`, `SOTYWARE_DEPLOY_KNOWN_HOSTS` | secrets, environment **`server-deploy`** | `release.yml` server job, its install step | yes ([server-setup.md](server-setup.md#15-deploy-from-github-on-each-release)) |
 | `SOTYWARE_DEPLOY_TARGET` | variable, environment **`server-deploy`** | the same step | yes (`sotyware-deploy@<VM address>`) |
 | `SOTYWARE_SERVER_ON_VM` | variable, repository | `release.yml` server and publish jobs, `uptime.yml` | no; `false` once the service left the VM ([server-setup.md](server-setup.md#17-move-the-service-to-a-nas)): no deploy to it, no uptime check |
+| `SOTYWARE_MACOS_PACKAGES` | variable, repository | `release.yml` macos job | no; `true` once the Apple credentials exist: until then no macOS package is built (ADR-081) |
 | `SOTYWARE_ALLOW_UNSIGNED_WINDOWS` | variable, repository | `release.yml` prepare and publish | `true` while no Authenticode certificate exists |
 | `GITHUB_TOKEN` | automatic, per job | read-only in every job; `contents: write` only in the publish job, given to the steps that call `gh` | — |
 

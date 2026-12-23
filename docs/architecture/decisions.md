@@ -4518,3 +4518,39 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   service: `rustls`, `tokio-rustls`, `rcgen`, `minisign-verify`, `semver`.
   The image's own base is replaced only by importing a new image. Off-site
   backups (ADR-047) do not run on the NAS yet.
+
+## ADR-081: CI leaves out what already passed on the same files
+
+- **Status:** accepted, 2026-12-23.
+- **Context:** a release ran the same tests on the same commit up to three
+  times (the push, the rehearsal, the tag) and needed five Apple Silicon
+  jobs, which GitHub often has no runner for: in the last 75 runs, 18 of
+  105 Apple Silicon jobs were cancelled after about 15 minutes in the
+  queue, each failing its run. The slowest release job, the Intel Mac's package
+  (median 20 minutes), builds a file no release contains, because it is not
+  signed.
+- **Decision:**
+  - A first job, `plan` (`scripts/ci-plan.mjs`), leaves out each test job of
+    `ci.yml` and `macos.yml` whose newest finished result, on a commit where
+    every file the job reads is the same, is a pass at most 7 days old. The
+    evidence is GitHub's own record of this repository's runs, never a pull
+    request's; cancelled and skipped jobs prove nothing.
+  - What a job reads is everything but a short list of folders none of its
+    steps use, so a new folder is tested by default; the account service,
+    which compiles in two files from outside its folder, lists its inputs.
+  - A release accepts only passes on its very commit. A Mac pass stays
+    required (the maintainer's choice): a shortage can still delay a
+    release, but once a commit has passed, no longer its tag.
+  - macOS packages are built in a release only with the repository variable
+    `SOTYWARE_MACOS_PACKAGES=true`, to be set with the Apple credentials.
+  - Doubt runs the job: an API error, an unknown name. Started by hand, a
+    workflow runs everything unless `full` is unticked.
+- **Rejected:** a cache entry as the mark of a pass (any run on `main` can
+  write one, and it says less than the job's record); re-running starved
+  jobs from another workflow (`workflow_run`, with write access to runs);
+  releasing without a Mac result; testing only what a diff touches inside a
+  job (a frontend change is compiled into the Rust program).
+- **Consequences:** a green run may contain skipped jobs; `plan`'s summary
+  links each pass it relied on. Raising the version changes files every job
+  reads, so a release's commit is always tested once. A break in macOS
+  packaging shows only in a run by hand (`macos.yml` with `package`).

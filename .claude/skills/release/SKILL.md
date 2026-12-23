@@ -165,7 +165,8 @@ none). Watch with a bash loop over
   say that it was a re-run.
 - A real failure needs a fix commit, a new push **[ask]** and new runs.
 
-Then **[ask]** whether to rehearse: `gh workflow run release.yml --ref main`
+Then, once both have passed (the rehearsal reuses their results, ADR-081),
+**[ask]** whether to rehearse: `gh workflow run release.yml --ref main`
 (a dry run by default; about 22 minutes; never on a branch). Recommended after
 any workflow change.
 

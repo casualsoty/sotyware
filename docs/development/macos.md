@@ -87,7 +87,11 @@ standard macOS runners cost nothing, and it runs like `ci.yml`:
 - by hand, once the file is on `main`: Actions tab, or
   `gh workflow run macos.yml --ref <branch>` (add `-f package=true` for the
   `.app` and `.dmg`);
-- from `release.yml`, with `package: true`.
+- from `release.yml`, with `package: true` only when the repository variable
+  `SOTYWARE_MACOS_PACKAGES` is `true`.
+
+An architecture that already passed on the same files is left out
+([testing.md](testing.md#automatic-headless-workflow-ciyml), ADR-081).
 
 Before `macos.yml` is on `main`, opening a pull request to `main` runs it.
 
@@ -109,8 +113,7 @@ Two jobs per architecture, each on its own runner (table above):
   the release files (`.dmg`, `.app.tar.gz`, `status.txt`). It runs in the
   environment **`macos-signing`**, the only place the Apple credentials
   are ([release.md](release.md#secrets)); it signs and notarizes when they
-  are there. Create that environment before the first packaging run,
-  `release.yml` dry runs included: a job that names a missing environment
+  are there. Create that environment before the first packaging run: a job that names a missing environment
   makes GitHub create it without protection.
 
 No Apple account or secret is needed to validate the code.
@@ -119,7 +122,9 @@ No Apple account or secret is needed to validate the code.
 
 Signing needs an Apple Developer Program membership (paid) and a
 **Developer ID Application** certificate; notarization needs an App Store
-Connect API key with the Developer role. Neither exists yet.
+Connect API key with the Developer role. Neither exists yet. Once the
+secrets below are stored, set the repository variable
+`SOTYWARE_MACOS_PACKAGES` to `true`, or releases build no macOS package.
 
 Secrets of the **`macos-signing` environment** (Settings → Environments →
 `macos-signing` → Environment secrets; never in a file, never printed,

@@ -153,6 +153,7 @@ Where things are. Generated and ignored paths are listed in
 │   ├── tests/api.rs          The API over HTTP in process (fresh database, controllable clock)
 │   └── tests/mail.rs         Mail delivery against an SMTP server in the test process (sent, retried, dropped; a registration code by mail)
 ├── scripts/
+│   ├── ci-plan.mjs           Which test jobs of ci.yml and macos.yml still have to run (ADR-081) (+ ci-plan.test.mjs)
 │   ├── build-world-map.mjs  Builds src/assets/world-map.json from Natural Earth and OurAirports files downloaded by hand (ADR-078)
 │   ├── check-rfd-patch.mjs   Guard (npm run check:rfd-patch): fails unless Cargo resolves rfd 0.17.2 from src-tauri/patches/rfd (ADR-023)
 │   ├── check-rfd-patch.test.mjs  Its tests (node --test, npm run test:rfd-patch-guard) against broken temporary copies of src-tauri

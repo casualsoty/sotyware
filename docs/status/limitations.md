@@ -1032,8 +1032,9 @@ server only; no real provider was asked.
   from naming an unprotected environment, only warns when no reviewer is
   set and does not check the rulesets
   ([release.md](../development/release.md#repository-settings)).
-  `macos-signing` has to exist before any run of `release.yml`, a dry run
-  included, or of `macos.yml` with `package` (it was created by hand on
+  `macos-signing` has to exist before any run that packages macOS
+  (`macos.yml` with `package`, `release.yml` with
+  `SOTYWARE_MACOS_PACKAGES`; it was created by hand on
   2026-11-15): their macOS package job would create it without
   protection, and `prepare` only notes that it is missing.
 - **The Windows installers are not Authenticode-signed**; publishing them
@@ -1926,6 +1927,10 @@ server only; no real provider was asked.
   [status.md](status.md#ci-github-actions-2026-11-10)). A passing virtual-display
   run is not a real Linux desktop: GNOME, KDE and XFCE remain untested. Real
   job durations are not recorded, so the cost figures are still estimates.
+- **macOS packaging is not covered by releases** while nothing is signed
+  (ADR-081): a break shows only when `macos.yml` is run by hand with
+  `package`. And a shortage of Apple Silicon runners can still hold up the
+  first pass of a commit, and so its release.
 - **The desktop workflows are still manual.** They were made manual while
   the repository was private and CI time was a $12 monthly allowance; since
   2026-11-15 the repository is public and standard runners are free

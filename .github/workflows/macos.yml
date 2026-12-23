@@ -9,7 +9,10 @@
 #   changes skipped);
 # - when started by hand (Actions tab, or `gh workflow run macos.yml --ref
 #   <branch>`; add `-f package=true` for the .app and .dmg);
-# - from release.yml, which calls it with `package: true`.
+# - from release.yml, with `package: true` once SOTYWARE_MACOS_PACKAGES is set.
+#
+# Job `plan` leaves out an architecture that already passed on the same files
+# (ADR-081); started by hand, the workflow tests both.
 #
 # Two jobs per architecture:
 #   test     the same headless checks as ci.yml (svelte-check, Vite build,
@@ -55,9 +58,17 @@ on:
         description: "Also build sotyware.app and the .dmg (signed and notarized when the macos-signing environment holds the Apple credentials)"
         type: boolean
         default: false
+      full:
+        description: "Run every test job, also those that passed on the same files"
+        type: boolean
+        default: true
   workflow_call:
     inputs:
       package:
+        type: boolean
+        default: false
+      exact:
+        description: "Reuse only results of this very commit"
         type: boolean
         default: false
 
@@ -75,22 +86,53 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Leaves out the jobs that already passed on the same files (ADR-081). The
+  # matrices of the jobs below are in scripts/ci-plan.mjs.
+  plan:
+    name: what still needs testing
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # earlier runs and their jobs
+    outputs:
+      test: ${{ steps.plan.outputs.test }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The commits whose results may be reused; file contents only of
+          # the one checked out.
+          fetch-depth: 50
+          filter: blob:none
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Look for earlier passes
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXACT: ${{ inputs.exact }}
+          FULL: ${{ inputs.full }}
+        run: |
+          set -eu
+          args=(macos)
+          if [ "$EXACT" = "true" ]; then args+=(--exact); fi
+          if [ "$FULL" = "true" ]; then args+=(--full); fi
+          node scripts/ci-plan.mjs "${args[@]}"
+
   test:
     name: macOS tests (${{ matrix.arch }})
+    needs: plan
+    if: ${{ needs.plan.outputs.test != '[]' }}
     strategy:
       # Each architecture's result on its own.
       fail-fast: false
       matrix:
-        include:
-          - arch: aarch64
-            # Apple Silicon (M1), standard runner.
-            runner: macos-15
-            machine: arm64
-          - arch: x86_64
-            # Intel, standard runner; GitHub's last x86_64 macOS image,
-            # announced to be retired in 2027 (macos.md#architectures).
-            runner: macos-15-intel
-            machine: x86_64
+        # scripts/ci-plan.mjs holds the two: macos-15 (Apple Silicon, M1) and
+        # macos-15-intel, GitHub's last x86_64 macOS image, announced to be
+        # retired in 2027 (macos.md#architectures). Both standard runners.
+        include: ${{ fromJSON(needs.plan.outputs.test) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     steps:

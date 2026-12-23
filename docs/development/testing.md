@@ -3261,6 +3261,14 @@ creates it, without protection, when that job starts.
   a change to the drivers alone met no guard in CI). If branch protection ever
   makes this check required, such a pull request would wait for a check that
   never starts; drop `paths-ignore` or add a path filter job then.
+- **Nothing is tested twice** (ADR-081, `macos.yml` too). The job `what still
+  needs testing` runs `scripts/ci-plan.mjs`, which leaves out each test job
+  that already passed on the same files in the last 7 days; its summary links
+  the passes it relied on. A pull request can use a pass from `main`, never
+  the other way round. `release.yml` accepts only passes on its very commit.
+  A run started by hand tests everything unless `full` is unticked
+  (`-f full=false`). A folder no test reads is added to the list in that
+  script, whose tests are `npm run test:ci-plan`.
 - **Concurrency.** One run per pull request (or per branch for pushes); a newer
   run cancels the older one (`cancel-in-progress: true`). On `main` that means a
   quickly superseded commit may have no completed run; the newer commit's run
@@ -3379,10 +3387,12 @@ figures change; re-check them before relying on them.
   month), which is why the desktop workflows are manual; they could now run
   automatically too.
 - **Limits that still apply:** concurrent jobs per account (on Free 20 in
-  all and 5 macOS jobs at a time, per GitHub's limits page; a release
-  starts two Mac test and two Mac package jobs), job and workflow time
+  all and 5 macOS jobs at a time, per GitHub's limits page), job and workflow time
   limits, artifact and cache storage (10 GB of cache per repository; entries
   not used for 7 days are removed).
+- **Apple Silicon runners run short:** GitHub cancels a job that got no
+  runner after about 15 minutes ("not acquired by Runner"), with no step
+  run. Once the run has ended, `gh run rerun <id> --failed` tries again.
 - **Intel Macs:** `macos-15-intel` is GitHub's last x86_64 macOS image,
   announced to be retired in 2027 ([macos.md](macos.md#architectures)).
 - **Fork pull requests** run on the same free runners. The repository
