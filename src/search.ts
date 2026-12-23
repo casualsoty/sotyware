@@ -49,6 +49,7 @@ export const PLACES: readonly SearchEntry[] = [
   { id: "keyboard", title: "Keyboard shortcuts", where: GENERAL, icon: "keyboard", keywords: "hotkeys keys ctrl", target: { section: "settings", settingsTab: "general", anchor: "window-heading" } },
   { id: "features", title: "Features", where: "Settings › Features", icon: "feature", keywords: "turn on off enable disable", target: { section: "settings", settingsTab: "features" } },
   { id: "updates", title: "Updates", where: ABOUT, icon: "refresh", keywords: "check for updates new version release notes about", target: { section: "settings", settingsTab: "about", anchor: "updates-heading" } },
+  { id: "disk", title: "Disk space", where: ABOUT, icon: "usage", keywords: "app size storage taken megabytes cache", target: { section: "settings", settingsTab: "about", anchor: "disk-heading" } },
   { id: "feedback", title: "Feedback", where: ABOUT, icon: "external", keywords: "report bug problem suggestion privacy notice github help", target: { section: "settings", settingsTab: "about", anchor: "feedback-heading" } },
 
   overlaySetting("overlay-opacity", "Background opacity", "overlay transparent see-through", "overlay-opacity"),

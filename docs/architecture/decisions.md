@@ -4461,3 +4461,20 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   with `ipnetwork`; `flate2`, already in the tree, is a direct one. If
   DB-IP moves its files, the download fails with a message and a map
   already downloaded keeps working.
+
+## ADR-079: The space sotyware takes is measured from its own files, when asked
+
+- **Status:** accepted, 2026-12-23.
+- **Context:** the maintainer wants to see in the app how much disk space
+  it takes. The location data (ADR-078) made that more than the program.
+- **Decision:** one command, `app_size`, adds up file sizes when Settings ›
+  About & updates opens: the program (its file, uninstaller and licences;
+  the whole bundle on macOS; the AppImage), its data, the location data
+  and what the webview keeps in sotyware's folders. The page gets four
+  numbers, no paths. Links are not followed.
+- **Rejected:** the size of the program's folder (it may be `/usr/bin` or
+  a downloads folder, full of other things); counting sync folders and
+  downloads (the user's files); the space as the disk allots it, which
+  Windows tells only file by file and which differs by a few kB a file.
+- **Consequences:** one more command (187). The shared webview runtime
+  (WebView2, WebKitGTK) is part of the system and not counted.

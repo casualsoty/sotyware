@@ -79,7 +79,7 @@ chosen once at startup ([lifecycle.md](lifecycle.md#operating-modes)).
 
 Boundaries that hold today:
 
-- **Frontend ↔ Rust.** The frontend reaches Rust through 186 custom commands
+- **Frontend ↔ Rust.** The frontend reaches Rust through 187 custom commands
   and Tauri's window API. The commands are `operating_mode` (read-only, returns
   `"tray"` or `"dashboard-only"`), `list_features` (read-only),
   `set_feature_enabled` (switches one feature through the registry's lifecycle
@@ -138,6 +138,7 @@ Boundaries that hold today:
   `set_folder_sync_interval`, `disable_folder_sync`, `change_sync_folder`,
   `open_sync_folder`, `folder_sync_details`, `resolve_folder_sync_conflict`,
   `answer_folder_sync_deletions` ([folder-sync.md](folder-sync.md#commands)),
+  `app_size` (ADR-079: the bytes sotyware's own files take, no paths),
   and `open_github_page` (ADR-049: Settings › About & updates' "Send
   feedback" and "Report a bug" open a GitHub issue form in the browser,
   and the privacy notice links there and on the account sign-up form open

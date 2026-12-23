@@ -49,6 +49,7 @@ pub(crate) mod backup;
 pub(crate) mod calendar;
 pub mod cloud;
 pub(crate) mod coins;
+mod disk_usage;
 mod features;
 pub(crate) mod folder_sync;
 mod github_page;
@@ -566,6 +567,7 @@ pub fn run() {
             folder_sync::resolve_folder_sync_conflict,
             folder_sync::answer_folder_sync_deletions,
             github_page::open_github_page,
+            disk_usage::app_size,
             automation::automation_status,
             automation::watch_automation,
             automation::unwatch_automation,
@@ -855,6 +857,14 @@ pub fn run() {
     {
         eprintln!("sotyware: cannot make the data folder private: {e}");
     }
+
+    // The folders whose size Settings › About & updates shows (ADR-079).
+    #[cfg(feature = "test-profile")]
+    let webview_folders = vec![profile.webview_dir()];
+    #[cfg(not(feature = "test-profile"))]
+    let webview_folders = disk_usage::webview_folders(&app);
+    let folders = data_dir.iter().cloned().chain(webview_folders).collect();
+    app.manage(disk_usage::DiskUsage::new(&app, folders));
 
     // Load the feature preferences now: after `build()` (a second launch has
     // already handed over and exited inside it, so only the primary instance
@@ -1728,6 +1738,7 @@ mod tests {
                 "allow-resolve-folder-sync-conflict",
                 "allow-answer-folder-sync-deletions",
                 "allow-open-github-page",
+                "allow-app-size",
                 "allow-automation-status",
                 "allow-watch-automation",
                 "allow-unwatch-automation",

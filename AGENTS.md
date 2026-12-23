@@ -501,7 +501,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/Gw2BackupForm.svelte`, `src/Account.svelte`, `src/Updates.svelte`, `src/Autoclicker.svelte` and
   its tabs, `src/VolumeMixer.svelte`, `src/Network.svelte`, `src/Backpack.svelte`;
   pure list logic in `src/fileList.ts`). Its only access to Rust is the
-  186 custom commands listed in
+  187 custom commands listed in
   [overview.md](docs/architecture/overview.md#components-and-boundaries)
   (one `allow-<command>` permission each in
   `src-tauri/capabilities/default.json`; the overlay's window gets its
@@ -511,7 +511,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   in `src/features.ts`, `src/cloud.ts`, `src/cloudFiles.ts`,
   `src/cloudRecovery.ts`, `src/cloudUsage.ts`, `src/backup.ts`,
   `src/account.ts`, `src/updates.ts`, `src/folderSync.ts`,
-  `src/githubPage.ts`, `src/automation.ts`, `src/notesOverlay.ts`,
+  `src/githubPage.ts`, `src/diskUsage.ts`, `src/automation.ts`, `src/notesOverlay.ts`,
   `src/coins.ts`, `src/backpack.ts`, `src/calendar.ts`, `src/network.ts` and `src/volumeMixer.ts`) and
   the window calls granted at runtime (tray mode: `hide()`, `setTheme()`,
   `isDecorated()`; Windows: the title bar's controls, capability
@@ -588,7 +588,7 @@ or macOS, restoring a Guild Wars 2 backup into the game's folders in
 place, traffic per program, Wi-Fi names or signal, a list of connections or a
 traced route on macOS, the other devices on the local network, street-level or exact places on the
 world map, a volume mixer on macOS, for an output device other than the
-default one or that follows changes made elsewhere while it is open, or custom command besides the 186 listed above. Never describe these as existing.
+default one or that follows changes made elsewhere while it is open, or custom command besides the 187 listed above. Never describe these as existing.
 
 ## Coding conventions
 

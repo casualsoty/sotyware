@@ -20,6 +20,8 @@ pub const SERVICE: &str = "https://download.db-ip.com/free";
 pub const SOURCE: &str = "https://db-ip.com";
 /// What its files say they are.
 const DATABASE_TYPE: &str = "DBIP-City-Lite";
+/// How the name of every file kept here starts, unfinished ones too.
+pub const FILES: &str = "network-locations";
 const PREFIX: &str = "network-locations-";
 const SUFFIX: &str = ".mmdb";
 const DOWNLOAD: &str = "network-locations.download";

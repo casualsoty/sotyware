@@ -16,6 +16,7 @@
     THEME_CHOICES,
     type ThemeChoice,
   } from "./theme";
+  import DiskUsage from "./DiskUsage.svelte";
   import Updates from "./Updates.svelte";
   import type { UpdatesModel } from "./updatesModel.svelte";
 
@@ -160,6 +161,7 @@
         <NotesOverlaySettings model={overlay} />
       {:else}
         <Updates model={updates} />
+        <DiskUsage />
         <Feedback />
       {/if}
     </div>

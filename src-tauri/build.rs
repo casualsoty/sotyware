@@ -111,6 +111,7 @@ fn main() {
             "resolve_folder_sync_conflict",
             "answer_folder_sync_deletions",
             "open_github_page",
+            "app_size",
             "automation_status",
             "watch_automation",
             "unwatch_automation",

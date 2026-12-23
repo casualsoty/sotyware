@@ -141,7 +141,7 @@ state, the gold and the Network page's history, no overwriting
 uploads (other than folder sync replacing the version it synced), ZIP downloads, permanent deletion of versions, content search, transfer queue UI or download history, no
 online-only (on-demand) files, selective folder sync, bandwidth limits or exclusion
 patterns, no background (periodic) sync of the sotyware account, no billing data from a provider, no custom Tauri events, no feature-management UI, no third-party
-plugins, and no custom command other than the 186 listed in
+plugins, and no custom command other than the 187 listed in
 [overview.md](../architecture/overview.md#components-and-boundaries).
 
 ## Validation matrix
@@ -411,6 +411,21 @@ card per feature, and the sidebar a search
 
 Not run: Windows and macOS, a Linux desktop a person used, and in the app
 Folder Sync's link with a storage account.
+
+### Disk space (2026-12-23)
+
+ADR-079. Run on native Ubuntu 26.04 in containers, on this change:
+
+- **Headless:** `npm run check`, all frontend tests, `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo test --lib`,
+  `cargo clippy --lib` for `x86_64-pc-windows-gnu`, the guards.
+- **The app** (test-profile release build, WebKitGTK, Xvfb + openbox,
+  driven through AT-SPI by a script not committed): Settings › About &
+  updates showed the program and the data at the size of their files.
+  `tests/desktop/virtual.sh`: 140/0/0.
+
+Not run: Windows (only compiled), macOS, an installed package (its
+licences and uninstaller), an AppImage, location data in the app's total.
 
 ### The world map (2026-12-23)
 

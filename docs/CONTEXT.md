@@ -202,6 +202,8 @@ does not work is in [limitations.md](status/limitations.md).
   the user may download (ADR-078). Nothing syncs, the feature's switch
   included (`features::LOCAL_ONLY`). Run in the app only on a
   Linux virtual display. Feature `network`.
+- **Disk space** (ADR-079): Settings › About & updates shows the size of
+  the program, its data, the location data and the webview's cache.
 - **Feedback links** (ADR-049): GitHub issue forms and the privacy notice
   opened in the browser from Rust.
 
@@ -239,7 +241,7 @@ Full map: [repository-map.md](architecture/repository-map.md).
   `tray::unavailable_reason()` (Linux, typed `ksni`/`zbus` errors) may
   select dashboard-only mode; every other error stays fatal. No retries or
   polling.
-- The frontend reaches Rust only through **186 custom commands** (listed in
+- The frontend reaches Rust only through **187 custom commands** (listed in
   [overview.md](architecture/overview.md#components-and-boundaries)), one
   `allow-<command>` permission each, no `dialog:`/`fs:`/`updater:`
   permission and no custom events (progress goes over per-call channels),
