@@ -15,6 +15,12 @@
   // `fallFromTop`, spawn's coin comes down from above the window while its
   // shadow grows on the spot. With reduced motion nothing moves: each
   // animation shows its last frame at once.
+  //
+  // A loop only plays while the window has the focus, and rests on its first
+  // frame after LOOPS rounds (ADR-082): a coin can wait for hours, and
+  // drawing it 60 times a second costs more than all the rest of sotyware.
+  // It goes on when the window gets the focus again. One-shots are short and
+  // always end.
 
   interface Props {
     /** Width of the coin itself, in CSS pixels. */
@@ -34,6 +40,9 @@
   }
 
   let { size = 40, animation = "idle", reverse = false, then = null, still = false, onend, shadow = "on", fallFromTop = false }: Props = $props();
+
+  /** Rounds of a loop before it rests: 30 s of `idle`. */
+  const LOOPS = 10;
 
   /** What is on screen: which sheet, which frame. */
   let shownName = $state<CoinAnimation>(untrack(() => animation));
@@ -64,6 +73,16 @@
       cancelAnimationFrame(raf);
       raf = null;
     }
+    resume = null;
+  }
+
+  /** Goes on with a loop that rests. */
+  let resume: (() => void) | null = null;
+
+  function onfocus(): void {
+    const go = resume;
+    resume = null;
+    go?.();
   }
 
   function play(name: CoinAnimation, rev: boolean, from: number, next: CoinAnimation | null, ended: (() => void) | undefined): void {
@@ -87,6 +106,17 @@
           play(next, false, 0, null, undefined);
         }
         return;
+      }
+      if (SHEETS[name].loop) {
+        const over = stepAt(from, elapsed) >= LOOPS * SHEETS[name].frames;
+        if (over) {
+          shown = frameAt(name, rev, 0).shown;
+        }
+        if (over || !document.hasFocus()) {
+          raf = null;
+          resume = () => play(name, rev, over ? 0 : at.shown, next, ended);
+          return;
+        }
       }
       raf = requestAnimationFrame(step);
     };
@@ -125,6 +155,8 @@
 
   onDestroy(stop);
 </script>
+
+<svelte:window {onfocus} />
 
 {#snippet layer(kind: "shadow" | "coin", url: string)}
   <span
