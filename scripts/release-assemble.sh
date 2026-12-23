@@ -15,10 +15,14 @@
 #   windows-installers/  sotyware_<v>_x64-setup.exe, sotyware_<v>_x64_en-US.msi
 #   linux-packages/      sotyware_<v>_amd64.AppImage, sotyware_<v>_amd64.deb,
 #                        sotyware-<v>-1.x86_64.rpm
+#   server-package/      sotyware-server_<v>_linux_x86_64 (signed, for the
+#                        app to send), sotyware-server_<v>_docker_amd64.tar.gz
+#                        and compose.yaml (the first setup on a NAS, ADR-080;
+#                        published as sotyware-server_compose.yaml)
 #   macos-aarch64/, macos-x86_64/
 #                        sotyware_<v>_<aarch64|x64>.app.tar.gz and .dmg, and
 #                        status.txt (signed=, notarized=)
-# Windows and Linux files are required. The Mac files are included only when
+# Windows, Linux and server files are required. The Mac files are included only when
 # both architectures were signed AND notarized; otherwise macOS is left out
 # of the release and of latest.json, so an unsigned Mac build is never
 # offered.
@@ -55,7 +59,9 @@ fi
 # Every release: the Windows installers and the Linux packages.
 cp "$in/windows-installers/sotyware_${v}_x64-setup.exe" "$in/windows-installers/sotyware_${v}_x64_en-US.msi" "$out/"
 cp "$in/linux-packages/sotyware_${v}_amd64.AppImage" "$in/linux-packages/sotyware_${v}_amd64.deb" "$in/linux-packages/sotyware-${v}-1.x86_64.rpm" "$out/"
-kinds="nsis,msi,appimage,deb,rpm"
+cp "$in/server-package/sotyware-server_${v}_linux_x86_64" "$in/server-package/sotyware-server_${v}_docker_amd64.tar.gz" "$out/"
+cp "$in/server-package/compose.yaml" "$out/sotyware-server_compose.yaml"
+kinds="nsis,msi,appimage,deb,rpm,server"
 
 # macOS only when both architectures are signed and notarized.
 ready() {
@@ -81,6 +87,7 @@ for kind in ${kinds//,/ }; do
     appimage) f="sotyware_${v}_amd64.AppImage" ;;
     deb) f="sotyware_${v}_amd64.deb" ;;
     rpm) f="sotyware-${v}-1.x86_64.rpm" ;;
+    server) f="sotyware-server_${v}_linux_x86_64" ;;
     app-aarch64) f="sotyware_${v}_aarch64.app.tar.gz" ;;
     app-x64) f="sotyware_${v}_x64.app.tar.gz" ;;
     *) echo "release-assemble: unknown kind $kind" >&2; exit 1 ;;

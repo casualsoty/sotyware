@@ -44,6 +44,7 @@ function built({ mac = { aarch64: "unsigned", x86_64: "unsigned" }, leaveOut = n
   const files = {
     "windows-installers": [`sotyware_${VERSION}_x64-setup.exe`, `sotyware_${VERSION}_x64_en-US.msi`],
     "linux-packages": [`sotyware_${VERSION}_amd64.AppImage`, `sotyware_${VERSION}_amd64.deb`, `sotyware-${VERSION}-1.x86_64.rpm`],
+    "server-package": [`sotyware-server_${VERSION}_linux_x86_64`, `sotyware-server_${VERSION}_docker_amd64.tar.gz`, "compose.yaml"],
     "macos-aarch64": [`sotyware_${VERSION}_aarch64.app.tar.gz`, `sotyware_${VERSION}_aarch64.dmg`],
     "macos-x86_64": [`sotyware_${VERSION}_x64.app.tar.gz`, `sotyware_${VERSION}_x64.dmg`],
   };
@@ -88,7 +89,7 @@ describe("release-assemble.sh", { skip }, () => {
   test("Windows and Linux only while the Mac builds are not signed and notarized", () => {
     const r = run(built(), key);
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.output, /^kinds=nsis,msi,appimage,deb,rpm$/m);
+    assert.match(r.output, /^kinds=nsis,msi,appimage,deb,rpm,server$/m);
     assert.match(r.output, /^macos=not included/m);
     const names = readdirSync(r.out).sort();
     assert.ok(!names.some((n) => n.includes("aarch64") || n.endsWith(".dmg") || n.includes("_x64.app")), names.join(" "));
@@ -98,7 +99,7 @@ describe("release-assemble.sh", { skip }, () => {
       publicKey: readPublicKey(key.pub),
       artifactsDir: r.out,
       baseUrl: BASE,
-      require: ["nsis", "msi", "appimage", "deb", "rpm"],
+      require: ["nsis", "msi", "appimage", "deb", "rpm", "server"],
     });
     assert.equal(m.version, VERSION);
     assert.equal(m.notes, "Release notes of the test.");
@@ -114,9 +115,9 @@ describe("release-assemble.sh", { skip }, () => {
   test("both Macs signed and notarized: the .app.tar.gz files are updates, the .dmg files downloads", () => {
     const r = run(built({ mac: { aarch64: "notarized", x86_64: "notarized" } }), key);
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.output, /^kinds=nsis,msi,appimage,deb,rpm,app-aarch64,app-x64$/m);
+    assert.match(r.output, /^kinds=nsis,msi,appimage,deb,rpm,server,app-aarch64,app-x64$/m);
     const m = JSON.parse(readFileSync(join(r.out, "latest.json"), "utf8"));
-    assert.deepEqual(Object.keys(m.platforms).sort(), ["darwin-aarch64-app", "darwin-x86_64-app", "linux-x86_64-appimage", "linux-x86_64-deb", "linux-x86_64-rpm", "windows-x86_64-msi", "windows-x86_64-nsis"]);
+    assert.deepEqual(Object.keys(m.platforms).sort(), ["darwin-aarch64-app", "darwin-x86_64-app", "linux-x86_64-appimage", "linux-x86_64-deb", "linux-x86_64-rpm", "linux-x86_64-server", "windows-x86_64-msi", "windows-x86_64-nsis"]);
     assert.ok(existsSync(join(r.out, `sotyware_${VERSION}_aarch64.dmg`)) && existsSync(join(r.out, `sotyware_${VERSION}_x64.dmg`)));
     assert.ok(!existsSync(join(r.out, `sotyware_${VERSION}_aarch64.dmg.sig`)), "a .dmg is not an updater package");
   });
@@ -129,12 +130,12 @@ describe("release-assemble.sh", { skip }, () => {
     ]) {
       const r = run(built({ mac }), key);
       assert.equal(r.status, 0, r.stderr);
-      assert.match(r.output, /^kinds=nsis,msi,appimage,deb,rpm$/m, JSON.stringify(mac));
+      assert.match(r.output, /^kinds=nsis,msi,appimage,deb,rpm,server$/m, JSON.stringify(mac));
     }
   });
 
   test("fails without a Windows or Linux package, or with the wrong public key", () => {
-    for (const leaveOut of [`sotyware_${VERSION}_x64_en-US.msi`, `sotyware-${VERSION}-1.x86_64.rpm`]) {
+    for (const leaveOut of [`sotyware_${VERSION}_x64_en-US.msi`, `sotyware-${VERSION}-1.x86_64.rpm`, `sotyware-server_${VERSION}_linux_x86_64`, "compose.yaml"]) {
       const r = run(built({ leaveOut }), key);
       assert.notEqual(r.status, 0, leaveOut);
     }

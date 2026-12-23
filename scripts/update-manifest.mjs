@@ -30,7 +30,7 @@
 //     --base-url https://github.com/OWNER/REPO/releases/download/v0.2.0/ \
 //     --pubkey <file|base64> --nsis <setup.exe> [--msi <x.msi>] \
 //     [--app-aarch64 <x.app.tar.gz>] [--app-x64 <x.app.tar.gz>] \
-//     [--appimage <x.AppImage>] [--deb <x.deb>] [--rpm <x.rpm>] \
+//     [--appimage <x.AppImage>] [--deb <x.deb>] [--rpm <x.rpm>] [--server <sotyware-server>] \
 //     [--notes-file notes.md] [--pub-date 2026-11-15T12:00:00Z] --out latest.json
 //   (each artifact's signature is read from <artifact>.sig)
 //
@@ -70,6 +70,9 @@ export const TARGETS = {
   appimage: "linux-x86_64-appimage",
   deb: "linux-x86_64-deb",
   rpm: "linux-x86_64-rpm",
+  // Not an installation of the app: the account server's package, which the
+  // app sends to a server on a NAS (ADR-080).
+  server: "linux-x86_64-server",
 };
 
 /** What each kind's file is called, so a wrong file is caught before it is
@@ -82,6 +85,7 @@ const ARTIFACT_NAMES = {
   appimage: /\.AppImage$/,
   deb: /\.deb$/,
   rpm: /\.rpm$/,
+  server: /^sotyware-server_.*_linux_x86_64$/,
 };
 
 /** Names GitHub keeps unchanged as release asset names (it rewrites spaces

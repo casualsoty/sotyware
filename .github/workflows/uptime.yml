@@ -29,6 +29,9 @@ concurrency:
 
 jobs:
   healthz:
+    # Off once the service left the VM for a home network, which GitHub
+    # cannot reach (ADR-080).
+    if: ${{ vars.SOTYWARE_SERVER_ON_VM != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

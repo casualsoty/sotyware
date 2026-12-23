@@ -76,6 +76,9 @@
 #     (sotyware-deploy@<VM address>).
 #   environment `macos-signing` (used by macos.yml's package job): the six
 #     APPLE_* secrets, optional.
+#   repository variable SOTYWARE_SERVER_ON_VM=false once the account service
+#     left the VM (ADR-080): releases then no longer deploy it, and
+#     uptime.yml no longer checks it.
 #   repository variable SOTYWARE_ALLOW_UNSIGNED_WINDOWS=true while no
 #     Authenticode certificate exists.
 name: release
@@ -348,11 +351,29 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The account server for a NAS (ADR-080): the package the app sends to it,
+  # signed later in the publish job, and the image for its first setup.
+  server-package:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash server/nas/build.sh "$RUNNER_TEMP/server-package"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-package
+          path: ${{ runner.temp }}/server-package
+          if-no-files-found: error
+          retention-days: 7
+
   # Dry runs: everything publish does before uploading, with a throwaway key
   # made here and deleted with the runner. Its files are not release
   # material: nothing trusts that key.
   rehearse:
-    needs: [prepare, ci, windows, macos, linux]
+    needs: [prepare, ci, windows, macos, linux, server-package]
     if: ${{ needs.prepare.outputs.dry-run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -413,8 +434,10 @@ jobs:
           retention-days: 7
 
   server:
-    needs: [prepare, ci, windows, macos, linux]
-    if: ${{ needs.prepare.outputs.dry-run != 'true' }}
+    needs: [prepare, ci, windows, macos, linux, server-package]
+    # Skipped once the service left the VM (ADR-080): the repository
+    # variable SOTYWARE_SERVER_ON_VM is then `false`.
+    if: ${{ needs.prepare.outputs.dry-run != 'true' && vars.SOTYWARE_SERVER_ON_VM != 'false' }}
     # Ubuntu 24.04, as the VM: the binary needs the VM's glibc or older.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -462,8 +485,15 @@ jobs:
           echo "$body" | jq -e '.status == "ok" and .database == "ok" and .items == true' > /dev/null
 
   publish:
-    needs: [prepare, ci, windows, macos, linux, server]
-    if: ${{ needs.prepare.outputs.dry-run != 'true' }}
+    needs: [prepare, ci, windows, macos, linux, server-package, server]
+    # A skipped `server` job is fine only when it is switched off; every
+    # other job must have succeeded. (With a condition of its own, a job no
+    # longer waits for success by itself.)
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.dry-run != 'true'
+      && needs.ci.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success'
+      && needs.linux.result == 'success' && needs.server-package.result == 'success'
+      && (needs.server.result == 'success' || (needs.server.result == 'skipped' && vars.SOTYWARE_SERVER_ON_VM == 'false')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # The update signing key lives only here. The job starts once the
