@@ -4,15 +4,23 @@
 #
 # The repository is public, so GitHub's standard hosted runners, the macOS
 # ones included, cost nothing (docs/development/testing.md#runners-and-cost).
-# It therefore runs like ci.yml:
-# - on every pull request to main and every push to main (documentation-only
-#   changes skipped);
+# GitHub is short of Apple Silicon runners by day and cancels a job that got
+# none after 15 minutes, so the two architectures run at different times
+# (ADR-082):
+# - Intel on every pull request to main and every push to main
+#   (documentation-only changes skipped); it also builds the app and its
+#   tests for Apple Silicon, without running them;
+# - Apple Silicon at night, at several times: once it has passed, the later
+#   ones find nothing left to do.
+# Both also run:
 # - when started by hand (Actions tab, or `gh workflow run macos.yml --ref
 #   <branch>`; add `-f package=true` for the .app and .dmg);
 # - from release.yml, with `package: true` once SOTYWARE_MACOS_PACKAGES is set.
 #
 # Job `plan` leaves out an architecture that already passed on the same files
-# (ADR-081); started by hand, the workflow tests both.
+# (ADR-081); started by hand, the workflow tests both. A release needs the
+# Intel job; Apple Silicon only as release.yml's `apple-silicon` job says,
+# until it carries Mac packages (`package: true`), which need both.
 #
 # Two jobs per architecture:
 #   test     the same headless checks as ci.yml (svelte-check, Vite build,
@@ -52,6 +60,13 @@ on:
       - "**/*.md"
       - "tests/desktop/**"
       - ".github/workflows/desktop-*.yml"
+  # UTC. Between 20:00 and 09:00 every Apple Silicon job of December 2026 got
+  # a runner; not on the hour, when GitHub starts most schedules.
+  schedule:
+    - cron: "23 21 * * *"
+    - cron: "23 0 * * *"
+    - cron: "23 3 * * *"
+    - cron: "23 6 * * *"
   workflow_dispatch:
     inputs:
       package:
@@ -114,11 +129,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EXACT: ${{ inputs.exact }}
           FULL: ${{ inputs.full }}
+          # `exact` is set only by release.yml, whose event may be
+          # workflow_dispatch too.
+          WHICH: ${{ github.event_name == 'schedule' && '--nightly' || (inputs.package || (github.event_name == 'workflow_dispatch' && !inputs.exact)) && '--all' || '' }}
         run: |
           set -eu
           args=(macos)
           if [ "$EXACT" = "true" ]; then args+=(--exact); fi
           if [ "$FULL" = "true" ]; then args+=(--full); fi
+          if [ -n "$WHICH" ]; then args+=("$WHICH"); fi
           node scripts/ci-plan.mjs "${args[@]}"
 
   test:
@@ -215,6 +234,19 @@ jobs:
           security default-keychain -d user -s "$kc"
           trap 'security default-keychain -d user -s "$old_default"; security delete-keychain "$kc"' EXIT
           cargo test --locked --lib cloud::keyring::os_backend::round_trip -- --ignored --exact
+
+      # Apple Silicon by day (ADR-082): everything compiled and linked for it,
+      # nothing run. What only shows when it runs is left to the night.
+      - name: Build the app and its tests for Apple Silicon
+        if: ${{ matrix.arch == 'x86_64' }}
+        working-directory: src-tauri
+        run: |
+          set -eu
+          rustup target add aarch64-apple-darwin
+          cargo build --locked --target aarch64-apple-darwin
+          cargo test --locked --no-run --target aarch64-apple-darwin
+          archs=$(lipo -archs target/aarch64-apple-darwin/debug/sotyware)
+          [ "$archs" = "arm64" ] || { echo "::error::built for $archs, not arm64"; exit 1; }
 
   package:
     name: macOS package (${{ matrix.arch }})

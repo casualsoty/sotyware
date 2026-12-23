@@ -4536,7 +4536,8 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
 
 ## ADR-081: CI leaves out what already passed on the same files
 
-- **Status:** accepted, 2026-12-23.
+- **Status:** accepted, 2026-12-23; its rule that a release needs an Apple
+  Silicon pass on its very commit is replaced by ADR-082.
 - **Context:** a release ran the same tests on the same commit up to three
   times (the push, the rehearsal, the tag) and needed five Apple Silicon
   jobs, which GitHub often has no runner for: in the last 75 runs, 18 of
@@ -4569,3 +4570,37 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   links each pass it relied on. Raising the version changes files every job
   reads, so a release's commit is always tested once. A break in macOS
   packaging shows only in a run by hand (`macos.yml` with `package`).
+
+## ADR-082: Apple Silicon is tested at night, and a shortage of its runners never stops a release
+
+- **Status:** accepted, 2026-12-23 (the maintainer's choice). Changes ADR-081.
+- **Context:** GitHub cancels a job that got no runner within about 15
+  minutes, and its Apple Silicon runners run short: from 2026-12-22 13:00 UTC
+  to 2026-12-23 16:00 UTC 3 of 17 attempts of `macos.yml`'s job got one.
+  GitHub calls it a capacity issue and gives no date
+  ([runner-images 15291](https://github.com/actions/runner-images/issues/15291));
+  other arm64 images are reported short too. In the last 40 runs, all 10
+  attempts between 20:00 and 09:00 UTC got a runner, and Intel nearly always
+  did.
+- **Decision:**
+  - A push or pull request tests on the Intel Mac, which then also builds
+    the app and its tests for `aarch64-apple-darwin` without running them.
+  - The Apple Silicon tests run on a schedule, four times a night. `plan`
+    leaves out the later ones once one passed on the same files, so a retry
+    needs no code and no write permission.
+  - A release needs the Intel job on its very commit. Its `apple-silicon` job
+    (`ci-plan.mjs release-gate`) reads the newest finished Apple Silicon
+    result on the release's history: a failure stops the release until a
+    newer run passes; no pass in 7 days is a warning.
+  - With `SOTYWARE_MACOS_PACKAGES=true` a release again runs, and needs, both
+    architectures on its very commit: it then ships a Mac app.
+- **Rejected:** re-running by hand or from another workflow (by day the next
+  attempt mostly starves too); another arm64 label (same shortage); a Mac of
+  our own as a runner (cost, upkeep, and a public repository must keep
+  strangers' code off it); GitHub's larger runners (need a paid organisation
+  plan); blocking a release on a missing result.
+- **Consequences:** a failure that shows only when run on Apple Silicon is
+  found the night after a push, possibly after a release that contains it (no
+  release carries a Mac app yet). A starved night run still shows as failed.
+  GitHub stops schedules in a public repository after 60 days without
+  activity; the release then warns.

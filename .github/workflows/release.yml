@@ -32,8 +32,10 @@
 #                again, here and in macos.yml (ADR-081).
 #  3. builds   - Windows (release-build.yml: MSI + NSIS, unpacked and
 #                checked), Linux (AppImage, deb, rpm on Ubuntu 22.04), macOS
-#                (macos.yml: the tests natively on Apple Silicon and on Intel;
-#                with SOTYWARE_MACOS_PACKAGES also the .app/.dmg, signed and
+#                (macos.yml: the tests on Intel, which also builds for Apple
+#                Silicon; `apple-silicon` checks the nightly tests there,
+#                ADR-082; with SOTYWARE_MACOS_PACKAGES the tests on both
+#                and the .app/.dmg, signed and
 #                notarized with the Apple credentials of its `macos-signing`
 #                environment).
 #  4. server   - real releases only. Environment `server-deploy`: builds
@@ -304,6 +306,30 @@ jobs:
       # Apple credentials exist and this repository variable says so.
       package: ${{ vars.SOTYWARE_MACOS_PACKAGES == 'true' }}
 
+  # The nightly Apple Silicon tests (ADR-082): a release stops when their
+  # newest result on this history is a failure; without a pass in the last 7
+  # days it only warns, so GitHub's shortage of these runners never holds it
+  # up. With Mac packages, the macos job above tests this very commit too.
+  apple-silicon:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-plan.mjs release-gate
+
   linux:
     needs: prepare
     # The oldest Ubuntu runner: its glibc (2.35) is the oldest the binaries
@@ -391,11 +417,12 @@ jobs:
   # made here and deleted with the runner. Its files are not release
   # material: nothing trusts that key.
   rehearse:
-    needs: [prepare, ci, windows, macos, linux, server-package]
+    needs: [prepare, ci, windows, macos, apple-silicon, linux, server-package]
     # Spelled out as in publish: ci and macos may hold skipped jobs (ADR-081).
     if: >-
       ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.dry-run == 'true'
       && needs.ci.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success'
+      && needs.apple-silicon.result == 'success'
       && needs.linux.result == 'success' && needs.server-package.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -456,13 +483,14 @@ jobs:
           retention-days: 7
 
   server:
-    needs: [prepare, ci, windows, macos, linux, server-package]
+    needs: [prepare, ci, windows, macos, apple-silicon, linux, server-package]
     # Skipped once the service left the VM (ADR-080): the repository
     # variable SOTYWARE_SERVER_ON_VM is then `false`.
     if: >-
       ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.dry-run != 'true'
       && vars.SOTYWARE_SERVER_ON_VM != 'false'
       && needs.ci.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success'
+      && needs.apple-silicon.result == 'success'
       && needs.linux.result == 'success' && needs.server-package.result == 'success' }}
     # Ubuntu 24.04, as the VM: the binary needs the VM's glibc or older.
     runs-on: ubuntu-24.04
@@ -511,13 +539,14 @@ jobs:
           echo "$body" | jq -e '.status == "ok" and .database == "ok" and .items == true' > /dev/null
 
   publish:
-    needs: [prepare, ci, windows, macos, linux, server-package, server]
+    needs: [prepare, ci, windows, macos, apple-silicon, linux, server-package, server]
     # A skipped `server` job is fine only when it is switched off; every
     # other job must have succeeded. (With a condition of its own, a job no
     # longer waits for success by itself.)
     if: >-
       ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.dry-run != 'true'
       && needs.ci.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success'
+      && needs.apple-silicon.result == 'success'
       && needs.linux.result == 'success' && needs.server-package.result == 'success'
       && (needs.server.result == 'success' || (needs.server.result == 'skipped' && vars.SOTYWARE_SERVER_ON_VM == 'false')) }}
     runs-on: ubuntu-latest

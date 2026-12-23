@@ -8,7 +8,13 @@
 // results on this very commit count. Anything unknown, an API error
 // included, means the job runs.
 //
-//   node scripts/ci-plan.mjs <ci|macos> [--exact] [--full]
+//   node scripts/ci-plan.mjs <ci|macos> [--exact] [--full] [--nightly | --all]
+//   node scripts/ci-plan.mjs release-gate
+//
+// GitHub is short of Apple Silicon runners by day, so that job is `nightly`
+// (ADR-082): planned only with --nightly (that job alone) or --all.
+// `release-gate` is release.yml's rule for it: a failed newest result stops
+// the release, a missing one only warns.
 //
 // Reads GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_API_URL and GH_TOKEN (needs
 // `actions: read`), and the history of the checkout (fetch-depth: 50). Writes
@@ -25,6 +31,8 @@ import { fileURLToPath } from "node:url";
  * the tests at least this often on an active branch. */
 export const MAX_AGE_DAYS = 7;
 const HISTORY = 50;
+/** How far back `release-gate` looks for a result of the nightly job. */
+const GATE_DAYS = 30;
 
 /** Everything in the repository counts for the desktop jobs except what no
  * step of them reads, so a new file or folder is tested until listed here. */
@@ -42,7 +50,8 @@ function serverInput(path) {
   );
 }
 
-/** Per workflow: `name` is the job's name on GitHub, `matrix` what it runs with. */
+/** Per workflow: `name` is the job's name on GitHub, `matrix` what it runs
+ * with; `nightly` jobs are left out unless asked for. */
 export const JOBS = {
   ci: [
     { group: "headless", name: "headless (ubuntu-22.04)", matrix: { os: "ubuntu-22.04" }, input: (p) => desktopInput(p, "ci") },
@@ -53,6 +62,7 @@ export const JOBS = {
     {
       group: "test",
       name: "macOS tests (aarch64)",
+      nightly: true,
       matrix: { arch: "aarch64", runner: "macos-15", machine: "arm64" },
       input: (p) => desktopInput(p, "macos"),
     },
@@ -79,31 +89,53 @@ export function fingerprint(tree, input) {
   return hash.digest("hex");
 }
 
+/** The jobs a run considers: by default all but the nightly ones. */
+export function selected(workflow, which) {
+  return JOBS[workflow].filter((j) => which === "all" || Boolean(j.nightly) === (which === "nightly"));
+}
+
 /** Whether a run's results may be reused: this repository's own, never a pull request's. */
 export function trusted(run, repository, currentRun) {
   return (
-    ["push", "workflow_dispatch"].includes(run.event) &&
+    ["push", "schedule", "workflow_dispatch"].includes(run.event) &&
     run.head_repository?.full_name === repository &&
     String(run.id) !== String(currentRun)
   );
 }
 
 /**
- * The pass that lets a job be skipped, or null. Its newest finished result
- * decides, so a failure after a pass makes it run again; cancelled and
- * skipped jobs say nothing.
+ * A job's newest finished result; cancelled and skipped jobs say nothing.
  * @param {string} name
  * @param {{name: string, conclusion: string | null, completed_at: string | null}[]} results
- * @param {number} now
  */
-export function passed(name, results, now) {
-  const newest = results
+export function newestResult(name, results) {
+  return results
     // Called from release.yml, a job is named "ci / headless (…)".
     .filter((j) => j.name === name || j.name.endsWith(` / ${name}`))
     .filter((j) => ["success", "failure", "timed_out"].includes(j.conclusion ?? "") && j.completed_at)
     .sort((a, b) => Date.parse(b.completed_at) - Date.parse(a.completed_at))[0];
-  if (newest === undefined || newest.conclusion !== "success") return null;
-  return now - Date.parse(newest.completed_at) <= MAX_AGE_DAYS * 86_400_000 ? newest : null;
+}
+
+const recent = (result, now) => now - Date.parse(result.completed_at) <= MAX_AGE_DAYS * 86_400_000;
+
+/**
+ * The pass that lets a job be skipped, or null. Its newest finished result
+ * decides, so a failure after a pass makes it run again.
+ */
+export function passed(name, results, now) {
+  const newest = newestResult(name, results);
+  return newest?.conclusion === "success" && recent(newest, now) ? newest : null;
+}
+
+/**
+ * What the nightly job's newest finished result means for a release: "ok",
+ * "blocked" (it failed, however long ago) or "unknown" (no pass in the last
+ * MAX_AGE_DAYS: the runner shortage must not hold a release up).
+ */
+export function gate(newest, now) {
+  if (newest === undefined) return "unknown";
+  if (newest.conclusion !== "success") return "blocked";
+  return recent(newest, now) ? "ok" : "unknown";
 }
 
 function git(...args) {
@@ -151,12 +183,54 @@ async function reusable(workflow, exact) {
   return found;
 }
 
+/** The newest finished result of a macos.yml job on a commit of this history. */
+async function newestOnHistory(name) {
+  const commits = new Set(git("rev-list", "HEAD").trim().split("\n"));
+  const since = new Date(Date.now() - GATE_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const lists = await Promise.all(
+    ["macos.yml", "release.yml"].flatMap((w) =>
+      ["schedule", "workflow_dispatch", "push"].map((e) => api(`workflows/${w}/runs?per_page=100&event=${e}&created=${encodeURIComponent(`>=${since}`)}`)),
+    ),
+  );
+  const runs = lists
+    .flatMap((l) => l.workflow_runs)
+    .filter((r) => trusted(r, process.env.GITHUB_REPOSITORY, process.env.GITHUB_RUN_ID) && commits.has(r.head_sha))
+    .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+  let newest;
+  for (const run of runs) {
+    // A job never ends after its run was last updated: nothing newer is left.
+    if (newest && Date.parse(newest.completed_at) >= Date.parse(run.updated_at)) break;
+    const { jobs } = await api(`runs/${run.id}/jobs?filter=all&per_page=100`);
+    newest = newestResult(name, [...(newest ? [newest] : []), ...jobs.map((j) => ({ ...j, sha: run.head_sha }))]);
+  }
+  return newest;
+}
+
+async function releaseGate() {
+  const { name } = selected("macos", "nightly")[0];
+  const newest = await newestOnHistory(name);
+  const verdict = gate(newest, Date.now());
+  const last = newest ? `[${newest.conclusion}](${newest.html_url}) on ${newest.sha.slice(0, 7)}, ${newest.completed_at}` : `none in ${GATE_DAYS} days`;
+  if (verdict === "blocked") {
+    console.log(`::error::the newest result of "${name}" is a failure: fix it and let a newer run pass (gh workflow run macos.yml --ref main)`);
+    process.exitCode = 1;
+  } else if (verdict === "unknown") {
+    console.log(`::warning::"${name}" has not passed in the last ${MAX_AGE_DAYS} days: this release was not tested on Apple Silicon`);
+  }
+  const line = `- ${name}: ${verdict}; newest result: ${last}`;
+  console.log(line);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+}
+
 async function main(args) {
   const workflow = args[0];
-  if (!Object.hasOwn(JOBS, workflow) || args.slice(1).some((a) => a !== "--exact" && a !== "--full")) {
-    console.error("usage: ci-plan.mjs <ci|macos> [--exact] [--full]");
+  if (workflow === "release-gate" && args.length === 1) return releaseGate();
+  const flags = ["--exact", "--full", "--nightly", "--all"];
+  if (!Object.hasOwn(JOBS, workflow) || args.slice(1).some((a) => !flags.includes(a))) {
+    console.error("usage: ci-plan.mjs <ci|macos> [--exact] [--full] [--nightly | --all], or ci-plan.mjs release-gate");
     process.exit(2);
   }
+  const wanted = selected(workflow, args.includes("--all") ? "all" : args.includes("--nightly") ? "nightly" : "daily");
   let found = new Map();
   if (!args.includes("--full")) {
     try {
@@ -169,6 +243,10 @@ async function main(args) {
   const lines = [];
   for (const job of JOBS[workflow]) {
     groups[job.group] ??= [];
+    if (!wanted.includes(job)) {
+      lines.push(`- ${job.name}: not part of this run (ADR-082)`);
+      continue;
+    }
     const pass = found.get(job.name);
     if (pass === undefined) groups[job.group].push(job.matrix);
     lines.push(`- ${job.name}: ${pass ? `not run, [passed](${pass.html_url}) on ${pass.sha.slice(0, 7)}, ${pass.completed_at}` : "runs"}`);

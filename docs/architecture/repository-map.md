@@ -14,7 +14,7 @@ Where things are. Generated and ignored paths are listed in
 │   ├── ISSUE_TEMPLATE/       Issue forms the app's feedback buttons open (ADR-049): bug_report.yml (fields version and os, filled from the URL), feedback.yml, config.yml (privacy questions go to privacy@sotyware.com)
 │   └── workflows/
 │       ├── ci.yml            Automatic headless CI (Linux + Windows): check, build, rfd patch guard, guard self-tests, fmt, clippy (default and test-profile build), test:headless; also called by release.yml
-│       ├── macos.yml         Automatic (pull request to / push to main), manual or called by release.yml: macOS Apple Silicon and Intel, each natively on its own runner: job "macOS tests" (headless checks and tests, Keychain round trip in a throwaway keychain; no secret); with package: true job "macOS package" in the macos-signing environment (.app/.dmg, signing and notarization when the Apple secrets exist) (ADR-037, ADR-039)
+│       ├── macos.yml         Automatic (Intel: pull request to / push to main, also building for Apple Silicon; Apple Silicon: every night, ADR-082), manual or called by release.yml: each architecture natively on its own runner: job "macOS tests" (headless checks and tests, Keychain round trip in a throwaway keychain; no secret); with package: true job "macOS package" in the macos-signing environment (.app/.dmg, signing and notarization when the Apple secrets exist) (ADR-037, ADR-039)
 │       ├── release.yml       Tag vX.Y.Z, or manual (a dry run by default, any branch): version, repository and key checks, ci.yml, Windows/Linux/macOS builds, then rehearse (dry run: throwaway key) or publish (environment release, the only job with the update key: signs, writes latest.json, publishes this repository's draft → pre-release → verified → latest with GITHUB_TOKEN) (ADR-036, ADR-039)
 │       ├── uptime.yml        Scheduled every 15 minutes, or manual: server/ops/sotyware-uptime against https://accounts.sotyware.com; a failure is mailed by GitHub, and pings healthchecks.io with the secret SOTYWARE_UPTIME_PING_URL (ADR-070)
 │       ├── isolation-guard.yml  Automatic for changes to tests/desktop/** or the guard (which ci.yml skips): desktop isolation guard, its self-test, the Python profile helpers' tests
@@ -153,7 +153,7 @@ Where things are. Generated and ignored paths are listed in
 │   ├── tests/api.rs          The API over HTTP in process (fresh database, controllable clock)
 │   └── tests/mail.rs         Mail delivery against an SMTP server in the test process (sent, retried, dropped; a registration code by mail)
 ├── scripts/
-│   ├── ci-plan.mjs           Which test jobs of ci.yml and macos.yml still have to run (ADR-081) (+ ci-plan.test.mjs)
+│   ├── ci-plan.mjs           Which test jobs of ci.yml and macos.yml still have to run (ADR-081), and release.yml's rule for the nightly Apple Silicon tests (ADR-082) (+ ci-plan.test.mjs)
 │   ├── build-world-map.mjs  Builds src/assets/world-map.json from Natural Earth and OurAirports files downloaded by hand (ADR-078)
 │   ├── check-rfd-patch.mjs   Guard (npm run check:rfd-patch): fails unless Cargo resolves rfd 0.17.2 from src-tauri/patches/rfd (ADR-023)
 │   ├── check-rfd-patch.test.mjs  Its tests (node --test, npm run test:rfd-patch-guard) against broken temporary copies of src-tauri

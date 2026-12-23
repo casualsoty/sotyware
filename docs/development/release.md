@@ -344,10 +344,14 @@ asking before each push, tag, deletion or merge.
      not a repository secret.
    - **ci, windows, linux, macos:** `ci.yml` on the commit; the Windows
      installers (`release-build.yml`, unpacked and checked); Linux
-     (Ubuntu 22.04: AppImage, deb, rpm); macOS (`macos.yml`: tests on both
-     architectures; with `SOTYWARE_MACOS_PACKAGES` also packages, signed and
-     notarized in `macos-signing`). A test job that already passed on this
+     (Ubuntu 22.04: AppImage, deb, rpm); macOS (`macos.yml`: tests on Intel
+     and a build for Apple Silicon; with `SOTYWARE_MACOS_PACKAGES` tests on
+     both and packages, signed and notarized in `macos-signing`). A test job that already passed on this
      very commit is not run again (ADR-081).
+   - **apple-silicon** (ADR-082): the newest finished result of the nightly
+     Apple Silicon tests on the release's history. A failure stops the
+     release until a newer run passes (`gh workflow run macos.yml --ref main`
+     tries at once); without a pass in the last 7 days it only warns.
    - **server**, in the `server-deploy` environment (ADR-061): builds
      `server/` on Ubuntu 24.04, installs it on the VM over SSH through
      `server/ops/sotyware-deploy` (backup off the host, a database copy,

@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
-import { JOBS, MAX_AGE_DAYS, fingerprint, passed, trusted } from "./ci-plan.mjs";
+import { JOBS, MAX_AGE_DAYS, fingerprint, gate, newestResult, passed, selected, trusted } from "./ci-plan.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const job = (name) => Object.values(JOBS).flat().find((j) => j.name === name);
@@ -75,10 +75,34 @@ test("only this repository's own runs count, never a pull request's or this run'
   const run = (event, full_name = "o/r", id = 1) => ({ id, event, head_repository: { full_name } });
   assert.ok(trusted(run("push"), "o/r", "2"));
   assert.ok(trusted(run("workflow_dispatch"), "o/r", "2"));
+  assert.ok(trusted(run("schedule"), "o/r", "2"));
   assert.ok(!trusted(run("pull_request"), "o/r", "2"));
   assert.ok(!trusted(run("push", "fork/r"), "o/r", "2"));
   assert.ok(!trusted(run("push"), "o/r", "1"));
   assert.ok(!trusted({ id: 1, event: "push", head_repository: null }, "o/r", "2"));
+});
+
+test("Apple Silicon is tested at night or when everything is asked for, Intel otherwise", () => {
+  const names = (w, which) => selected(w, which).map((j) => j.name);
+  assert.deepEqual(names("macos", "daily"), ["macOS tests (x86_64)"]);
+  assert.deepEqual(names("macos", "nightly"), [mac.name]);
+  assert.deepEqual(names("macos", "all"), [mac.name, "macOS tests (x86_64)"]);
+  assert.equal(names("ci", "daily").length, JOBS.ci.length);
+});
+
+test("a release is stopped by a failure, never by a missing result", () => {
+  const at = (days) => new Date(NOW - days * 86_400_000).toISOString();
+  const verdict = (...results) => gate(newestResult(mac.name, results), NOW);
+  assert.equal(verdict(result("success", at(1))), "ok");
+  assert.equal(verdict(result("failure", at(1))), "blocked");
+  assert.equal(verdict(result("timed_out", at(1))), "blocked");
+  assert.equal(verdict(result("failure", at(20))), "blocked");
+  assert.equal(verdict(result("failure", at(2)), result("success", at(1))), "ok");
+  assert.equal(verdict(result("success", at(2)), result("failure", at(1))), "blocked");
+  assert.equal(verdict(result("success", at(MAX_AGE_DAYS + 1))), "unknown");
+  assert.equal(verdict(), "unknown");
+  assert.equal(verdict(result("cancelled", at(0)), result("success", at(3))), "ok");
+  assert.equal(verdict(result("cancelled", at(0))), "unknown");
 });
 
 test("the names match the workflows' own, or nothing would ever be found", () => {

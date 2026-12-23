@@ -3186,8 +3186,9 @@ Findings:
 GitHub Actions, in `.github/workflows/`. The repository is **public**, so
 GitHub's standard hosted runners cost nothing
 ([runners and cost](#runners-and-cost)). The headless workflows (`ci.yml` on
-Linux and Windows, `macos.yml` on Apple Silicon and Intel) run on every
-pull request to `main` and every push to `main`; the desktop tests and the
+Linux and Windows, `macos.yml` on an Intel Mac) run on every
+pull request to `main` and every push to `main`, and `macos.yml` on Apple
+Silicon every night (ADR-082); the desktop tests and the
 release build run only when started by hand. The automatic Linux jobs
 (`ci.yml`'s and `isolation-guard.yml`'s) run on `ubuntu-22.04`, the runner
 `release.yml` builds the Linux packages on (glibc 2.35), not on
@@ -3265,7 +3266,8 @@ creates it, without protection, when that job starts.
   needs testing` runs `scripts/ci-plan.mjs`, which leaves out each test job
   that already passed on the same files in the last 7 days; its summary links
   the passes it relied on. A pull request can use a pass from `main`, never
-  the other way round. `release.yml` accepts only passes on its very commit.
+  the other way round. `release.yml` accepts only passes on its very commit,
+  except for Apple Silicon (ADR-082).
   A run started by hand tests everything unless `full` is unticked
   (`-f full=false`). A folder no test reads is added to the list in that
   script, whose tests are `npm run test:ci-plan`.
@@ -3392,7 +3394,8 @@ figures change; re-check them before relying on them.
   not used for 7 days are removed).
 - **Apple Silicon runners run short:** GitHub cancels a job that got no
   runner after about 15 minutes ("not acquired by Runner"), with no step
-  run. Once the run has ended, `gh run rerun <id> --failed` tries again.
+  run. So these tests run at night, several times until one passes
+  (ADR-082); a night run that got no runner still shows as failed.
 - **Intel Macs:** `macos-15-intel` is GitHub's last x86_64 macOS image,
   announced to be retired in 2027 ([macos.md](macos.md#architectures)).
 - **Fork pull requests** run on the same free runners. The repository

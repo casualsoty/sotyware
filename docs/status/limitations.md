@@ -1929,8 +1929,10 @@ server only; no real provider was asked.
   job durations are not recorded, so the cost figures are still estimates.
 - **macOS packaging is not covered by releases** while nothing is signed
   (ADR-081): a break shows only when `macos.yml` is run by hand with
-  `package`. And a shortage of Apple Silicon runners can still hold up the
-  first pass of a commit, and so its release.
+  `package`.
+- **Apple Silicon is tested only at night** (ADR-082), for want of runners by
+  day: a failure that shows only when run there is found after the push, and
+  a release without a pass in the last 7 days goes out with a warning.
 - **The desktop workflows are still manual.** They were made manual while
   the repository was private and CI time was a $12 monthly allowance; since
   2026-11-15 the repository is public and standard runners are free

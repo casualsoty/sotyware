@@ -80,15 +80,24 @@ substitute: its tests would not run on Intel.
 ## CI
 
 `.github/workflows/macos.yml`. The repository is public, so GitHub's
-standard macOS runners cost nothing, and it runs like `ci.yml`:
+standard macOS runners cost nothing. Apple Silicon runners are short by day,
+so the architectures run at different times (ADR-082):
 
-- on every pull request to `main` and every push to `main` (changes to
-  documentation or the desktop test scripts only are skipped);
+- **Intel** on every pull request to `main` and every push to `main` (changes
+  to documentation or the desktop test scripts only are skipped); it also
+  builds the app and its tests for Apple Silicon, without running them;
+- **Apple Silicon** every night at 21:23, 00:23, 03:23 and 06:23 UTC, until
+  one run has passed on the same files;
+
+and both:
+
 - by hand, once the file is on `main`: Actions tab, or
   `gh workflow run macos.yml --ref <branch>` (add `-f package=true` for the
   `.app` and `.dmg`);
-- from `release.yml`, with `package: true` only when the repository variable
-  `SOTYWARE_MACOS_PACKAGES` is `true`.
+- from `release.yml` when the repository variable `SOTYWARE_MACOS_PACKAGES` is
+  `true` (with `package: true`); until then a release runs Intel alone and
+  checks the newest Apple Silicon result instead
+  ([release.md](release.md#publishing-a-release)).
 
 An architecture that already passed on the same files is left out
 ([testing.md](testing.md#automatic-headless-workflow-ciyml), ADR-081).
