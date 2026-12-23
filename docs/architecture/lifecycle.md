@@ -100,6 +100,18 @@ in `release_resources` at exit. `show_dashboard()` first moves a window
 that lies on no connected monitor (one was unplugged while it was hidden)
 to the default place.
 
+## Out of sight
+
+`dashboard_rest::follow` ([ADR-082](decisions.md#adr-082-a-dashboard-out-of-sight-rests-a-waiting-coin-rests-and-a-performance-page-shows-what-sotyware-uses))
+runs after everything that can hide, minimize or show the dashboard (its
+focus and resize events, a close turned into a hide, `show_dashboard()`),
+reads on the event loop whether the window can be seen, and acts only when
+that changed. On Windows it then hides or shows the webview inside the
+window, which stops WebView2 drawing, and sets its memory target; WebKit on
+Linux and macOS does the first by itself. The page's scripts keep running
+with slower timers, and `document.hidden` is true. The work itself is in
+Rust and does not notice.
+
 ## Mode selection
 
 `tray::unavailable_reason()` maps the typed error to a reason, or to `None`

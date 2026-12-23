@@ -187,7 +187,7 @@ does not work is in [limitations.md](status/limitations.md).
   (2026-12-14), without a Google client: it cannot be linked there yet.
 - **Volume mixer** (ADR-066,
   [features.md](architecture/features.md#volume-mixer)): the default output
-  device's volume and each program's on the **Volume Mixer** page (Ctrl+7),
+  device's volume and each program's on the **Volume Mixer** page (Ctrl+8),
   changed by dragging, the arrow keys or the mouse wheel (1 % a notch) and
   muted; read and set by Rust through Core Audio (Windows) or `pactl`
   (Linux, PulseAudio or PipeWire), else `wpctl` and `pw-dump` (PipeWire,
@@ -207,6 +207,12 @@ does not work is in [limitations.md](status/limitations.md).
   the user may download (ADR-078). Nothing syncs, the feature's switch
   included (`features::LOCAL_ONLY`). Run in the app only on a
   Linux virtual display. Feature `network`.
+- **Performance** (ADR-082, [features.md](architecture/features.md#performance)):
+  the **Performance** page (Ctrl+7): processor time and memory of sotyware
+  itself, browser engine included, now and during its last time in the
+  background; read only while the page is open. A dashboard out of sight
+  rests (on Windows its webview is told to; not run there yet), and a
+  waiting coin stops moving without the focus or after 30 s.
 - **Disk space** (ADR-079): Settings › About & updates shows the size of
   the program, its data, the location data and the webview's cache.
 - **Feedback links** (ADR-049): GitHub issue forms and the privacy notice
@@ -223,7 +229,7 @@ src/                     Svelte frontend: App.svelte (shell), pages, typed comma
 src-tauri/src/           main.rs → lib.rs (builder, modes, lifecycle), tray.rs, title_bar.rs, window_state.rs, app_menu.rs, storage.rs (SQLite)
 src-tauri/src/features/  built-in features: trait, registry, preferences, one module per feature
 src-tauri/src/cloud/     cloud storage: providers, accounts, credentials, S3 adapter, dashboard commands, transfers, file management, usage
-src-tauri/src/journal.rs operation journal;  backup/  account/  updates.rs  folder_sync/  automation/  overlay/  mixer/  network/
+src-tauri/src/journal.rs operation journal;  backup/  account/  updates.rs  folder_sync/  automation/  overlay/  mixer/  network/  performance/
 src-tauri/               tauri.conf.json, capabilities/, Cargo.toml, pricing/, patches/rfd (ADR-023)
 server/                  account service (own crate and lock file)
 scripts/                 release and isolation guards, release tools, icons, recovery tool
@@ -246,7 +252,7 @@ Full map: [repository-map.md](architecture/repository-map.md).
   `tray::unavailable_reason()` (Linux, typed `ksni`/`zbus` errors) may
   select dashboard-only mode; every other error stays fatal. No retries or
   polling.
-- The frontend reaches Rust only through **190 custom commands** (listed in
+- The frontend reaches Rust only through **191 custom commands** (listed in
   [overview.md](architecture/overview.md#components-and-boundaries)), one
   `allow-<command>` permission each, no `dialog:`/`fs:`/`updater:`
   permission and no custom events (progress goes over per-call channels),

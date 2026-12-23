@@ -239,6 +239,25 @@ Design and rationale: [features.md](../architecture/features.md),
   them, and no test sends them through the real IPC. Not checked on Windows 10,
   real Linux desktops or the installed copies.
 
+## Performance page and resting
+
+- **On Windows neither has run.** The code that lets the hidden or minimized
+  dashboard's WebView2 rest (`dashboard_rest.rs`, ADR-082) and reads the
+  processes' counters there passes clippy for Windows, no more. To check on
+  a real Windows 11: hide, minimize and show the dashboard (tray, second
+  launch, taskbar); it must come back drawn, with the keyboard in the page,
+  and Task Manager must show it idle meanwhile.
+- **macOS counts sotyware's own process only.** The browser engine's
+  processes are not its children, and the system has no public way to tell
+  whose they are.
+- **On Wayland a minimized dashboard counts as visible**: GTK cannot tell.
+- **After a start or a page change WebKitGTK draws for up to about 10 s**
+  before it is idle (virtual display, software drawing; seen on every page
+  tried, also before ADR-082). The cause was not looked for.
+- **Memory is mostly the browser engine's** and was not reduced on Linux:
+  about 280 of 400 MB on the virtual display. A coin adds about 100 MB, its
+  decoded pictures included, also while it rests.
+
 ## Feature preferences
 
 Design and rationale: [features.md](../architecture/features.md#persistence),

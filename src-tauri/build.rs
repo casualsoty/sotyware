@@ -195,6 +195,7 @@ fn main() {
             "open_location_source",
             "run_speed_test",
             "cancel_speed_test",
+            "performance_reading",
         ]));
     if windows_msvc_target() {
         attributes = attributes

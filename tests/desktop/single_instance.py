@@ -1033,7 +1033,7 @@ check("12 tray mode: checking it again starts it", on,
 # unchanged.
 links = [n for n, _ in page_links(tm.pid)] if page else []
 check("12 tray mode: the sidebar has the section links (no storage account yet)",
-      links == ["sotyware, Overview", "Overview", "Autoclicker", "Backups", "Calendar", "Cloud Storage", "Folder Sync", "Network", "Notes", "Notes Overlay", "Volume Mixer",
+      links == ["sotyware, Overview", "Overview", "Autoclicker", "Backups", "Calendar", "Cloud Storage", "Folder Sync", "Network", "Notes", "Notes Overlay", "Performance", "Volume Mixer",
                 "Backpack, 0 Coins, kept on this computer", "Account", "Settings"], f"links={links}")
 to_cloud = page and click_link(tm.pid, "Cloud Storage") and wait_for(
     lambda: "No storage accounts yet" in page_text(tm.pid), 10)

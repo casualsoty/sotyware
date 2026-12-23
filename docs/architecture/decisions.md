@@ -4604,3 +4604,49 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   release carries a Mac app yet). A starved night run still shows as failed.
   GitHub stops schedules in a public repository after 60 days without
   activity; the release then warns.
+
+## ADR-082: A dashboard out of sight rests, a waiting coin rests, and a Performance page shows what sotyware uses
+
+- **Status:** accepted, 2026-12-23. The Windows part compiles; it has not
+  run yet.
+- **Context:** the maintainer wants sotyware as light as possible and a page
+  to watch what it uses. Measured first (`tests/desktop/resources.py`,
+  [status](../status/status.md#what-sotyware-uses-2026-12-23)): once started,
+  the app is idle, and nothing in Rust was worth changing. Two things were
+  not idle. A coin nobody clicks was drawn 60 times a second for as long as
+  it waited, also behind other windows. And on Windows neither tao nor wry
+  tells WebView2 that its window is hidden or minimized (WebKit notices by
+  itself), so the page went on drawing, and its timers running, in the tray.
+- **Decision:**
+  - *Out of sight* (`dashboard_rest.rs`): when the dashboard is hidden or
+    minimized, its webview is hidden too on Windows (`IsVisible`), and asked
+    to give memory back (`MemoryUsageTargetLevel` low); both are undone when
+    it is shown. The window's state is read on the event loop each time
+    rather than passed along: a webview left hidden in a shown window would
+    be a blank dashboard.
+  - *The coin* (amends ADR-075): a loop plays only while the window has the
+    focus, and rests on its first frame after ten rounds (30 s for `idle`)
+    until the window gets the focus again or the pointer comes.
+  - *The page:* one command, `performance_reading`, returns the system's
+    counters for sotyware's own processes (the browser engine's included)
+    and the computer. The page asks every 2 s while it is open and visible
+    and computes the use itself. No timer, no history, no database, no
+    feature to switch.
+  - *In the background* is what matters most and what a page cannot watch:
+    Rust reads the counters once when the dashboard goes out of sight and
+    once when it is back, and the difference is shown.
+  - Shares are of the whole computer, as Task Manager counts. Memory is what
+    only sotyware takes: the proportional share on Linux, the private
+    working set on Windows (private bytes before Windows 11 22H2), the
+    footprint on macOS.
+- **Rejected:** a history in the background (a monitor that wakes the app to
+  show that it sleeps); suspending or destroying the hidden webview (its
+  scripts keep the Coins' and the account sync's state; opening would be
+  slow); the `sysinfo` crate (a dependency for a few calls already in the
+  tree); fewer runtime threads and smaller page chunks (no measurable gain).
+- **Consequences:** one more command (191); `webview2-com` (Windows) and
+  `libc` (macOS too), both already in the tree, are direct dependencies. In
+  the hidden webview timers slow down as in a background tab. On macOS the
+  browser engine's processes cannot be told from other programs' and are not
+  counted; the page says so. The keys follow the sidebar's order, so one
+  moved: Performance is Ctrl+7, Volume Mixer Ctrl+8.

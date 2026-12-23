@@ -2856,6 +2856,25 @@ or openbox did not start, 124 timeout.
 What it does **not** validate: GNOME, KDE, XFCE or any real tray host, Wayland,
 GPU rendering, what a person sees, or Windows.
 
+## What sotyware uses
+
+```bash
+npm run build:test-profile
+python3 tests/desktop/resources.py src-tauri/target/test-profile/release/sotyware
+```
+
+`tests/desktop/resources.py` (ADR-082) starts the real binary with a new test
+profile and prints processor time, memory and threads of the app and its
+WebKit processes: the Overview in front, hidden in the tray, the Performance
+page open, and a coin just fallen, behind another window, after 30 s and
+hidden. It
+fails if the hidden app uses more than 1 % of a core, or if the page does not
+tell what was used in the background. It needs a display of its own with a
+window manager and a private session bus, as `virtual.sh` sets up, and about
+two minutes. A virtual display draws in software, so compare two builds on one
+machine, one after the other with nothing else running; the numbers say
+nothing about a real screen.
+
 ## Real GNOME desktop test
 
 ```bash

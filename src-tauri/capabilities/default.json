@@ -190,6 +190,7 @@
     "allow-open-location-source",
     "allow-run-speed-test",
     "allow-cancel-speed-test",
+    "allow-performance-reading",
     "core:window:allow-set-theme",
     "core:window:allow-is-decorated"
   ]

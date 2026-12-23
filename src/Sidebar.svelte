@@ -88,7 +88,8 @@
     { id: "network", title: "Network", icon: "network", key: "5" },
     { id: "notes", title: "Notes", icon: "note", key: "6" },
     { id: "notes-overlay", title: "Notes Overlay", icon: "game", target: { section: "settings", settingsTab: "overlay" } },
-    { id: "volume-mixer", title: "Volume Mixer", icon: "volume", key: "7" },
+    { id: "performance", title: "Performance", icon: "performance", key: "7" },
+    { id: "volume-mixer", title: "Volume Mixer", icon: "volume", key: "8" },
   ];
 
   const overlayShown = $derived(section === "settings" && settingsTab === "overlay");

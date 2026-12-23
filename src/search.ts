@@ -40,6 +40,7 @@ export const PLACES: readonly SearchEntry[] = [
   { id: "network", title: "Network", where: PAGE, icon: "network", keywords: "internet download upload speed traffic", target: { section: "network" } },
   { id: "notes", title: "Notes", where: PAGE, icon: "note", keywords: "markdown checklists text", target: { section: "notes" } },
   { id: "notes-overlay", title: "Notes Overlay", where: OVERLAY, icon: "game", keywords: "gaming overlay window above game", target: { section: "settings", settingsTab: "overlay" } },
+  { id: "performance", title: "Performance", where: PAGE, icon: "performance", keywords: "resources usage cpu processor memory ram processes lightweight monitor battery", target: { section: "performance" } },
   { id: "volume-mixer", title: "Volume Mixer", where: PAGE, icon: "volume", keywords: "sound audio mute programs output", target: { section: "volume-mixer" } },
   { id: "account", title: "Account", where: PAGE, icon: "account", keywords: "sotyware account sign in sign out register password recovery key devices encrypted sync delete", target: { section: "account" } },
   { id: "account-server", title: "Account server", where: "Account", icon: "account", keywords: "own server nas home self-hosted address fingerprint update server", target: { section: "account" } },

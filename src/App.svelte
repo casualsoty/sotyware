@@ -21,6 +21,7 @@
   import Network from "./Network.svelte";
   import Notes from "./Notes.svelte";
   import Overview from "./Overview.svelte";
+  import Performance from "./Performance.svelte";
   import VolumeMixer from "./VolumeMixer.svelte";
   import { OverlayModel } from "./overlayModel.svelte";
   import { searchEntries } from "./search";
@@ -520,6 +521,8 @@
       <Notes {overlay} onopensettings={() => openSettings("overlay")} />
     {:else if section === "network"}
       <Network onopenfeatures={() => openSettings("features")} />
+    {:else if section === "performance"}
+      <Performance onopenfeatures={() => openSettings("features")} />
     {:else if section === "volume-mixer"}
       <VolumeMixer onopenfeatures={() => openSettings("features")} />
     {:else if section === "backpack"}

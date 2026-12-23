@@ -343,7 +343,7 @@ collected or split an account's wallets between versions.
   double click adds 10, not 20). Then the page asks for the next coin.
   The coin is the 3D coin's animations (ADR-075, `src/CoinSprite.svelte`):
   it falls in from the top of the window while its shadow grows on its
-  spot (`spawn`), waits, floating gently (`idle`), rises toward the pointer or the
+  spot (`spawn`), waits, floating gently (`idle`, only while the window has the focus and for 30 s at most, ADR-082), rises toward the pointer or the
   focus (`hover`, reversed when they leave) and is tossed away when
   collected (`collect`). Switched off, the coin
   waiting goes and none comes; the page learns it when it reads the
@@ -412,7 +412,7 @@ Nothing is stored and nothing runs in the background.
   return it as the system then has it; a program that ended meanwhile is
   refused with "no longer playing sound". Switched off, `volume_mixer`
   says so and the two others refuse.
-- **The page** (`src/VolumeMixer.svelte`, Ctrl+7) reads the volumes when
+- **The page** (`src/VolumeMixer.svelte`, Ctrl+8) reads the volumes when
   it opens, on window focus, when the window becomes visible and on
   **Refresh**. A slider follows dragging, the arrow keys and the mouse
   wheel: over the track or its number, one notch changes it by 1 %
@@ -489,6 +489,29 @@ Helper API on Windows), keeps a history in `network.sqlite3`
   history every minute, only while it is open, visible and not paused.
   Leaving it cancels a running speed test.
 - **Not synced:** neither the data nor the feature's switch.
+
+## Performance
+
+ADR-082. Not a feature: nothing runs while its page is closed.
+`crate::performance::Performance` (managed state) reads the system's
+counters (`performance/system.rs`: `/proc` on Linux, the tool help and
+process status APIs on Windows, `getrusage` and libproc on macOS).
+
+- **Command.** `performance_reading`: sotyware's own processes and the
+  browser engine's among what it started (processor time, memory, threads),
+  the computer's processors, memory and processor time, how long sotyware
+  runs, and the last time in the background. Counters only grow; the page
+  computes shares from two readings (`src/performance.ts`).
+- **In the background.** `dashboard_rest::follow` notices that the dashboard
+  went out of sight (hidden, minimized) or came back, and has the counters
+  read once each time; the last such period is kept in memory
+  ([lifecycle.md](lifecycle.md#out-of-sight)).
+- **The page** (`src/Performance.svelte`, Ctrl+7): processor and memory now
+  and over five minutes (`LiveChart`), the background, the time running, the
+  processes, and the features turned on. It reads every 2 s, only while it
+  is open and visible, and does not average over a break.
+- **Not counted:** on macOS the browser engine's processes (the system does
+  not tell whose they are).
 
 ## Adding a built-in feature
 

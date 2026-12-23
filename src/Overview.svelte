@@ -320,6 +320,12 @@
       </div>
     </section>
 
+    <section class="card summary" aria-labelledby="overview-performance">
+      {@render head("performance", "Performance", "performance", null)}
+      <p class="muted small-text">The processor time and memory sotyware itself uses, also while it is hidden.</p>
+      {@render foot("Open Performance", () => onnavigate("performance"))}
+    </section>
+
     <section class="card summary" aria-labelledby="overview-volume-mixer">
       {@render head("volume-mixer", "Volume Mixer", "volume", "volume-mixer")}
       <p class="muted small-text">Your computer's volume and each program's, in one place.</p>

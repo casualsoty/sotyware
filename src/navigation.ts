@@ -1,7 +1,7 @@
 // The dashboard's places. Navigation is local state in App.svelte: the page
 // is never reloaded, and the Overview is what the dashboard opens with.
 
-export type Section = "overview" | "autoclicker" | "backups" | "cloud-storage" | "network" | "notes" | "volume-mixer" | "backpack" | "account" | "settings";
+export type Section = "overview" | "autoclicker" | "backups" | "cloud-storage" | "network" | "notes" | "performance" | "volume-mixer" | "backpack" | "account" | "settings";
 
 export type SettingsTab = "general" | "features" | "overlay" | "about";
 
@@ -32,6 +32,7 @@ export const SECTION_TITLES: Record<Section, string> = {
   "cloud-storage": "Cloud Storage",
   network: "Network",
   notes: "Notes",
+  performance: "Performance",
   "volume-mixer": "Volume Mixer",
   backpack: "Backpack",
   account: "Account",
@@ -39,7 +40,7 @@ export const SECTION_TITLES: Record<Section, string> = {
 };
 
 /** Keyboard shortcuts of the shell, with Ctrl (Windows, Linux) or ⌘
- * (macOS): 1–7 switch between the pages in the sidebar's order (its links
+ * (macOS): 1–8 switch between the pages in the sidebar's order (its links
  * to a part of a page have no key), comma opens Settings. Typing in a field
  * is never taken over: only modified keys count. */
 export function shellShortcut(e: {
@@ -66,6 +67,8 @@ export function shellShortcut(e: {
     case "6":
       return "notes";
     case "7":
+      return "performance";
+    case "8":
       return "volume-mixer";
     case ",":
       return "settings";

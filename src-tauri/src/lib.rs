@@ -49,6 +49,7 @@ pub(crate) mod backup;
 pub(crate) mod calendar;
 pub mod cloud;
 pub(crate) mod coins;
+mod dashboard_rest;
 mod disk_usage;
 mod features;
 pub(crate) mod folder_sync;
@@ -58,6 +59,7 @@ pub(crate) mod journal;
 pub(crate) mod mixer;
 pub(crate) mod network;
 pub(crate) mod overlay;
+mod performance;
 mod storage;
 #[cfg(any(test, feature = "test-profile"))]
 mod test_profile;
@@ -180,6 +182,7 @@ pub fn show_dashboard<R: Runtime>(app: &AppHandle<R>) {
     // A monitor may have been unplugged while the window was hidden.
     window_state::ensure_visible(&window.as_ref().window(), dashboard_min_size(app.config()));
     reveal(&window, gtk_on_wayland());
+    dashboard_rest::follow(app);
 }
 
 /// Whether GTK draws the windows through Wayland (Linux only): GDK's
@@ -460,6 +463,9 @@ pub fn run() {
         .manage(Arc::new(cloud::bulk_download::BulkDownloads::new()))
         // Paths of files dropped on the dashboard, kept in Rust (ADR-026).
         .manage(Arc::new(cloud::drop::CloudDrops::default()))
+        // What sotyware uses, for the Performance page; no timer (ADR-082).
+        .manage(performance::Performance::new())
+        .manage(dashboard_rest::InSight::default())
         .invoke_handler(tauri::generate_handler![
             operating_mode,
             features::list_features,
@@ -651,6 +657,7 @@ pub fn run() {
             network::open_location_source,
             network::run_speed_test,
             network::cancel_speed_test,
+            performance::performance_reading,
         ])
         // `setup` runs exactly once, so the tray and its handlers are registered once,
         // and the mode is chosen once. Without a tray host the tray is not retried.
@@ -717,6 +724,7 @@ pub fn run() {
                         // Created hidden: shown for the first time, it is a new
                         // window to the compositor on every platform.
                         reveal(&window, false);
+                        dashboard_rest::follow(app.handle());
                     }
                     // From now on a start of the overlay is the user's
                     // doing; at startup it shows only if its settings ask.
@@ -773,10 +781,19 @@ pub fn run() {
                         if let Some(states) = window.try_state::<window_state::WindowStates>() {
                             window_state::track(window, &states);
                         }
+                        // Minimizing and restoring are resizes too.
+                        if matches!(event, WindowEvent::Resized(_)) {
+                            dashboard_rest::follow(window.app_handle());
+                        }
                         return;
                     }
-                    WindowEvent::Focused(false) => {
-                        persist_window_state(window.app_handle());
+                    WindowEvent::Focused(focused) => {
+                        // The page can hide the window by itself; there is no
+                        // event for that but the focus it loses.
+                        dashboard_rest::follow_soon(window.app_handle());
+                        if !focused {
+                            persist_window_state(window.app_handle());
+                        }
                         return;
                     }
                     _ => {}
@@ -799,6 +816,7 @@ pub fn run() {
                     if let Err(e) = window.hide() {
                         eprintln!("sotyware: failed to hide dashboard on close: {e}");
                     }
+                    dashboard_rest::follow_soon(window.app_handle());
                 }
                 CloseAction::Quit => {
                     // An explicit exit code, so `exit_allowed` lets it through.
@@ -1819,6 +1837,7 @@ mod tests {
                 "allow-open-location-source",
                 "allow-run-speed-test",
                 "allow-cancel-speed-test",
+                "allow-performance-reading",
                 "core:window:allow-set-theme",
                 "core:window:allow-is-decorated",
             ])

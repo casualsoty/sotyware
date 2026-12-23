@@ -308,10 +308,10 @@ describe("navigation", () => {
     expect(sent(LIST_CLOUD_PROVIDERS)).toHaveLength(0);
     expect(buttons(root.querySelector("main .page-header")!).map((b) => b.textContent?.trim())).toEqual(["Hide dashboard"]);
     const links = [...root.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Sections"] a')];
-    expect(links.map((a) => a.textContent?.trim())).toEqual(["Overview", "Autoclicker", "Backups", "Calendar", "Cloud Storage", "Folder Sync", "Network", "Notes", "Notes Overlay", "Volume Mixer"]);
+    expect(links.map((a) => a.textContent?.trim())).toEqual(["Overview", "Autoclicker", "Backups", "Calendar", "Cloud Storage", "Folder Sync", "Network", "Notes", "Notes Overlay", "Performance", "Volume Mixer"]);
     expect(links[0]?.getAttribute("aria-current")).toBe("page");
     const sidebar = [...root.querySelectorAll<HTMLAnchorElement>("aside a")].map((a) => a.textContent?.trim());
-    expect(sidebar).toEqual(["sotyware, Overview", "Overview", "Autoclicker", "Backups", "Calendar", "Cloud Storage", "Folder Sync", "Network", "Notes", "Notes Overlay", "Volume Mixer", "Photos, Backblaze B2", "Backpack", "Account", "Settings"]);
+    expect(sidebar).toEqual(["sotyware, Overview", "Overview", "Autoclicker", "Backups", "Calendar", "Cloud Storage", "Folder Sync", "Network", "Notes", "Notes Overlay", "Performance", "Volume Mixer", "Photos, Backblaze B2", "Backpack", "Account", "Settings"]);
 
     links[4]?.click();
     flushSync();

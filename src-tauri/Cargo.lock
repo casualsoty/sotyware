@@ -5255,6 +5255,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "tray-icon",
+ "webview2-com",
  "windows",
  "windows-native-keyring-store",
  "windows-sys 0.61.2",

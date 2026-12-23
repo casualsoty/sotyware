@@ -161,6 +161,30 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### What sotyware uses (2026-12-23)
+
+The Performance page, the resting coin and the resting dashboard (ADR-082).
+Measured with `tests/desktop/resources.py` on test-profile builds of
+`69ab8dd` and of this change, in a Debian 13 container (Xvfb, openbox, stub
+tray host, 11 cores, software drawing), WebKit's processes included:
+
+| State | Before: % of a core | After | Memory |
+| --- | --- | --- | --- |
+| Overview in front, settled | 0.0 | 0.2 | 400 MB |
+| A coin just fallen | 52 | 51 | 500 MB |
+| A coin, another window focused | 52 | 0.3 | 500 MB |
+| A coin that waited 30 s | 52 (never rested) | 0.2 | 500 MB |
+| Hidden in the tray | 0.5 | 0.3 to 0.5 | 410 MB, 500 with a coin |
+| Performance page open, settled | – | 4 | 410 MB |
+
+Differences below 1 % are noise. The page's own numbers agreed with the
+driver's. Also run: `npm run check`, the frontend tests, clippy
+for Linux and for Windows (`x86_64-pc-windows-gnu`), the Rust tests on
+Linux, `performance/system.rs` through clippy for `aarch64-apple-darwin`,
+the page in headless Chrome (light, dark, narrow), and `virtual.sh` (140
+passed). Not run: anything on Windows or macOS, where most of the gain is
+expected on Windows (the dashboard no longer drawing in the tray).
+
 ### The coin's animations at 60 fps (2026-12-23)
 
 The waiting coin shook; its animations are rendered again at 60 frames a

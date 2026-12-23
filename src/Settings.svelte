@@ -149,7 +149,7 @@
             </dd>
             <dt>Keyboard</dt>
             <dd>
-              <kbd>{mac ? "⌘" : "Ctrl"}</kbd> + <kbd>1</kbd>–<kbd>7</kbd> switch sections, <kbd>{mac ? "⌘" : "Ctrl"}</kbd> +
+              <kbd>{mac ? "⌘" : "Ctrl"}</kbd> + <kbd>1</kbd>–<kbd>8</kbd> switch sections, <kbd>{mac ? "⌘" : "Ctrl"}</kbd> +
               <kbd>,</kbd> opens Settings, <kbd>{mac ? "⌘" : "Ctrl"}</kbd> + <kbd>K</kbd> searches sotyware. In a bucket: <kbd>{mac ? "⌘" : "Ctrl"}</kbd> + <kbd>F</kbd> searches,
               <kbd>F2</kbd> renames, <kbd>{mac ? "⌘⌫" : "Delete"}</kbd> deletes after review.
             </dd>
