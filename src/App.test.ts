@@ -747,6 +747,7 @@ describe("automatic sync of the sotyware account", () => {
     const status = (lastSyncMs: number | null) => ({
       configured: true,
       service: "https://accounts.example.org",
+      ownServer: false,
       signedIn: true,
       email: "me@example.org",
       deviceId: "d1",

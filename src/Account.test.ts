@@ -13,6 +13,7 @@ function status(over: Partial<AccountStatus> = {}): AccountStatus {
   return {
     configured: true,
     service: "https://accounts.example.org",
+    ownServer: false,
     signedIn: false,
     email: null,
     deviceId: null,
@@ -298,6 +299,75 @@ describe("the Account page", () => {
     expect(calls.some((x) => x.cmd === "account_cancel_deletion")).toBe(true);
     expect(root.querySelector('[data-account="deletion"]')).toBeNull();
     expect(text(root.querySelector('[role="status"]'))).toContain("deletion was cancelled");
+  });
+});
+
+describe("the user's own server (ADR-080)", () => {
+  const own = (over: Partial<AccountStatus> = {}): AccountStatus =>
+    status({ service: "https://nas.local:8788", ownServer: true, ...over });
+  const card = (root: HTMLElement): Element => root.querySelector("[data-account-server]")!;
+
+  it("is connected to with its address and fingerprint, before signing in", async () => {
+    answers["account_use_server"] = () => {
+      current = own();
+      return null;
+    };
+    const root = await render();
+    expect(card(root).getAttribute("data-account-server")).toBe("default");
+    await click(root, "Use my own server…");
+    type(root, "as-address", "nas.local");
+    type(root, "as-fingerprint", "AB12");
+    root.querySelector<HTMLFormElement>("[data-account-server] form")!.requestSubmit();
+    await settle();
+    expect(calls.find((c) => c.cmd === "account_use_server")!.payload).toEqual({ address: "nas.local", fingerprint: "AB12" });
+    expect(card(root).getAttribute("data-account-server")).toBe("own");
+    expect(text(card(root))).toContain("https://nas.local:8788");
+    await click(root, "Use sotyware's service");
+    expect(calls.filter((c) => c.cmd === "account_use_server")[1]!.payload).toEqual({ address: null, fingerprint: null });
+  });
+
+  it("keeps the form and says why when the server is refused", async () => {
+    answers["account_use_server"] = () => {
+      throw { kind: "network", message: "the server at this address has another fingerprint than the one entered" };
+    };
+    const root = await render();
+    await click(root, "Use my own server…");
+    type(root, "as-address", "nas.local");
+    root.querySelector<HTMLFormElement>("[data-account-server] form")!.requestSubmit();
+    await settle();
+    expect(text(card(root).querySelector('[role="alert"]'))).toContain("another fingerprint");
+    expect(root.querySelector<HTMLInputElement>("#as-address")!.value).toBe("nas.local");
+  });
+
+  it("is updated by its administrator only", async () => {
+    current = own({ signedIn: true, email: "me@example.org", vaultAccess: "enrolled" });
+    let info = { version: "0.1.13", canUpdate: true, available: "0.1.14" as string | null, checkError: null };
+    answers["account_server_info"] = () => info;
+    answers["account_update_server"] = () => {
+      info = { ...info, version: "0.1.14", available: null };
+      return "0.1.14";
+    };
+    const root = await render();
+    expect(text(card(root))).toContain("Version 0.1.14 is available");
+    await click(root, "Update server");
+    expect(text(card(root))).toContain("The server now runs version 0.1.14");
+    expect(text(card(root))).toContain("It is up to date");
+    unmount(app!);
+    app = undefined;
+    info = { version: "0.1.13", canUpdate: false, available: null, checkError: null };
+    const other = await render();
+    expect(text(card(other))).toContain("Version 0.1.13");
+    expect([...other.querySelectorAll("button")].some((b) => text(b).startsWith("Update server"))).toBe(false);
+  });
+
+  it("out of reach is not an error of its own", async () => {
+    current = own({ signedIn: true, email: "me@example.org", vaultAccess: "unknown", lastSyncError: "the account service could not be reached" });
+    answers["account_server_info"] = () => {
+      throw { kind: "network", message: "x" };
+    };
+    const root = await render();
+    expect(card(root).querySelector('[role="alert"]')).toBeNull();
+    expect(text(card(root))).toContain("syncs once you are back");
   });
 });
 

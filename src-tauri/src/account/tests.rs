@@ -1879,3 +1879,222 @@ async fn turning_on_syncing_everything_brings_the_calendar_link_before_its_date(
     b.svc.sync().await.unwrap();
     assert_eq!(b.calendar.status().email.as_deref(), Some("a@example.com"));
 }
+
+// ------------------------------------------------- the user's own server
+
+/// The service's API with its own TLS, as on a NAS (ADR-080): its URL and
+/// fingerprint.
+async fn over_tls(
+    dir: &TempDir,
+    state: Arc<sotyware_server::AppState>,
+    stop: impl Future<Output = ()> + Send + 'static,
+) -> OwnServer {
+    let identity = sotyware_server::tls::Identity::load_or_create(&dir.path("tls")).unwrap();
+    let fingerprint = client::parse_fingerprint(&identity.fingerprint_text()).unwrap();
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("https://{}", tcp.local_addr().unwrap());
+    tokio::spawn(async move {
+        sotyware_server::serve::run(state, tcp, Some(&identity), stop)
+            .await
+            .unwrap();
+    });
+    OwnServer {
+        url,
+        fingerprint: Some(fingerprint),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_signed_in_computer_moves_to_its_own_server_with_the_same_database() {
+    let s = service().await;
+    let a = device(&s, "own");
+    signed_up(&s, &a).await;
+    a.svc.set_up_sync().await.unwrap();
+    assert!(!a.svc.status().await.own_server);
+    let own = over_tls(&s.dir, Arc::clone(&s.state), std::future::pending()).await;
+
+    // Another certificate than the one entered: nothing is sent, nothing
+    // changes.
+    let wrong = OwnServer {
+        fingerprint: Some([7; 32]),
+        ..own.clone()
+    };
+    let e = a.svc.use_server(Some(wrong)).await.unwrap_err();
+    assert!(e.message.contains("another fingerprint"), "{}", e.message);
+    // Without a fingerprint, a self-made certificate is not trusted.
+    let unpinned = OwnServer {
+        fingerprint: None,
+        ..own.clone()
+    };
+    assert!(a.svc.use_server(Some(unpinned)).await.is_err());
+    // A server that never saw this computer.
+    let stranger = service().await;
+    let other = over_tls(
+        &stranger.dir,
+        Arc::clone(&stranger.state),
+        std::future::pending(),
+    )
+    .await;
+    let e = a.svc.use_server(Some(other.clone())).await.unwrap_err();
+    assert!(e.message.contains("sign out first"), "{}", e.message);
+    a.svc.sync().await.unwrap();
+    assert!(!a.svc.status().await.own_server);
+
+    a.svc.use_server(Some(own.clone())).await.unwrap();
+    let st = a.svc.status().await;
+    assert!(st.own_server && st.signed_in);
+    assert_eq!(st.service.as_deref(), Some(own.url.as_str()));
+    assert_eq!(st.vault_access, "enrolled");
+    a.svc.sync().await.unwrap();
+
+    // Kept over a restart and a sign-out; back to the default on request.
+    let open = || SqliteAccountState::open(&a._dir.path("account.sqlite3")).unwrap();
+    let again = AccountService::new(
+        Some(s.url.clone()),
+        Arc::clone(&a.secrets) as Arc<dyn SecretStore>,
+        Ok(Box::new(open())),
+        Arc::clone(&a.accounts),
+    );
+    again.sync().await.unwrap();
+    again.sign_out().await.unwrap();
+    assert!(again.status().await.own_server);
+    again.use_server(Some(other)).await.unwrap();
+    again.use_server(None).await.unwrap();
+    assert_eq!(
+        again.status().await.service.as_deref(),
+        Some(s.url.as_str())
+    );
+    assert_eq!(open().load_server().unwrap(), None);
+
+    // A choice that cannot be read leads nowhere, not to the default.
+    open().save_server(Some("{")).unwrap();
+    let broken = AccountService::new(
+        Some(s.url.clone()),
+        Arc::clone(&a.secrets) as Arc<dyn SecretStore>,
+        Ok(Box::new(open())),
+        Arc::clone(&a.accounts),
+    );
+    let st = broken.status().await;
+    assert!(!st.configured && st.storage_error.is_some());
+}
+
+/// A published release whose server package is `package`, signed by a key
+/// made here: the update source and the key.
+async fn server_release(version: &str, package: &'static [u8]) -> (Arc<Updates>, String) {
+    let keys = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+    let key = B64.encode(keys.pk.to_box().unwrap().to_string());
+    let sign = |data: &[u8]| {
+        minisign::sign(None, &keys.sk, data, Some("test"), None)
+            .unwrap()
+            .to_string()
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let sha: String = <sha2::Sha256 as sha2::Digest>::digest(package)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let manifest = json!({
+        "format": "sotyware-update", "formatVersion": 1, "channel": "stable", "version": version,
+        "platforms": { crate::updates::SERVER_TARGET: {
+            "url": format!("{base}/server"), "signature": sign(package), "sha256": sha,
+        } },
+    })
+    .to_string();
+    let signature = sign(manifest.as_bytes());
+    let app = axum::Router::new()
+        .route(
+            "/latest.json",
+            axum::routing::get(move || async move { manifest }),
+        )
+        .route(
+            "/latest.json.sig",
+            axum::routing::get(move || async move { signature }),
+        )
+        .route(
+            "/server",
+            axum::routing::get(move || async move { package }),
+        );
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let source = crate::updates::Source {
+        manifest_url: format!("{base}/latest.json"),
+        pubkey: key.clone(),
+        channel: "stable".into(),
+    };
+    let state = Err(StoreError::new("no state in this test"));
+    (Updates::new(Some(source), state), key)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_administrator_updates_the_server_from_the_app() {
+    let (updates, key) = server_release("99.0.0", b"the new server").await;
+    let dir = TempDir::new("account-own-update");
+    let store = sotyware_server::release::Store {
+        dir: dir.path("releases"),
+        key,
+    };
+    let state = sotyware_server::AppState::new(
+        sotyware_server::db::open(&dir.path("server.sqlite3")).unwrap(),
+        sotyware_server::Config {
+            cost: sotyware_server::security::Cost::TEST,
+            admin_email: Some(EMAIL.to_lowercase()),
+            updates: Some(store.clone()),
+            ..sotyware_server::Config::default()
+        },
+    );
+    // Once told to restart, the service says it is the new version, as the
+    // supervisor would have started it (server/tests/nas.rs).
+    let updated = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (told, says) = (Arc::clone(&state), Arc::clone(&updated));
+    tokio::spawn(async move {
+        told.restart.notified().await;
+        says.store(true, Ordering::SeqCst);
+    });
+    let real = sotyware_server::api::router(Arc::clone(&state));
+    let info = move || {
+        let v = if updated.load(Ordering::SeqCst) {
+            "99.0.0"
+        } else {
+            "0.1.0"
+        };
+        async move { axum::Json(json!({ "version": v, "admin": true, "updatable": true })) }
+    };
+    let app = axum::Router::new()
+        .route("/v1/server", axum::routing::get(info))
+        .fallback_service(real);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let s = Service {
+        url: format!("http://{}", listener.local_addr().unwrap()),
+        state,
+        offset: Arc::new(AtomicI64::new(0)),
+        dir,
+    };
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+    let a = device(&s, "admin");
+    signed_up(&s, &a).await;
+
+    let before = a.svc.server_info(&updates).await.unwrap().unwrap();
+    assert_eq!(before.version, "0.1.0");
+    assert!(before.can_update && before.check_error.is_none());
+    assert_eq!(before.available.as_deref(), Some("99.0.0"));
+    assert_eq!(
+        a.svc
+            .update_server(&updates)
+            .await
+            .as_deref()
+            .map_err(|e| e.message.clone()),
+        Ok("99.0.0")
+    );
+    // The server verified and kept exactly the released package.
+    let kept = store.newest(&semver::Version::new(1, 0, 0)).unwrap();
+    assert_eq!(std::fs::read(&kept.binary).unwrap(), b"the new server");
+    let after = a.svc.server_info(&updates).await.unwrap().unwrap();
+    assert_eq!(after.available, None);
+}

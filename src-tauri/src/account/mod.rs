@@ -46,6 +46,9 @@ use crate::cloud::dashboard::{CloudAccounts, CommandError, ErrorKind};
 use crate::cloud::keyring::SecretStore;
 use crate::features::StoreError;
 use crate::journal::now_ms;
+use crate::updates::{UpdateError, Updates};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as B64;
 use client::{Http, HttpError};
 use crypto::{CryptoError, DeviceKey, SecretKey};
 use items::{Blob, ItemSource, LocalItem, SyncedItem};
@@ -101,7 +104,62 @@ pub trait StateStore: Send {
     fn load(&mut self) -> Result<Option<String>, StoreError>;
     fn save(&mut self, state: &str) -> Result<(), StoreError>;
     fn clear(&mut self) -> Result<(), StoreError>;
+    /// The user's own server (ADR-080), as JSON; signing out keeps it.
+    fn load_server(&mut self) -> Result<Option<String>, StoreError> {
+        Ok(None)
+    }
+    fn save_server(&mut self, _server: Option<&str>) -> Result<(), StoreError> {
+        Err(StoreError::new("this store keeps no server"))
+    }
 }
+
+/// The account server the user chose instead of sotyware's own service
+/// (ADR-080).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwnServer {
+    pub url: String,
+    /// The certificate's SHA-256; none for one the system trusts.
+    pub fingerprint: Option<[u8; 32]>,
+}
+
+/// The server in use.
+#[derive(Clone, Default)]
+struct Endpoint {
+    http: Option<Arc<Http>>,
+    error: Option<String>,
+    own: bool,
+}
+
+impl Endpoint {
+    fn new(http: Option<Result<Http, String>>, own: bool) -> Self {
+        let (http, error) = match http {
+            Some(Ok(h)) => (Some(Arc::new(h)), None),
+            Some(Err(e)) => (None, Some(e)),
+            None => (None, None),
+        };
+        Self { http, error, own }
+    }
+}
+
+/// What the server says about itself, and the update there is for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerInfo {
+    pub version: String,
+    /// Whether this account may update it from here.
+    pub can_update: bool,
+    /// A newer version of the server in sotyware's latest release.
+    pub available: Option<String>,
+    /// Why that could not be checked.
+    pub check_error: Option<String>,
+}
+
+/// How long the server may take to come back after an update: it lets
+/// requests finish, tries the new version for a minute and, if that fails,
+/// starts the previous one.
+const UPDATE_WAIT: Duration = Duration::from_secs(120);
+/// Sending the package to the server may take this long.
+const UPDATE_SEND: Duration = Duration::from_secs(10 * 60);
 
 /// The local state (no secret).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -144,6 +202,8 @@ pub struct AccountStatus {
     /// Whether this build has an account service at all.
     pub configured: bool,
     pub service: Option<String>,
+    /// Whether it is a server the user chose (ADR-080).
+    pub own_server: bool,
     pub signed_in: bool,
     pub email: Option<String>,
     pub device_id: Option<String>,
@@ -213,8 +273,9 @@ fn not_signed_in() -> CommandError {
 
 /// The account service: managed state.
 pub struct AccountService {
-    http: Option<Http>,
-    config_error: Option<String>,
+    /// The service of this build ([`configured_server`]).
+    default_server: Option<String>,
+    endpoint: Mutex<Endpoint>,
     secrets: Arc<dyn SecretStore>,
     state: Mutex<Result<Box<dyn StateStore>, String>>,
     access: Mutex<Option<String>>,
@@ -242,14 +303,25 @@ impl AccountService {
         state: Result<Box<dyn StateStore>, StoreError>,
         accounts: Arc<CloudAccounts>,
     ) -> Arc<Self> {
-        let (http, config_error) = match server.as_deref().map(Http::new) {
-            Some(Ok(h)) => (Some(h), None),
-            Some(Err(e)) => (None, Some(e)),
-            None => (None, None),
+        let mut state = state;
+        // A choice that cannot be read must not send this computer's
+        // session to another server: no server then.
+        let chosen = match state.as_mut().map(|s| s.load_server()) {
+            Ok(Ok(Some(json))) => Some(
+                serde_json::from_str::<OwnServer>(&json)
+                    .map_err(|e| format!("your own server's address cannot be read: {e}"))
+                    .and_then(|s| Http::with(&s.url, s.fingerprint)),
+            ),
+            Ok(Err(e)) => Some(Err(e.to_string())),
+            Ok(Ok(None)) | Err(_) => None,
+        };
+        let endpoint = match chosen {
+            Some(http) => Endpoint::new(Some(http), true),
+            None => Endpoint::new(server.as_deref().map(Http::new), false),
         };
         Arc::new(Self {
-            http,
-            config_error,
+            default_server: server,
+            endpoint: Mutex::new(endpoint),
             secrets,
             state: Mutex::new(state.map_err(|e| e.to_string())),
             access: Mutex::new(None),
@@ -355,7 +427,7 @@ impl AccountService {
     /// Whether a sync may start without the user: a service, a session and
     /// the account key on this computer. Reads local state only.
     fn may_sync_by_itself(&self) -> bool {
-        self.http.is_some()
+        self.endpoint().http.is_some()
             && matches!(self.local(), Ok(Some(_)))
             && matches!(self.account_key(), Ok(Some(_)))
     }
@@ -377,11 +449,19 @@ impl AccountService {
             .push(source);
     }
 
-    fn http(&self) -> Result<&Http, CommandError> {
-        self.http.as_ref().ok_or_else(|| {
+    fn endpoint(&self) -> Endpoint {
+        self.endpoint
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    fn http(&self) -> Result<Arc<Http>, CommandError> {
+        let endpoint = self.endpoint();
+        endpoint.http.ok_or_else(|| {
             CommandError::new(
                 ErrorKind::InvalidConfiguration,
-                self.config_error.clone().unwrap_or_else(|| {
+                endpoint.error.unwrap_or_else(|| {
                     "sotyware accounts are not available in this build: no account service is configured".into()
                 }),
             )
@@ -520,8 +600,174 @@ impl AccountService {
                     http_error(&e)
                 }
             })?;
+        // The user moved to another server meanwhile: these tokens are not
+        // for it.
+        if !self.http().is_ok_and(|now| Arc::ptr_eq(&now, &http)) {
+            return Err(CommandError::new(
+                ErrorKind::Busy,
+                "the account server was changed; try again",
+            ));
+        }
         self.take_tokens(&t)?;
         Ok(())
+    }
+
+    // ------------------------------------------------------------ server
+
+    /// Uses the user's own server (ADR-080), or with `None` sotyware's
+    /// service again. The server must answer first. A session goes along
+    /// only where the server knows it, that is, holds this account's
+    /// database (a server that was moved); otherwise nothing changes.
+    pub async fn use_server(&self, own: Option<OwnServer>) -> Result<(), CommandError> {
+        let invalid = |e: String| CommandError::new(ErrorKind::InvalidInput, e);
+        let _busy = self.busy.lock().await;
+        let http = match &own {
+            Some(s) => Some(Http::with(&s.url, s.fingerprint)),
+            None => self.default_server.as_deref().map(Http::new),
+        }
+        .transpose()
+        .map_err(invalid)?;
+        let mut tokens = None;
+        if let Some(http) = &http {
+            let (_, health) = http
+                .call("GET", "/healthz", None, None)
+                .await
+                .map_err(|e| http_error(&e))?;
+            if health["status"] != "ok" || health["api"] != "v1" {
+                return Err(invalid("this is not a sotyware server".into()));
+            }
+            if let Some(state) = self.local()? {
+                let refresh = self.secret(REFRESH)?.ok_or_else(not_signed_in)?;
+                let body = json!({ "refreshToken": &*refresh });
+                let (_, t) = http
+                    .call("POST", "/v1/sessions/refresh", None, Some(body))
+                    .await
+                    .map_err(|e| match e.status {
+                        401 => invalid("this server does not know this computer's sign-in; sign out first, then change the server and sign in there".into()),
+                        _ => http_error(&e),
+                    })?;
+                if t["accountId"] != state.account_id.as_str() {
+                    return Err(invalid("this server answered for another account".into()));
+                }
+                tokens = Some(t);
+            }
+        } else if self.local()?.is_some() {
+            return Err(invalid("sign out first".into()));
+        }
+        let json = own
+            .as_ref()
+            .map(|s| serde_json::to_string(s).expect("serializes"));
+        {
+            let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            guard
+                .as_mut()
+                .map_err(|e| CommandError::new(ErrorKind::Storage, e.clone()))?
+                .save_server(json.as_deref())
+                .map_err(|e| CommandError::new(ErrorKind::Storage, e.to_string()))?;
+        }
+        *self.endpoint.lock().unwrap_or_else(|e| e.into_inner()) =
+            Endpoint::new(http.map(Ok), own.is_some());
+        *self.access.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        tokens.map_or(Ok(()), |t| self.take_tokens(&t))
+    }
+
+    /// The server's version and rights, `None` from a service too old to
+    /// say.
+    async fn server_version(&self) -> Result<Option<(semver::Version, bool)>, CommandError> {
+        let v = match self.api_http("GET", "/v1/server", None).await? {
+            Ok((_, v)) => v,
+            Err(e) if e.status == 404 => return Ok(None),
+            Err(e) => return Err(http_error(&e)),
+        };
+        let version = v["version"].as_str().and_then(|v| v.parse().ok());
+        let can_update = v["admin"] == true && v["updatable"] == true;
+        Ok(version.map(|v| (v, can_update)))
+    }
+
+    /// What runs on the server and, for its administrator, whether
+    /// sotyware's latest release has a newer one.
+    pub async fn server_info(&self, updates: &Updates) -> Result<Option<ServerInfo>, CommandError> {
+        self.signed_in()?;
+        let Some((version, can_update)) = self.server_version().await? else {
+            return Ok(None);
+        };
+        let latest = if can_update {
+            updates.server_release().await
+        } else {
+            Ok(None)
+        };
+        let (available, check_error) = match latest {
+            Ok(r) => (r.map(|r| r.version).filter(|v| *v > version), None),
+            Err(e) => (None, Some(e.to_string())),
+        };
+        Ok(Some(ServerInfo {
+            version: version.to_string(),
+            can_update,
+            available: available.map(|v| v.to_string()),
+            check_error,
+        }))
+    }
+
+    /// Sends the server the package of sotyware's latest release and waits
+    /// until it runs; returns its version. Checked here, and again by the
+    /// server, against the release key.
+    pub async fn update_server(&self, updates: &Updates) -> Result<String, CommandError> {
+        let _busy = self.busy.lock().await;
+        self.signed_in()?;
+        let provider = |m: String| CommandError::new(ErrorKind::Provider, m);
+        let failed = |e: UpdateError| CommandError::new(ErrorKind::Integrity, e.to_string());
+        let (running, _) = self
+            .server_version()
+            .await?
+            .ok_or_else(|| provider("this server cannot be updated from the app".into()))?;
+        let release = updates
+            .server_release()
+            .await
+            .map_err(failed)?
+            .filter(|r| r.version > running)
+            .ok_or_else(|| provider("the server is up to date".into()))?;
+        let package = updates.server_package(&release).await.map_err(failed)?;
+        // A fresh session, so that none is renewed while the new version is
+        // on trial: going back to the database from before would lose it.
+        self.refresh().await?;
+        let token = self
+            .access
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let body = json!({
+            "manifest": B64.encode(&release.manifest),
+            "signature": release.signature,
+            "package": B64.encode(&package),
+        });
+        drop(package);
+        self.http()?
+            .call_within(
+                "POST",
+                "/v1/server/update",
+                token.as_deref(),
+                Some(body),
+                Some(UPDATE_SEND),
+            )
+            .await
+            .map_err(|e| http_error(&e))?;
+        let deadline = tokio::time::Instant::now() + UPDATE_WAIT;
+        let mut answers = false;
+        while tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            match self.server_version().await {
+                Ok(Some((v, _))) if v >= release.version => return Ok(v.to_string()),
+                other => answers = other.is_ok(),
+            }
+        }
+        Err(provider(if answers {
+            format!(
+                "version {} did not start on the server; it went back to {running} and its data from before",
+                release.version
+            )
+        } else {
+            "the server received the update but does not answer; look at its log on the NAS".into()
+        }))
     }
 
     fn take_tokens(&self, t: &Value) -> Result<(), CommandError> {
@@ -545,10 +791,11 @@ impl AccountService {
             Ok(s) => (s, None),
             Err(e) => (None, Some(e.message)),
         };
+        let endpoint = self.endpoint();
         let mut vault_access = "unknown".to_owned();
         let mut deletion_due_ms = None;
         if state.is_some()
-            && self.http.is_some()
+            && endpoint.http.is_some()
             && let Ok((_, a)) = self.api("GET", "/v1/account", None).await
         {
             deletion_due_ms = a["deletionDueMs"].as_i64();
@@ -560,8 +807,9 @@ impl AccountService {
         }
         let conflicts = self.conflicts().unwrap_or_default();
         AccountStatus {
-            configured: self.http.is_some(),
-            service: self.http.as_ref().map(|h| h.base().to_owned()),
+            configured: endpoint.http.is_some(),
+            service: endpoint.http.as_ref().map(|h| h.base().to_owned()),
+            own_server: endpoint.own,
             signed_in: state.is_some(),
             email: state.as_ref().map(|s| s.email.clone()),
             device_id: state.as_ref().map(|s| s.device_id.clone()),
@@ -570,7 +818,7 @@ impl AccountService {
             last_sync_error: state.as_ref().and_then(|s| s.last_sync_error.clone()),
             sync_notice: state.as_ref().and_then(|s| s.sync_notice.clone()),
             conflicts,
-            storage_error: storage_error.or_else(|| self.config_error.clone()),
+            storage_error: storage_error.or(endpoint.error),
             sync_more: self.syncs_more(),
             sync_more_from_ms: self.sync_more_from.load(Ordering::SeqCst),
             deletion_due_ms,
@@ -696,7 +944,7 @@ impl AccountService {
     /// Ends the session here; local storage accounts stay. The account key
     /// and tokens are removed from this computer.
     pub async fn sign_out(&self) -> Result<(), CommandError> {
-        if self.local()?.is_some() && self.http.is_some() {
+        if self.local()?.is_some() && self.endpoint().http.is_some() {
             let _ = self.api("DELETE", "/v1/sessions/current", None).await;
         }
         for name in [REFRESH, ACCOUNT_KEY] {
@@ -2458,3 +2706,45 @@ pub async fn account_cancel_deletion(svc: S<'_>) -> Result<(), CommandError> {
 
 #[cfg(test)]
 mod tests;
+
+/// Changes the account server: the user's own (`address`, and its
+/// `fingerprint` unless its certificate is one the system trusts), or
+/// without an address sotyware's service.
+#[tauri::command]
+pub async fn account_use_server(
+    svc: S<'_>,
+    address: Option<String>,
+    fingerprint: Option<String>,
+) -> Result<(), CommandError> {
+    let invalid = |e: String| CommandError::new(ErrorKind::InvalidInput, e);
+    let own = address
+        .map(|address| {
+            let fingerprint = fingerprint
+                .filter(|f| !f.trim().is_empty())
+                .map(|f| client::parse_fingerprint(&f))
+                .transpose()?;
+            let url = client::own_server_url(&address, fingerprint.is_some())?;
+            Ok(OwnServer { url, fingerprint })
+        })
+        .transpose()
+        .map_err(invalid)?;
+    svc.use_server(own).await
+}
+
+#[tauri::command]
+pub async fn account_server_info(
+    svc: S<'_>,
+    updates: State<'_, Arc<Updates>>,
+) -> Result<Option<ServerInfo>, CommandError> {
+    svc.server_info(&updates).await
+}
+
+/// Updates the server to sotyware's latest release; returns the version
+/// that then runs.
+#[tauri::command]
+pub async fn account_update_server(
+    svc: S<'_>,
+    updates: State<'_, Arc<Updates>>,
+) -> Result<String, CommandError> {
+    svc.update_server(&updates).await
+}

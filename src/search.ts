@@ -42,6 +42,7 @@ export const PLACES: readonly SearchEntry[] = [
   { id: "notes-overlay", title: "Notes Overlay", where: OVERLAY, icon: "game", keywords: "gaming overlay window above game", target: { section: "settings", settingsTab: "overlay" } },
   { id: "volume-mixer", title: "Volume Mixer", where: PAGE, icon: "volume", keywords: "sound audio mute programs output", target: { section: "volume-mixer" } },
   { id: "account", title: "Account", where: PAGE, icon: "account", keywords: "sotyware account sign in sign out register password recovery key devices encrypted sync delete", target: { section: "account" } },
+  { id: "account-server", title: "Account server", where: "Account", icon: "account", keywords: "own server nas home self-hosted address fingerprint update server", target: { section: "account" } },
   { id: "settings", title: "Settings", where: PAGE, icon: "settings", keywords: "preferences options configuration", target: { section: "settings", settingsTab: "general" } },
 
   { id: "theme", title: "Theme", where: GENERAL, icon: "sun", keywords: "appearance dark light system mode colours colors", target: { section: "settings", settingsTab: "general", anchor: "appearance-heading" } },

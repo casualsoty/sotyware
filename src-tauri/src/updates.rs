@@ -230,6 +230,21 @@ pub struct Manifest {
     pub platforms: BTreeMap<String, Artifact>,
 }
 
+/// The platform key of the account server's package (`server/src/release.rs`).
+pub const SERVER_TARGET: &str = "linux-x86_64-server";
+/// The largest server package accepted.
+pub const MAX_SERVER_PACKAGE: usize = 64 * 1024 * 1024;
+
+/// The account server in a verified release: exactly the signed manifest,
+/// which the server verifies again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerRelease {
+    pub version: Version,
+    pub manifest: Vec<u8>,
+    pub signature: String,
+    pub artifact: Artifact,
+}
+
 /// A verified offer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Offer {
@@ -595,26 +610,28 @@ impl Updates {
         }
     }
 
-    /// Fetches and verifies the manifest; remembers the offer.
-    pub async fn check(&self, current: &Version) -> Result<Option<Offer>, UpdateError> {
-        let Some(src) = &self.source else {
-            return Ok(None);
-        };
-        if !url_ok(&src.manifest_url, self.allow_loopback) {
+    /// Fetches at most `max` bytes. GitHub answers with redirects (the
+    /// tag's download URL, then its asset store): a few are followed, each
+    /// to HTTPS only outside test builds. Where the bytes come from does
+    /// not matter for trust: the signature does.
+    async fn fetch(
+        &self,
+        url: &str,
+        max: usize,
+        timeout: Duration,
+    ) -> Result<Vec<u8>, UpdateError> {
+        let allow_loopback = self.allow_loopback;
+        if !url_ok(url, allow_loopback) {
             return Err(UpdateError::Platform(
                 "the update server must be reached over HTTPS".into(),
             ));
         }
-        // GitHub answers with redirects (the tag's download URL, then its
-        // asset store): a few are followed, each to HTTPS only outside test
-        // builds. Where the bytes come from does not matter for trust: the
-        // signature does.
-        let allow_loopback = self.allow_loopback;
+        let network = |e: reqwest::Error| UpdateError::Network(e.without_url().to_string());
         let client = reqwest::Client::builder()
             .use_preconfigured_tls(
                 crate::account::client::tls_config().map_err(UpdateError::Network)?,
             )
-            .https_only(!self.allow_loopback)
+            .https_only(!allow_loopback)
             .redirect(reqwest::redirect::Policy::custom(move |attempt| {
                 if attempt.previous().len() >= MAX_REDIRECTS {
                     attempt.error("too many redirects")
@@ -625,87 +642,131 @@ impl Updates {
                 }
             }))
             .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(30))
+            .timeout(timeout)
             .user_agent(concat!("sotyware/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|e| UpdateError::Network(e.to_string()))?;
-        // Named in a 404 only when it is really where this build looks (not
-        // a development endpoint).
-        let not_found = if src.manifest_url == MANIFEST_URL {
-            format!(
-                "{RELEASE_REPOSITORY} has no published release with update information yet (HTTP 404)"
-            )
-        } else {
-            "no published release has update information yet (HTTP 404)".to_owned()
-        };
-        let fetch = |url: String| {
-            let client = &client;
-            let not_found = not_found.clone();
-            async move {
-                let r = client
-                    .get(&url)
-                    .send()
-                    .await
-                    .map_err(|e| UpdateError::Network(e.without_url().to_string()))?;
-                if r.status() == reqwest::StatusCode::NOT_FOUND {
-                    // No published release carries update information yet
-                    // (or the repository is not public).
-                    return Err(UpdateError::Network(not_found));
-                }
-                if !r.status().is_success() {
-                    return Err(UpdateError::Network(format!(
-                        "HTTP {}",
-                        r.status().as_u16()
-                    )));
-                }
-                // A manifest is a few kilobytes: read at most MAX_MANIFEST,
-                // chunk by chunk, so a hostile server cannot fill memory.
-                let too_large =
-                    || UpdateError::Malformed("the update information is too large".into());
-                if r.content_length().is_some_and(|n| n > MAX_MANIFEST as u64) {
-                    return Err(too_large());
-                }
-                let mut r = r;
-                let mut body = Vec::new();
-                while let Some(chunk) = r
-                    .chunk()
-                    .await
-                    .map_err(|e| UpdateError::Network(e.without_url().to_string()))?
-                {
-                    if body.len() + chunk.len() > MAX_MANIFEST {
-                        return Err(too_large());
-                    }
-                    body.extend_from_slice(&chunk);
-                }
-                Ok(body)
+        let mut r = client.get(url).send().await.map_err(network)?;
+        if r.status() == reqwest::StatusCode::NOT_FOUND {
+            // No published release carries update information yet (or the
+            // repository is not public). Named only when it is really where
+            // this build looks (not a development endpoint).
+            return Err(UpdateError::Network(if url.starts_with(MANIFEST_URL) {
+                format!(
+                    "{RELEASE_REPOSITORY} has no published release with update information yet (HTTP 404)"
+                )
+            } else {
+                "no published release has update information yet (HTTP 404)".to_owned()
+            }));
+        }
+        if !r.status().is_success() {
+            return Err(UpdateError::Network(format!(
+                "HTTP {}",
+                r.status().as_u16()
+            )));
+        }
+        // Read chunk by chunk, so a hostile server cannot fill memory.
+        let too_large = || UpdateError::Malformed("the update information is too large".into());
+        if r.content_length().is_some_and(|n| n > max as u64) {
+            return Err(too_large());
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = r.chunk().await.map_err(network)? {
+            if body.len() + chunk.len() > max {
+                return Err(too_large());
             }
+            body.extend_from_slice(&chunk);
+        }
+        Ok(body)
+    }
+
+    /// The latest release's manifest and signature, verified, with the
+    /// offer for `targets` if it is newer than `current`. The two are two
+    /// requests: a release published between them pairs one release's
+    /// manifest with another's signature. Once, both are fetched again.
+    async fn signed_manifest(
+        &self,
+        src: &Source,
+        current: &Version,
+        targets: &[String],
+    ) -> Result<(Vec<u8>, String, Option<Offer>), UpdateError> {
+        let floor = self.saved().floor.and_then(|f| Version::parse(&f).ok());
+        let timeout = Duration::from_secs(30);
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            let manifest = self.fetch(&src.manifest_url, MAX_MANIFEST, timeout).await?;
+            let sig = self
+                .fetch(&format!("{}.sig", src.manifest_url), MAX_MANIFEST, timeout)
+                .await?;
+            let sig = String::from_utf8(sig).map_err(|_| UpdateError::Signature)?;
+            match verify_manifest(
+                &manifest,
+                &sig,
+                &src.pubkey,
+                &src.channel,
+                current,
+                floor.as_ref(),
+                targets,
+                self.allow_loopback,
+            ) {
+                Err(UpdateError::Signature) if attempt < 2 => {}
+                other => return Ok((manifest, sig, other?)),
+            }
+        }
+    }
+
+    /// The account server's package in the latest release (ADR-080), or
+    /// none without an update source or in a release without one.
+    pub async fn server_release(&self) -> Result<Option<ServerRelease>, UpdateError> {
+        let Some(src) = &self.source else {
+            return Ok(None);
         };
+        let any = Version::new(0, 0, 0);
+        match self
+            .signed_manifest(src, &any, &[SERVER_TARGET.to_owned()])
+            .await
+        {
+            Ok((manifest, signature, Some(offer))) => Ok(Some(ServerRelease {
+                version: Self::current(offer.manifest.version.trim_start_matches('v')),
+                manifest,
+                signature,
+                artifact: offer.artifact,
+            })),
+            Ok((_, _, None)) | Err(UpdateError::Platform(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Downloads and verifies that package.
+    pub async fn server_package(&self, release: &ServerRelease) -> Result<Vec<u8>, UpdateError> {
+        let pubkey = self.source.as_ref().map(|s| s.pubkey.as_str());
+        let bytes = self
+            .fetch(&release.artifact.url, MAX_SERVER_PACKAGE, DOWNLOAD_TIMEOUT)
+            .await?;
+        verify_signature(
+            &bytes,
+            &release.artifact.signature,
+            pubkey.unwrap_or_default(),
+        )?;
+        check_sha256(&bytes, &release.artifact.sha256)?;
+        Ok(bytes)
+    }
+
+    /// Fetches and verifies the manifest; remembers the offer.
+    pub async fn check(&self, current: &Version) -> Result<Option<Offer>, UpdateError> {
+        let Some(src) = &self.source else {
+            return Ok(None);
+        };
+        if !url_ok(&src.manifest_url, self.allow_loopback) {
+            return Err(UpdateError::Platform(
+                "the update server must be reached over HTTPS".into(),
+            ));
+        }
         let result: Result<Option<Offer>, UpdateError> = async {
+            let (manifest, _, offer) = self.signed_manifest(src, current, &targets()).await?;
             let mut saved = self.saved();
             let floor = saved.floor.as_deref().and_then(|f| Version::parse(f).ok());
-            // The manifest and its signature are two requests: a release
-            // published between them pairs one release's manifest with
-            // another's signature. Once, both are fetched again.
-            let mut attempt = 0;
-            let (manifest, offer) = loop {
-                attempt += 1;
-                let manifest = fetch(src.manifest_url.clone()).await?;
-                let sig = fetch(format!("{}.sig", src.manifest_url)).await?;
-                let verified = verify_manifest(
-                    &manifest,
-                    std::str::from_utf8(&sig).map_err(|_| UpdateError::Signature)?,
-                    &src.pubkey,
-                    &src.channel,
-                    current,
-                    floor.as_ref(),
-                    &targets(),
-                    self.allow_loopback,
-                );
-                match verified {
-                    Err(UpdateError::Signature) if attempt < 2 => continue,
-                    other => break (manifest, other?),
-                }
-            };
             // The floor rises with every verified manifest, also one that
             // is not newer than the running version.
             let offered: Manifest = serde_json::from_slice(&manifest)

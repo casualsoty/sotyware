@@ -14,6 +14,7 @@ function make(over: Partial<AccountStatus> = {}): AccountStatus {
   return {
     configured: true,
     service: "https://accounts.example.org",
+    ownServer: false,
     signedIn: true,
     email: "me@example.org",
     deviceId: "dev-1",

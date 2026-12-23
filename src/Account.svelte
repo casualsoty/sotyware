@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import AccountServer from "./AccountServer.svelte";
   import * as acc from "./account";
   import type { AccountStatus, DeviceInfo, EnrollmentInfo } from "./account";
   import { describeError } from "./cloudMessages";
@@ -502,6 +503,8 @@
       </div>
     </div>
   {/if}
+
+  {#if status}<AccountServer {status} onChanged={load} />{/if}
 </section>
 </div>
 

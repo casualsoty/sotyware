@@ -13,6 +13,8 @@ export interface ConflictInfo {
 export interface AccountStatus {
   configured: boolean;
   service: string | null;
+  /** Whether it is a server the user chose (ADR-080). */
+  ownServer: boolean;
   signedIn: boolean;
   email: string | null;
   deviceId: string | null;
@@ -32,6 +34,17 @@ export interface AccountStatus {
   /** When a deletion asked for on any computer is carried out (ADR-069);
    * null when none is pending or the service could not be asked. */
   deletionDueMs: number | null;
+}
+
+/** The user's own server (ADR-080). */
+export interface ServerInfo {
+  version: string;
+  /** Whether this account may update it from here. */
+  canUpdate: boolean;
+  /** A newer version of the server in sotyware's latest release. */
+  available: string | null;
+  /** Why that could not be checked. */
+  checkError: string | null;
 }
 
 export interface DeviceInfo {
@@ -80,6 +93,7 @@ export function parseStatus(value: unknown): AccountStatus {
   if (
     typeof v["configured"] !== "boolean" ||
     typeof v["signedIn"] !== "boolean" ||
+    typeof v["ownServer"] !== "boolean" ||
     !(access === "enrolled" || access === "pending" || access === "none" || access === "unknown") ||
     !Array.isArray(v["conflicts"]) ||
     !(v["lastSyncMs"] === null || typeof v["lastSyncMs"] === "number") ||
@@ -92,6 +106,7 @@ export function parseStatus(value: unknown): AccountStatus {
   return {
     configured: v["configured"],
     service: optS(w, v, "service"),
+    ownServer: v["ownServer"],
     signedIn: v["signedIn"],
     email: optS(w, v, "email"),
     deviceId: optS(w, v, "deviceId"),
@@ -267,4 +282,39 @@ export async function deleteAccount(password: string): Promise<number> {
 /** Cancels a pending deletion of the account (ADR-069). */
 export async function cancelDeletion(): Promise<void> {
   await call("account_cancel_deletion");
+}
+
+/** Uses the user's own server, recognised by its certificate's fingerprint,
+ * or without an address sotyware's service again (ADR-080). */
+export async function useServer(address: string | null, fingerprint: string | null): Promise<void> {
+  await call("account_use_server", { address, fingerprint });
+}
+
+/** What runs on the server; null when it is too old to say. */
+export async function serverInfo(): Promise<ServerInfo | null> {
+  const value = await call("account_server_info");
+  if (value === null) {
+    return null;
+  }
+  const w = "server info";
+  const v = rec(w, value);
+  if (typeof v["version"] !== "string" || typeof v["canUpdate"] !== "boolean") {
+    throw invalid(w, value);
+  }
+  return {
+    version: v["version"],
+    canUpdate: v["canUpdate"],
+    available: optS(w, v, "available"),
+    checkError: optS(w, v, "checkError"),
+  };
+}
+
+/** Updates the server to sotyware's latest release; resolves with the
+ * version that then runs, after up to a few minutes. */
+export async function updateServer(): Promise<string> {
+  const version = await call("account_update_server");
+  if (typeof version !== "string") {
+    throw invalid("server version", version);
+  }
+  return version;
 }

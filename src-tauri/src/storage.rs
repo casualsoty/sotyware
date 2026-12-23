@@ -696,6 +696,12 @@ pub const ACCOUNT_STATE_MIGRATIONS: &[&str] = &[
         id INTEGER PRIMARY KEY CHECK (id = 1),
         state TEXT NOT NULL
     ) STRICT;",
+    // 2: the user's own account server (ADR-080), as JSON; no row: the
+    // build's service.
+    "CREATE TABLE account_server (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        server TEXT NOT NULL
+    ) STRICT;",
 ];
 
 pub struct SqliteAccountState {
@@ -746,6 +752,28 @@ impl crate::account::StateStore for SqliteAccountState {
             .execute("DELETE FROM account_state", [])
             .map(drop)
             .map_err(sql_error("cannot clear the account state"))
+    }
+
+    fn load_server(&mut self) -> Result<Option<String>, StoreError> {
+        self.conn
+            .query_row("SELECT server FROM account_server WHERE id = 1", [], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(sql_error("cannot read the account server"))
+    }
+
+    fn save_server(&mut self, server: Option<&str>) -> Result<(), StoreError> {
+        match server {
+            Some(s) => self.conn.execute(
+                "INSERT INTO account_server (id, server) VALUES (1, ?1)
+                 ON CONFLICT (id) DO UPDATE SET server = excluded.server",
+                [s],
+            ),
+            None => self.conn.execute("DELETE FROM account_server", []),
+        }
+        .map(drop)
+        .map_err(sql_error("cannot save the account server"))
     }
 }
 
