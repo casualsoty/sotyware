@@ -4677,3 +4677,37 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   the renders were no longer there, and encoded once more at quality 95:
   1.76 MB of WebP instead of 1.54. A test checks the sheets' sizes against
   `sprites.json` and a limit.
+
+## ADR-085: On Linux the processor draws the pages, not the graphics card
+
+- **Status:** accepted, 2026-12-23.
+- **Context:** the browser engine is most of sotyware's memory. On Linux,
+  WebKitGTK composites with the graphics card: it loads the OpenGL stack
+  into its page process and keeps the page's layers in buffers, which an
+  integrated card takes from the computer's memory and which no process's
+  memory figure shows. Measured on Intel Arc graphics
+  ([status](../status/status.md#the-browser-engines-memory-2026-12-23)): of
+  420 MB, 194 were such buffers. sotyware's pages are small and mostly
+  still.
+- **Decision:** `software_drawing::choose`, the first thing `run()` does,
+  sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` for sotyware's own process, unless
+  the user has set it (`0` keeps the graphics card).
+- **Rejected:** WebKitGTK's `hardware-acceleration-policy` setting, the
+  documented way: Tauri hands out a webview only once its page is loading,
+  and changing the setting between then and the first drawing crashed the
+  page process every time on Wayland (WebKitGTK 2.52.6; a blank dashboard),
+  though not on X11; changed later, about half of the buffers stay.
+  `WEBKIT_DISABLE_COMPOSITING_MODE`: no gain on X11 with 2.54.3. Turning off WebGL,
+  audio, media and the page cache (no gain); a smaller cache model (no
+  gain); no JIT (10 MB, for slower scripts); on Windows, WebView2's
+  `--disable-gpu` (Microsoft advises against browser flags in released apps,
+  and it could not be measured here).
+- **Consequences:** 196 MB instead of 420 on that computer. A moving coin
+  costs half the processor time; scrolling without a pause costs over twice as
+  much (81 % of a core instead of 34, still 60 frames a second at 1120 × 760),
+  and more in a larger window or on a high-resolution screen. Programs
+  sotyware starts inherit the variable: a browser built on WebKitGTK that a
+  link opens draws without the graphics card too. If a later WebKitGTK drops
+  the variable, only the memory comes back. Windows and macOS
+  are unchanged: there the engine gives memory back only while the dashboard
+  is out of sight (Windows, ADR-083).

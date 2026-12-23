@@ -496,6 +496,9 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   dashboard's webview rests; called after everything that hides or shows
   it); page `src/Performance.svelte` with `src/performance.ts` and
   `src/LiveChart.svelte` (shared with the Network page).
+- **Software drawing** (ADR-085, Linux only): `src-tauri/src/software_drawing.rs`,
+  `choose`, the first statement of `run()`: WebKitGTK draws without the
+  graphics card, for its memory (`WEBKIT_DISABLE_DMABUF_RENDERER`).
 - **macOS menu bar** (ADR-037): `src-tauri/src/app_menu.rs` (Quit ⌘Q
   through `AppControl::quit`, Edit for the webview's clipboard keys,
   Window); `RunEvent::Reopen` (Dock click) shows the dashboard; credentials

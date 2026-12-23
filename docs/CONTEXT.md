@@ -212,7 +212,8 @@ does not work is in [limitations.md](status/limitations.md).
   itself, browser engine included, now and during its last time in the
   background; read only while the page is open. A dashboard out of sight
   rests (on Windows its webview is told to; not run there yet), and a
-  waiting coin stops moving without the focus or after 30 s.
+  waiting coin stops moving without the focus or after 30 s. On Linux the
+  processor draws the pages, not the graphics card (ADR-085).
 - **Disk space** (ADR-079): Settings › About & updates shows the size of
   the program, its data, the location data and the webview's cache.
 - **Feedback links** (ADR-049): GitHub issue forms and the privacy notice

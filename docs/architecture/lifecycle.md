@@ -100,6 +100,16 @@ in `release_resources` at exit. `show_dashboard()` first moves a window
 that lies on no connected monitor (one was unplugged while it was hidden)
 to the default place.
 
+## Drawing on Linux
+
+The first statement of `run()`, `software_drawing::choose`, turns
+WebKitGTK's accelerated compositing off for every window through its
+environment variable ([ADR-085](decisions.md#adr-085-on-linux-the-processor-draws-the-pages-not-the-graphics-card)).
+It must stay first: changing the environment is only sound while no other
+thread runs, and WebKitGTK reads it when the first webview is created. To
+draw with the graphics card, start sotyware with
+`WEBKIT_DISABLE_DMABUF_RENDERER=0`.
+
 ## Out of sight
 
 `dashboard_rest::follow` ([ADR-083](decisions.md#adr-083-a-dashboard-out-of-sight-rests-a-waiting-coin-rests-and-a-performance-page-shows-what-sotyware-uses))

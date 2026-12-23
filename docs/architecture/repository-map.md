@@ -219,6 +219,7 @@ Where things are. Generated and ignored paths are listed in
 │       ├── storage/backpack.rs  SqliteBackpackStore: backpack.sqlite3, BACKPACK_MIGRATIONS: slots + tests
 │       ├── calendar/         Calendar (ADR-064, docs/architecture/calendar.md): mod.rs (Calendar service: the Google sign-in on a port of 127.0.0.1, the link in the credential store, access tokens, the 7 commands), model.rs (PKCE, the sign-in address and its answer, calendars, events, what may be edited, drafts; pure), google.rs (HTTPS to Google's token endpoint and Calendar API, the compiled-in client), tests.rs (against a fake Google)
 │       ├── dashboard_rest.rs Lets the dashboard's webview rest while it is hidden or minimized (ADR-083)
+│       ├── software_drawing.rs Linux: turns WebKitGTK's accelerated compositing off (ADR-085)
 │       ├── performance/      performance_reading (ADR-083): mod.rs (readings, the last time in the background), system.rs (own processes and the computer on Linux, Windows, macOS) + tests
 │       ├── disk_usage.rs     app_size (ADR-079): the size of the program, its data, the location data and the webview's files + tests
 │       ├── github_page.rs    open_github_page (ADR-049): builds the GitHub URL of the feedback or bug form (version and platform prefilled) or the privacy notice and opens it in the browser + tests

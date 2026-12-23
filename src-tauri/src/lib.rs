@@ -60,6 +60,8 @@ pub(crate) mod mixer;
 pub(crate) mod network;
 pub(crate) mod overlay;
 mod performance;
+#[cfg(target_os = "linux")]
+mod software_drawing;
 mod storage;
 #[cfg(any(test, feature = "test-profile"))]
 mod test_profile;
@@ -376,6 +378,11 @@ fn on_reopen(app: &impl AppControl) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // SAFETY: the first statement of the process, before any thread.
+    #[cfg(target_os = "linux")]
+    unsafe {
+        software_drawing::choose();
+    }
     // A test-profile build (ADR-027) checks its profile before anything else
     // exists: no plugin, window, store or credential is touched when the
     // profile is missing or invalid, and there is no fallback to the normal

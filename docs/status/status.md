@@ -161,6 +161,36 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### The browser engine's memory (2026-12-23)
+
+On Linux the processor draws the pages (ADR-085). The real binary on native
+Ubuntu 26.04 (WebKitGTK 2.52.6, Intel Arc graphics) in a private headless
+Weston session on Wayland, Overview in front, before and after:
+
+| | Before | After |
+| --- | --- | --- |
+| sotyware's processes | 226 MB | 186 MB |
+| Graphics buffers (in the computer's memory) | 194 MB | 10 MB |
+
+Processor use on the same card, the page in a plain WebKitGTK window of
+1120 × 760, over 6 s:
+
+| | Before | After |
+| --- | --- | --- |
+| A moving coin | 26 % of a core, 60 fps | 15 %, 63 fps |
+| Scrolling a long list without a pause | 34 %, 61 fps | 81 %, 62 fps |
+
+With `resources.py` in the container (X11, WebKitGTK 2.54.3, no graphics
+card): Overview 404 → 261 MB, a coin just fallen 442 → 289 MB and 47 → 18 %
+of a core. The page was there in 4 of 4 starts on Wayland, and with the
+variable set to `0`. `virtual.sh` 140 passed, `cloud-ui.sh overlay` 83
+passed, a see-through page over a coloured window kept its transparency on
+X11 (with the setting, not the variable), Rust tests 1052 passed, clippy.
+Not run: NVIDIA or AMD graphics, a high-resolution or very large window, the
+overlay on Wayland, a desktop a person used. Windows and macOS do not
+compile this code. CI on `06ddd33` (the coin's sheets) passed on Windows,
+Ubuntu and macOS (Intel).
+
 ### The coin's memory (2026-12-23)
 
 The coin's sheets cut to what they draw (ADR-084). Same driver, container

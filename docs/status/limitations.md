@@ -254,9 +254,16 @@ Design and rationale: [features.md](../architecture/features.md),
 - **After a start or a page change WebKitGTK draws for up to about 10 s**
   before it is idle (virtual display, software drawing; seen on every page
   tried, also before ADR-083). The cause was not looked for.
-- **Memory is mostly the browser engine's** and was not reduced on Linux:
-  about 280 of 400 MB on the virtual display. A coin adds about 40 MB, its
-  decoded pictures included, also while it rests (100 before ADR-084).
+- **Memory is mostly the browser engine's.** On Linux it is less since the
+  processor draws the pages (ADR-085); on Windows and macOS nothing was
+  changed for a dashboard in sight, and nothing was measured. A coin adds
+  about 30 to 40 MB, also while it rests (100 before ADR-084).
+- **Long scrolling costs more processor time on Linux** since ADR-085, more
+  so in a large window or on a high-resolution screen (not measured).
+  Starting sotyware with `WEBKIT_DISABLE_DMABUF_RENDERER=0` brings the
+  graphics card back.
+- **The Performance page does not count graphics memory** (buffers of an
+  integrated graphics card belong to no process's memory figure).
 
 ## Feature preferences
 
