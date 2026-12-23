@@ -199,6 +199,48 @@ Edge, the light and dark themes and reduced motion (each animation's last
 frame, nothing moving). Not run: the app itself (WebView2, WebKitGTK),
 its CPU use while a coin waits, a real Linux desktop, macOS.
 
+### Release 0.1.14 prepared (2026-12-23)
+
+The maintainer asked to release `v0.1.14` (`/release 0.1.14`) with what
+`main` holds since `v0.1.13`: the 3D coin (ADR-075), the Network page
+with its map, route and world map (ADR-076, ADR-077, ADR-078), every
+feature on the Overview and in the sidebar with a search, the disk space
+in About & updates (ADR-079), and the account service on a NAS with the
+app's own-server setting (ADR-080). What each was tested on is in its own
+entry. No branch but `main` existed, locally or on GitHub, so none was
+merged; `main` equalled `origin/main` at `ecebaff`, whose `ci.yml` and
+`macos.yml` runs had passed. The version is 0.1.14 in the five files
+`release.yml` compares (they agree, checked with its own commands for the
+tag `v0.1.14`); the account service keeps 0.1.0.
+
+`release.yml` changed since `v0.1.13`: a new `server-package` job, the
+server's package signed and listed in `latest.json` as
+`linux-x86_64-server`, and conditions on `server` and `publish`. The
+service's code changed too, so this release's `server` job is expected to
+install a new binary on the VM. `v0.1.13`'s code reads the manifest's
+platforms as an open map and looks up only its own, so the added entry
+should not disturb it (read in the code, not tried).
+
+Run on native Ubuntu 26.04 (Node 24.12.0; Rust 1.100.1 in a Debian 13
+container) at `ecebaff`, its version files still at 0.1.13: `npm ci`,
+`npm run check`, `npm run build`, `cargo fmt --check`, `cargo clippy
+--all-targets -- -D warnings`, the same for the test-profile build, and
+`cargo clippy --lib` for `x86_64-pc-windows-gnu`; the parts of
+`test:headless` (every guard, Vitest 602/602, `cargo test` 1045 passed, 0
+failed, 38 ignored); `server/`'s fmt, clippy and tests (53 passed),
+`server/nas/test.sh`, the tests of `sotyware-deploy` and
+`sotyware-uptime`; `test:update-manifest` (21/21), `test:release-assemble`
+(5/5), `test:deb-drop-appindicator` (8/8), actionlint 1.7.12 (no finding),
+`check-key` and `release-repository --expect casualsoty/sotyware`. `npm
+run build:release -- --bundles deb` built the binary (no test build, no
+local path) but stopped at the `.deb`, the container lacking
+`libayatana-appindicator3-dev`; with it installed, `tauri bundle --bundles
+deb` packaged that same binary. Not run: Windows and macOS (left to the
+hosted runs), the desktop tests at this commit. Not done when this was
+written: the push, the hosted runs of this commit, a rehearsal of the
+changed `release.yml`, the tag and its release notes, the installation
+test.
+
 ### Release 0.1.13 (2026-12-21)
 
 **`v0.1.13` is published**, with two fixes to the Backpack's page (its
