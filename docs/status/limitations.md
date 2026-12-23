@@ -593,7 +593,7 @@ Design: [cloud-storage.md](../architecture/cloud-storage.md); providers:
   guide says is not known. x86-64 only.
 - **An update from the app has never run between a published release and a
   container**: each half is tested with keys and packages made in the tests.
-  The first release after `v0.1.13` is the first to carry the server's files.
+  `v0.1.14` is the first release to carry the server's files.
 - **Backups stay on the NAS**, in the same volume; the encrypted off-site
   copies of ADR-047 are only made on the VM.
 - **At home only.** A computer away for more than 30 days has to sign in

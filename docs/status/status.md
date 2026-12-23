@@ -199,6 +199,61 @@ Edge, the light and dark themes and reduced motion (each animation's last
 frame, nothing moving). Not run: the app itself (WebView2, WebKitGTK),
 its CPU use while a coin waits, a real Linux desktop, macOS.
 
+### Release 0.1.14 (2026-12-23)
+
+**`v0.1.14` is published**, with the Network page and its maps, the search,
+the 3D coin, the disk space shown in About & updates and the account
+server for a NAS. The version commit `ecae1e2` passed `ci.yml`
+([51332071697](https://github.com/casualsoty/sotyware/actions/runs/51332071697))
+and a rehearsal
+([51332122054](https://github.com/casualsoty/sotyware/actions/runs/51332122054),
+second attempt: in the first, one frontend test ran into its 5 s limit on
+a slow Intel Mac and the Apple Silicon package never got a runner). Its
+`macos.yml` run never got an Apple Silicon runner in two attempts and was
+cancelled in the third. The maintainer then had the pipelines improved
+first (ADR-081), so the release is `40f4ba7`.
+
+At `40f4ba7`, whose program differs from `ecae1e2` in nothing (workflows,
+scripts, docs and one npm script changed): `ci.yml`
+([51352796355](https://github.com/casualsoty/sotyware/actions/runs/51352796355))
+passed; `macos.yml`
+([51352796386](https://github.com/casualsoty/sotyware/actions/runs/51352796386))
+passed on Intel and got no Apple Silicon runner, so the run failed, as did
+the first rehearsal
+([51352813300](https://github.com/casualsoty/sotyware/actions/runs/51352813300))
+for the same reason only. The second
+([51352854604](https://github.com/casualsoty/sotyware/actions/runs/51352854604))
+passed: it reused four of the five test jobs, and the Apple Silicon tests
+passed there.
+
+The annotated tag `v0.1.14`, its message the release notes the maintainer
+approved (not GPG-signed, as `v0.1.13`), was pushed with the maintainer's
+approval. `release.yml` run
+[51362199760](https://github.com/casualsoty/sotyware/actions/runs/51362199760)
+passed at its first attempt in 17 minutes, without running any test job
+again: all five had passed on this commit. `server` installed
+`sotyware-server 0.1.14` (`f3b5df56…`) on the VM;
+`https://accounts.sotyware.com/healthz` answers
+`{"api":"v1","database":"ok","items":true,"status":"ok"}`. `publish` ran
+once the maintainer had approved it on GitHub, in 52 s; published at
+15:14:09 UTC.
+
+GitHub's latest release is `v0.1.14`, not a draft or pre-release,
+immutable, with 17 assets, for the first time the server's (no macOS
+package).
+
+Checked on native Ubuntu 26.04 without a token: every asset equals
+GitHub's SHA-256 digest, `SHA256SUMS` matches all 16 files,
+`releases/latest/download/latest.json` and its `.sig` are this release's
+own, byte for byte, and `update-manifest.mjs verify` passed with the
+committed key against the assets (`--current 0.1.13`; Windows NSIS and
+MSI, Linux AppImage, deb and rpm, the server); the notes in `latest.json`
+are the tag's message.
+
+Not done: the installation test of the installers, an update to 0.1.14
+seen on any computer, the new pages in the app on Windows, the server's
+files on a NAS.
+
 ### Release 0.1.14 prepared (2026-12-23)
 
 The maintainer asked to release `v0.1.14` (`/release 0.1.14`) with what
@@ -239,7 +294,7 @@ deb` packaged that same binary. Not run: Windows and macOS (left to the
 hosted runs), the desktop tests at this commit. Not done when this was
 written: the push, the hosted runs of this commit, a rehearsal of the
 changed `release.yml`, the tag and its release notes, the installation
-test.
+test. The push and the release followed ([above](#release-0114-2026-12-23)).
 
 ### Release 0.1.13 (2026-12-21)
 

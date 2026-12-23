@@ -12,9 +12,9 @@ a dashboard window on demand. On Linux without a tray host it runs as a plain
 window (dashboard-only mode). Built with Tauri 2 (Rust) and Svelte 5 +
 TypeScript.
 
-- **Version 0.1.13**, released on 2026-12-21 as `v0.1.13`
-  ([status](status/status.md#release-0113-2026-12-21)). Earlier releases:
-  `v0.1.12` 2026-12-18, `v0.1.11` 2026-12-15, `v0.1.10` 2026-12-14, `v0.1.9` 2026-12-10, `v0.1.8` 2026-12-03, `v0.1.7` 2026-12-02, `v0.1.6` 2026-11-26, `v0.1.5` and `v0.1.4` 2026-11-25, `v0.1.3`
+- **Version 0.1.14**, released on 2026-12-23 as `v0.1.14`
+  ([status](status/status.md#release-0114-2026-12-23)). Earlier releases:
+  `v0.1.13` 2026-12-21, `v0.1.12` 2026-12-18, `v0.1.11` 2026-12-15, `v0.1.10` 2026-12-14, `v0.1.9` 2026-12-10, `v0.1.8` 2026-12-03, `v0.1.7` 2026-12-02, `v0.1.6` 2026-11-26, `v0.1.5` and `v0.1.4` 2026-11-25, `v0.1.3`
   2026-11-19, `v0.1.2` 2026-11-17 (the first with sotyware accounts),
   `v0.1.1` 2026-11-16, `v0.1.0` 2026-11-15
   ([first release](status/status.md#first-release-v010-2026-11-15)).

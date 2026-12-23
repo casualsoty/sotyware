@@ -110,8 +110,9 @@ anyone used, and not signed ([docs/development/macos.md](docs/development/macos.
   Calendar card on the Overview, on 2026-12-14, `v0.1.11`, with a
   volume mixer and Guild Wars 2 add-on backups, on 2026-12-15,
   `v0.1.12`, with the Backpack and a NAS on the local network as a storage
-  provider, on 2026-12-18, and `v0.1.13`, with fixes to the Backpack's
-  page, on 2026-12-21; the
+  provider, on 2026-12-18, `v0.1.13`, with fixes to the Backpack's
+  page, on 2026-12-21, and `v0.1.14`, with the Network page, a search and
+  the account server for a NAS, on 2026-12-23; the
   maintainer's own Windows 11
   installation updated itself from 0.1.0 to 0.1.1 this way.
 
