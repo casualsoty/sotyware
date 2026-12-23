@@ -51,7 +51,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
   and the Network page, whose data never syncs (ADR-076), with a map of
   the way to the internet (ADR-077), also on a world map from location data
   the user may download (ADR-078), a Performance page with what sotyware
-  itself uses (ADR-082), and the account service on a NAS at home
+  itself uses (ADR-083), and the account service on a NAS at home
   (ADR-080; never run on a real one, production is still the VM).
   One line per feature, with links:
   [docs/CONTEXT.md](docs/CONTEXT.md#what-works-today). No other product
@@ -103,7 +103,7 @@ rules. Start each task by reading [docs/CONTEXT.md](docs/CONTEXT.md).
 | volume mixer / channel | the built-in feature `volume-mixer` and its **Volume Mixer** page (ADR-066) / one volume in it: the default output device's (`output`) or one program's, all its audio streams together (`app:<key>`) |
 | Network page / interface / network card | the built-in feature `network` and its page (ADR-076) / one network interface as the system lists it / a physical one, the only kind whose traffic counts towards the total and the history |
 | network map / route / step | the Network page's drawing of the way from this computer to the internet (ADR-077) / what a trace found on the user's click / one router on it, or the target (`Hop`) |
-| Performance page / in the background, out of sight | what sotyware's own processes use (ADR-082) / the dashboard hidden or minimized; its webview then rests (`dashboard_rest`) |
+| Performance page / in the background, out of sight | what sotyware's own processes use (ADR-083) / the dashboard hidden or minimized; its webview then rests (`dashboard_rest`) |
 | location data / site | DB-IP's city database, downloaded on the user's click, `network-locations-<month>.mmdb` (ADR-078) / the one of Cloudflare's data centres that answered a trace, named by an airport's code |
 | own server / fingerprint / administrator | an account service the user runs, chosen per computer under Account › Server (ADR-080) / the SHA-256 of its certificate, the only one the app then accepts / the one account that may update it |
 | update manifest / version floor | `sotyware-update.json`, the minisign-signed description of a release (version, channel, per-platform installer URL, signature and SHA-256) / the highest version a verified manifest ever offered this installation; anything lower is refused as a replay (ADR-033) |
@@ -155,10 +155,10 @@ Declared ranges are in the manifests; resolved versions are from the lockfiles
 | `notify` (desktop targets only, no default features but `macos_fsevent`: folder sync's file watcher, ADR-043; adds `notify-types`, `inotify`, `inotify-sys`, `kqueue`, `kqueue-sys`, `objc2-core-services`) | `8` | 8.2.2 |
 | `netdev` (desktop targets only, no default features but `gateway`, `apple-system-configuration-extra`: the Network page's interfaces, ADR-076; adds `mac-addr`, `netlink-packet-core`, `netlink-packet-route`, `netlink-sys`, `objc2-system-configuration`) | `0.48` | 0.48.1 |
 | `tauri-plugin-opener` (desktop targets only: folder sync's "Open folder" through its `open_path` and the feedback buttons through its `open_url` (feedback, bug reports, privacy notice: ADR-049), called from Rust; not registered, no `opener:` permission, ADR-043; adds `open`, `is-wsl`, `is-docker`) | `2` | 2.7.3 |
-| `rustix` (Unix only, `fs`, `std`: folder sync's free space, `statvfs`; Linux only also `event`, `pipe`: the autoclicker's X11 shortcut thread, ADR-050, and `process`: the pidfds an exit waits on, ADR-062; already in the tree with all five) / `windows-sys` (Windows only, `Win32_Storage_FileSystem`: free space and the hidden attribute; `Win32_Foundation`, `Win32_Graphics_Gdi`, `Win32_System_LibraryLoader`, `Win32_System_Threading`, `Win32_UI_Input_KeyboardAndMouse`, `Win32_UI_WindowsAndMessaging`: the autoclicker's input backend, ADR-050; `Win32_UI_Accessibility`: its WinEvent hooks for the window in front, ADR-055; `Win32_System_Registry`: the Guild Wars 2 install folder (`RegGetValueW`), ADR-065; `Win32_NetworkManagement_IpHelper`, `Win32_NetworkManagement_Ndis`, `Win32_Networking_WinSock`: network counters and connections, ADR-076, and pings, ADR-077; `Win32_System_Diagnostics_ToolHelp`, `Win32_System_ProcessStatus`, `Win32_System_SystemInformation`: sotyware's own processes, ADR-082; every feature already compiled in the tree) | `1` / `0.61` | 1.1.6 / 0.61.2 |
+| `rustix` (Unix only, `fs`, `std`: folder sync's free space, `statvfs`; Linux only also `event`, `pipe`: the autoclicker's X11 shortcut thread, ADR-050, and `process`: the pidfds an exit waits on, ADR-062; already in the tree with all five) / `windows-sys` (Windows only, `Win32_Storage_FileSystem`: free space and the hidden attribute; `Win32_Foundation`, `Win32_Graphics_Gdi`, `Win32_System_LibraryLoader`, `Win32_System_Threading`, `Win32_UI_Input_KeyboardAndMouse`, `Win32_UI_WindowsAndMessaging`: the autoclicker's input backend, ADR-050; `Win32_UI_Accessibility`: its WinEvent hooks for the window in front, ADR-055; `Win32_System_Registry`: the Guild Wars 2 install folder (`RegGetValueW`), ADR-065; `Win32_NetworkManagement_IpHelper`, `Win32_NetworkManagement_Ndis`, `Win32_Networking_WinSock`: network counters and connections, ADR-076, and pings, ADR-077; `Win32_System_Diagnostics_ToolHelp`, `Win32_System_ProcessStatus`, `Win32_System_SystemInformation`: sotyware's own processes, ADR-083; every feature already compiled in the tree) | `1` / `0.61` | 1.1.6 / 0.61.2 |
 | `windows` (Windows only: the volume mixer's Core Audio COM interfaces, ADR-066; features `Win32_Devices_FunctionDiscovery`, `Win32_Foundation`, `Win32_Media_Audio`, `Win32_Media_Audio_Endpoints`, `Win32_System_Com`, `Win32_System_Com_StructuredStorage`, `Win32_System_Threading`, `Win32_System_Variant`, `Win32_UI_Shell_PropertiesSystem`; already in the tree through webview2-com and tao) | `0.62` | 0.62.2 |
-| `libc` (Linux: the ICMP socket's error queue for the Network page's route, ADR-077; macOS: this process's processor time and memory, ADR-082; already in the tree) | `0.2` | 0.2.191 |
-| `webview2-com` (Windows only: the hidden dashboard's memory target, ADR-082; already in the tree through wry) | `0.39` | 0.39.1 |
+| `libc` (Linux: the ICMP socket's error queue for the Network page's route, ADR-077; macOS: this process's processor time and memory, ADR-083; already in the tree) | `0.2` | 0.2.191 |
+| `webview2-com` (Windows only: the hidden dashboard's memory target, ADR-083; already in the tree through wry) | `0.39` | 0.39.1 |
 | `maxminddb` (no features: reads the Network page's location data, ADR-078; adds `ipnetwork`) | `0.34` | 0.34.1 |
 | `flate2` (already in the tree through Tauri: unpacks that download) | `1` | 1.1.11 |
 | `x11-dl` (Linux only: the autoclicker's X11 backend, ADR-050; loads libX11, libXtst, libXrandr at runtime; already in the tree through tao and wry) | `2` | 2.21.0 |
@@ -488,7 +488,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   `src/worldMap.ts` (places and geometry of the world map; its background
   `src/assets/world-map.json` from `scripts/build-world-map.mjs`) and
   `src/Network*.svelte`.
-- **Performance** (ADR-082, [features.md](docs/architecture/features.md#performance)):
+- **Performance** (ADR-083, [features.md](docs/architecture/features.md#performance)):
   `src-tauri/src/performance/` (`system.rs`: the counters of sotyware's own
   processes and the computer; `mod.rs`: `Performance` managed state, the
   last time in the background, one command; no timer, nothing stored),

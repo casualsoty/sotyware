@@ -17,7 +17,7 @@
   // animation shows its last frame at once.
   //
   // A loop only plays while the window has the focus, and rests on its first
-  // frame after LOOPS rounds (ADR-082): a coin can wait for hours, and
+  // frame after LOOPS rounds (ADR-083): a coin can wait for hours, and
   // drawing it 60 times a second costs more than all the rest of sotyware.
   // It goes on when the window gets the focus again. One-shots are short and
   // always end.

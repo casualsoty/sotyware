@@ -1,4 +1,4 @@
-//! The Performance page (ADR-082): the processor time and memory sotyware
+//! The Performance page (ADR-083): the processor time and memory sotyware
 //! itself uses, the browser engine that draws its windows included.
 //!
 //! Measuring must not cost what it measures: there is no timer and no

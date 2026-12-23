@@ -343,7 +343,7 @@ collected or split an account's wallets between versions.
   double click adds 10, not 20). Then the page asks for the next coin.
   The coin is the 3D coin's animations (ADR-075, `src/CoinSprite.svelte`):
   it falls in from the top of the window while its shadow grows on its
-  spot (`spawn`), waits, floating gently (`idle`, only while the window has the focus and for 30 s at most, ADR-082), rises toward the pointer or the
+  spot (`spawn`), waits, floating gently (`idle`, only while the window has the focus and for 30 s at most, ADR-083), rises toward the pointer or the
   focus (`hover`, reversed when they leave) and is tossed away when
   collected (`collect`). Switched off, the coin
   waiting goes and none comes; the page learns it when it reads the
@@ -492,7 +492,7 @@ Helper API on Windows), keeps a history in `network.sqlite3`
 
 ## Performance
 
-ADR-082. Not a feature: nothing runs while its page is closed.
+ADR-083. Not a feature: nothing runs while its page is closed.
 `crate::performance::Performance` (managed state) reads the system's
 counters (`performance/system.rs`: `/proc` on Linux, the tool help and
 process status APIs on Windows, `getrusage` and libproc on macOS).

@@ -116,7 +116,7 @@ Where things are. Generated and ignored paths are listed in
 │   ├── updates.ts            Typed wrappers for the five update commands; validates responses and events
 │   ├── Feedback.svelte       Settings › About & updates: "Send feedback", "Report a bug" and the privacy notice link (ADR-049)
 │   ├── Feedback.test.ts      Its tests (mocked open_github_page)
-│   ├── Performance.svelte    The Performance page: what sotyware itself uses, with performance.ts (typed wrapper of performance_reading, shares) (ADR-082) (+ Performance.test.ts)
+│   ├── Performance.svelte    The Performance page: what sotyware itself uses, with performance.ts (typed wrapper of performance_reading, shares) (ADR-083) (+ Performance.test.ts)
 │   ├── DiskUsage.svelte      Settings › About & updates' disk space, with diskUsage.ts (typed wrapper of app_size, ADR-079) (+ DiskUsage.test.ts)
 │   ├── githubPage.ts         Typed wrapper for open_github_page (also used by Account.svelte's privacy notice link)
 │   ├── Modal.svelte          Modal dialog (focus kept inside, Escape closes)
@@ -218,8 +218,8 @@ Where things are. Generated and ignored paths are listed in
 │       ├── backpack.rs       The Backpack (ADR-074): the arrangement of 40 slots, arrange (checked against the Coins), apply_move, the item catalogue, the 2 commands + tests
 │       ├── storage/backpack.rs  SqliteBackpackStore: backpack.sqlite3, BACKPACK_MIGRATIONS: slots + tests
 │       ├── calendar/         Calendar (ADR-064, docs/architecture/calendar.md): mod.rs (Calendar service: the Google sign-in on a port of 127.0.0.1, the link in the credential store, access tokens, the 7 commands), model.rs (PKCE, the sign-in address and its answer, calendars, events, what may be edited, drafts; pure), google.rs (HTTPS to Google's token endpoint and Calendar API, the compiled-in client), tests.rs (against a fake Google)
-│       ├── dashboard_rest.rs Lets the dashboard's webview rest while it is hidden or minimized (ADR-082)
-│       ├── performance/      performance_reading (ADR-082): mod.rs (readings, the last time in the background), system.rs (own processes and the computer on Linux, Windows, macOS) + tests
+│       ├── dashboard_rest.rs Lets the dashboard's webview rest while it is hidden or minimized (ADR-083)
+│       ├── performance/      performance_reading (ADR-083): mod.rs (readings, the last time in the background), system.rs (own processes and the computer on Linux, Windows, macOS) + tests
 │       ├── disk_usage.rs     app_size (ADR-079): the size of the program, its data, the location data and the webview's files + tests
 │       ├── github_page.rs    open_github_page (ADR-049): builds the GitHub URL of the feedback or bug form (version and platform prefilled) or the privacy notice and opens it in the browser + tests
 │       ├── storage.rs        SqliteStore: preferences.sqlite3, schema, MIGRATIONS, PreferenceStore impl; SqliteAccountStore: cloud-accounts.sqlite3, ACCOUNT_MIGRATIONS; SqlitePlacesStore: cloud-places.sqlite3, PLACES_MIGRATIONS; SqliteJournal: operations-journal.sqlite3, JOURNAL_MIGRATIONS (ADR-030); SqliteBackupStore: backup.sqlite3, BACKUP_MIGRATIONS (ADR-031); SqliteAccountState: account.sqlite3 (ADR-032); SqliteUpdateState: updates.sqlite3 (ADR-033); SqliteWindowState: window-state.sqlite3 (ADR-040); SqliteUsageStore: storage-usage.sqlite3 (ADR-041) + tests (incl. restarts with the built-in features)
@@ -311,7 +311,7 @@ Where things are. Generated and ignored paths are listed in
         ├── sni_watcher.py    Stub tray host (org.kde.StatusNotifierWatcher); --reject, --no-host
         ├── single_instance.py  Linux test driver: windows, tray menu, launches, tray failure, dashboard-only mode, feature preferences across restarts, Cloud Storage navigation and empty state, page via AT-SPI
         ├── virtual.sh        Linux: run.sh on a private Xvfb display with openbox
-        ├── resources.py      Measures processor time and memory of the real binary in front, with a coin, unfocused, hidden and on the Performance page (ADR-082); fails if the hidden app is not idle
+        ├── resources.py      Measures processor time and memory of the real binary in front, with a coin, unfocused, hidden and on the Performance page (ADR-083); fails if the hidden app is not idle
         ├── gnome.py          Real GNOME desktop on Wayland (test-profile build): the manual check's steps 1–7, 9 and 11–13 without a person, tray through the AppIndicator extension's D-Bus calls, window and page via AT-SPI, dashboard-only mode in dbus-run-session (npm run test:desktop:gnome)
         ├── windows.ps1       Windows test on the real desktop: hide button, tray, close, launches, feature preferences across restarts, Cloud Storage navigation and empty state
         ├── windows-autoclicker.ps1  Opt-in Windows test of the Autoclicker page on the real desktop (ADR-050): the Linux phase's checks through UI Automation and SendInput into a topmost window of the script; moves the pointer, clicks, presses keys and quits through the tray; refused without -ConfirmRealInput pointer-and-keys

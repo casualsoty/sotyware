@@ -190,7 +190,7 @@ Boundaries that hold today:
   user's click), `cancel_location_download`, `delete_location_data`,
   `locate_addresses` (in that data, asking nobody) and
   `open_location_source` (DB-IP's site in the browser)
-  ([features.md](features.md#network)), and `performance_reading` of ADR-082
+  ([features.md](features.md#network)), and `performance_reading` of ADR-083
   (what sotyware's own processes use; [features.md](features.md#performance));
   none returns a stored credential (a share link carries the access key
   id, never the secret), none accepts a local path, and only the folder

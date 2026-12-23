@@ -1,5 +1,5 @@
 //! The dashboard rests while nobody can see it: hidden in the tray or
-//! minimized (ADR-082).
+//! minimized (ADR-083).
 //!
 //! WebKit (Linux, macOS) notices by itself that its window is out of sight
 //! and stops drawing and animating. WebView2 does not: it draws as before

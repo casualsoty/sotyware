@@ -242,7 +242,7 @@ Design and rationale: [features.md](../architecture/features.md),
 ## Performance page and resting
 
 - **On Windows neither has run.** The code that lets the hidden or minimized
-  dashboard's WebView2 rest (`dashboard_rest.rs`, ADR-082) and reads the
+  dashboard's WebView2 rest (`dashboard_rest.rs`, ADR-083) and reads the
   processes' counters there passes clippy for Windows, no more. To check on
   a real Windows 11: hide, minimize and show the dashboard (tray, second
   launch, taskbar); it must come back drawn, with the keyboard in the page,
@@ -253,7 +253,7 @@ Design and rationale: [features.md](../architecture/features.md),
 - **On Wayland a minimized dashboard counts as visible**: GTK cannot tell.
 - **After a start or a page change WebKitGTK draws for up to about 10 s**
   before it is idle (virtual display, software drawing; seen on every page
-  tried, also before ADR-082). The cause was not looked for.
+  tried, also before ADR-083). The cause was not looked for.
 - **Memory is mostly the browser engine's** and was not reduced on Linux:
   about 280 of 400 MB on the virtual display. A coin adds about 100 MB, its
   decoded pictures included, also while it rests.

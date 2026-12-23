@@ -207,7 +207,7 @@ does not work is in [limitations.md](status/limitations.md).
   the user may download (ADR-078). Nothing syncs, the feature's switch
   included (`features::LOCAL_ONLY`). Run in the app only on a
   Linux virtual display. Feature `network`.
-- **Performance** (ADR-082, [features.md](architecture/features.md#performance)):
+- **Performance** (ADR-083, [features.md](architecture/features.md#performance)):
   the **Performance** page (Ctrl+7): processor time and memory of sotyware
   itself, browser engine included, now and during its last time in the
   background; read only while the page is open. A dashboard out of sight

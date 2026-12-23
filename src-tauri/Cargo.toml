@@ -184,7 +184,7 @@ windows-native-keyring-store = { version = "1", default-features = false }
 # network counters and the list of connections (`GetIfEntry2`,
 # `GetExtendedTcpTable`), ADR-076, and its pings (`IcmpSendEcho`),
 # ADR-077; sotyware's own processes, their processor time and memory
-# (`CreateToolhelp32Snapshot`, `K32GetProcessMemoryInfo`), ADR-082. Every
+# (`CreateToolhelp32Snapshot`, `K32GetProcessMemoryInfo`), ADR-083. Every
 # feature listed is compiled in the tree already
 # (through tao, tray-icon, muda and others).
 windows-sys = { version = "0.61", features = [
@@ -223,7 +223,7 @@ windows = { version = "0.62", features = [
 
 # Already in the tree through wry (same version): asks the hidden
 # dashboard's WebView2 to give memory back
-# (`ICoreWebView2_19::SetMemoryUsageTargetLevel`), ADR-082, which wry offers
+# (`ICoreWebView2_19::SetMemoryUsageTargetLevel`), ADR-083, which wry offers
 # only on a type Tauri does not hand out.
 webview2-com = "0.39"
 
@@ -243,7 +243,7 @@ apple-native-keyring-store = { version = "1", default-features = false, features
 # apart from other failures by the OSStatus code. No features are added.
 security-framework = { version = "3", default-features = false }
 # Already in the tree: this process's processor time and memory
-# (`getrusage`, `proc_pid_rusage`) for the Performance page, ADR-082.
+# (`getrusage`, `proc_pid_rusage`) for the Performance page, ADR-083.
 libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]

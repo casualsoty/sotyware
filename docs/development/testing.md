@@ -2863,7 +2863,7 @@ npm run build:test-profile
 python3 tests/desktop/resources.py src-tauri/target/test-profile/release/sotyware
 ```
 
-`tests/desktop/resources.py` (ADR-082) starts the real binary with a new test
+`tests/desktop/resources.py` (ADR-083) starts the real binary with a new test
 profile and prints processor time, memory and threads of the app and its
 WebKit processes: the Overview in front, hidden in the tray, the Performance
 page open, and a coin just fallen, behind another window, after 30 s and

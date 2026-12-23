@@ -1,5 +1,5 @@
 // The coin's animation loop (ADR-075) only runs while the window has the
-// focus, and not for ever (ADR-082). The frames are stepped by hand.
+// focus, and not for ever (ADR-083). The frames are stepped by hand.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import CoinSprite from "./CoinSprite.svelte";

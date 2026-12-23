@@ -1,4 +1,4 @@
-// The Performance page and its rules (ADR-082). Rust is Tauri's IPC mock,
+// The Performance page and its rules (ADR-083). Rust is Tauri's IPC mock,
 // playing src-tauri/src/performance/, which reads the system and is tested
 // there.
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";

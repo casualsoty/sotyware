@@ -102,7 +102,7 @@ to the default place.
 
 ## Out of sight
 
-`dashboard_rest::follow` ([ADR-082](decisions.md#adr-082-a-dashboard-out-of-sight-rests-a-waiting-coin-rests-and-a-performance-page-shows-what-sotyware-uses))
+`dashboard_rest::follow` ([ADR-083](decisions.md#adr-083-a-dashboard-out-of-sight-rests-a-waiting-coin-rests-and-a-performance-page-shows-what-sotyware-uses))
 runs after everything that can hide, minimize or show the dashboard (its
 focus and resize events, a close turned into a hide, `show_dashboard()`),
 reads on the event loop whether the window can be seen, and acts only when

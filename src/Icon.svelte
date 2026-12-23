@@ -90,7 +90,7 @@
     // Its map (ADR-077).
     router: "M4 13.5h16v5.5H4zM8 13.5V6M16 13.5V6M7.5 16.25h.01M11 16.25h.01",
     server: "M4.5 5h15v6h-15zM4.5 13h15v6h-15zM8 8h.01M8 16h.01",
-    // The Performance page (ADR-082): a gauge.
+    // The Performance page (ADR-083): a gauge.
     performance: "M5.5 18a8.5 8.5 0 1 1 13 0M12 14.5l3.5-4.5M12 14.5h.01",
     // The Backpack (ADR-074).
     backpack:

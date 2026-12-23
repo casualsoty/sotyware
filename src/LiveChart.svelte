@@ -2,7 +2,7 @@
   import { formatTime } from "./format";
 
   // One or two values over the last minutes (Network, ADR-076; Performance,
-  // ADR-082), drawn at the card's real width. The crosshair snaps to the
+  // ADR-083), drawn at the card's real width. The crosshair snaps to the
   // nearest reading; the arrow keys move it too.
 
   interface Props {

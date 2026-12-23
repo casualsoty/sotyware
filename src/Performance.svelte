@@ -6,7 +6,7 @@
   import { niceMax } from "./network";
   import { cpuOf, formatLasted, formatShare, kindLabel, memoryOf, readPerformance, share, useBetween, type Reading, type Use } from "./performance";
 
-  // The Performance page (ADR-082): what sotyware itself uses, read by Rust
+  // The Performance page (ADR-083): what sotyware itself uses, read by Rust
   // (src-tauri/src/performance/) while this page is open and visible, and
   // only then. What it used while hidden comes from two readings Rust takes
   // when the dashboard goes and comes back, so watching costs nothing there.

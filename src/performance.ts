@@ -1,4 +1,4 @@
-// Typed access to what sotyware itself uses (ADR-082;
+// Typed access to what sotyware itself uses (ADR-083;
 // src-tauri/src/performance/) and the page's pure rules. Rust answers with
 // counters that only grow; a use is the difference between two readings.
 // The response is checked, so a Rust/TypeScript mismatch fails loudly.

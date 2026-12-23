@@ -463,7 +463,7 @@ pub fn run() {
         .manage(Arc::new(cloud::bulk_download::BulkDownloads::new()))
         // Paths of files dropped on the dashboard, kept in Rust (ADR-026).
         .manage(Arc::new(cloud::drop::CloudDrops::default()))
-        // What sotyware uses, for the Performance page; no timer (ADR-082).
+        // What sotyware uses, for the Performance page; no timer (ADR-083).
         .manage(performance::Performance::new())
         .manage(dashboard_rest::InSight::default())
         .invoke_handler(tauri::generate_handler![

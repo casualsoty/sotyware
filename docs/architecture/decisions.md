@@ -4605,7 +4605,7 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   GitHub stops schedules in a public repository after 60 days without
   activity; the release then warns.
 
-## ADR-082: A dashboard out of sight rests, a waiting coin rests, and a Performance page shows what sotyware uses
+## ADR-083: A dashboard out of sight rests, a waiting coin rests, and a Performance page shows what sotyware uses
 
 - **Status:** accepted, 2026-12-23. The Windows part compiles; it has not
   run yet.

@@ -163,7 +163,7 @@ script or procedure is not in the repository; it was not repeated.
 
 ### What sotyware uses (2026-12-23)
 
-The Performance page, the resting coin and the resting dashboard (ADR-082).
+The Performance page, the resting coin and the resting dashboard (ADR-083).
 Measured with `tests/desktop/resources.py` on test-profile builds of
 `69ab8dd` and of this change, in a Debian 13 container (Xvfb, openbox, stub
 tray host, 11 cores, software drawing), WebKit's processes included:
