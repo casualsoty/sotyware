@@ -1606,7 +1606,8 @@ server only; no real provider was asked.
   `net.ipv4.ping_group_range` leaves the user out. The Windows code has
   only been compiled.
 - **The world map** (ADR-078) is right to a city at best. The data is an
-  estimate: a step may be shown in the wrong city or at its owner's head
+  estimate, and **the computer's own place is not known**: the public
+  address is where the provider registered it, which may be another city. A step may be shown in the wrong city or at its owner's head
   office, and only places its response time rules out are left out.
   Private and silent steps have no place. The lines are not cables:
   buildings, antennas and cables are in no data there is. A step placed

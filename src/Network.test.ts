@@ -307,9 +307,12 @@ describe("the Network page", () => {
     expect(count(LOCATE_ADDRESSES)).toBe(0);
     button("Trace the route").click();
     await settle();
+    // It is where the provider registered it: no step, so not on the line.
+    expect(document.querySelector(".way")?.getAttribute("points")?.split(" ")).toHaveLength(2);
+    expect(text("[data-address-note]")).toContain("sotyware does not know where you are");
     // Only public addresses are looked up, and not the target's.
     expect(calls.find((c) => c.cmd === LOCATE_ADDRESSES)?.payload).toEqual({ addresses: ["198.51.100.9", "203.0.113.1"] });
-    expect(spots()).toEqual(["You Paris, France", "Step 5 London, United Kingdom", "Cloudflare London (LHR)"]);
+    expect(spots()).toEqual(["Your public address Paris, France", "Step 5 London, United Kingdom", "Cloudflare London (LHR)"]);
     expect(text("[data-missing]")).toBe("Steps 1–2: private addresses, which have no place on a map.Steps 3–4: no answer.");
     const all = land();
     document.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.click();
@@ -579,14 +582,14 @@ describe("network rules", () => {
       return [...spots.map((s) => s.title), ...missing];
     };
     expect(at(london)).toContain("Step 5");
-    // 27 ms there and back is 2,700 km at most.
+    // 27 ms there and back is 2,700 km at most, and Cloudflare is as near.
     const sydney: Place = { latitude: -33.87, longitude: 151.21, city: "Sydney", country: "AU" };
     expect(at(sydney)).toContain("Step 5: answered too fast to be where the location data says.");
     expect(at(null)).toContain("Step 5: not in the location data.");
     expect(at(london, { ...route, site: "XXX" })).toContain("Cloudflare did not say which of its sites answered.");
-    // This computer's own place is checked against the site in the same way.
-    const wrong = placeRoute(route, new Map([["198.51.100.9", sydney]]), airports);
-    expect(wrong.spots.map((s) => s.title)).toEqual(["Cloudflare"]);
+    // Where the public address is registered says nothing about the steps.
+    const elsewhere = placeRoute(route, new Map([["198.51.100.9", sydney], ["203.0.113.1", london]]), airports);
+    expect(elsewhere.spots.map((s) => [s.title, s.radiusKm])).toEqual([["Your public address", 0], ["Step 5", 100], ["Cloudflare", 30]]);
     // Steps in a row at one place are one spot.
     const two = { ...route, hops: route.hops.map((h) => (h.step === 4 ? { step: 4, ip: "203.0.113.2", ms: 26 } : h)) };
     const both = placeRoute(two, new Map([["203.0.113.1", london], ["203.0.113.2", london]]), airports);

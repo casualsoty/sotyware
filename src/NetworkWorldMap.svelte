@@ -275,7 +275,7 @@
           {#each placed.spots as s, i (i)}
             <circle class="around" cx={at[i]?.[0]} cy={at[i]?.[1]} r={units(s.radiusKm, s.latitude) * view.scale} />
           {/each}
-          <polyline class="way" points={at.map((p) => p.join(",")).join(" ")} />
+          <polyline class="way" points={at.filter((_, i) => placed.spots[i]?.kind !== "address").map((p) => p.join(",")).join(" ")} />
           {#each placed.spots as s, i (i)}
             {@const [x, y] = at[i] ?? [0, 0]}
             <g class={s.kind} data-spot={s.title}>
@@ -307,6 +307,12 @@
         The places are estimates, right to a city at best and sometimes wrong: the circles show roughly how far off they may be, and the lines are
         not where the cables run.
       </p>
+      {#if placed.spots.some((s) => s.kind === "address")}
+        <p class="muted small-text" data-address-note>
+          <strong>Your public address</strong> is shown where your internet provider registered it. That can be far from where you are, above all with
+          satellite or mobile internet; sotyware does not know where you are.
+        </p>
+      {/if}
       {#if placed.missing.length > 0}
         <ul class="muted small-text" data-missing>
           {#each placed.missing as m (m)}<li>{m}</li>{/each}
@@ -414,8 +420,8 @@
     stroke-width: 2;
   }
 
-  .you .dot {
-    fill: var(--success);
+  .address .dot {
+    fill: var(--text-muted);
   }
 
   .site .dot {

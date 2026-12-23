@@ -471,7 +471,9 @@ Helper API on Windows), keeps a history in `network.sqlite3`
   address and for the site that answered, an airport's code: a database
   cannot place an address that is in hundreds of cities. A place too far
   away for the step's response time (100 km a millisecond, there and back)
-  is left out; what is not on the map is listed with the reason. The
+  from Cloudflare's site is left out. The public address is shown where its
+  provider registered it, apart from the route's line and without a circle:
+  that is not where the computer is. What is not on the map is listed with the reason. The
   background, `src/assets/world-map.json`, is built by
   `scripts/build-world-map.mjs` from Natural Earth and OurAirports (public
   domain) and loaded as a chunk of its own.

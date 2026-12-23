@@ -4441,7 +4441,11 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   - *The route's end:* `1.1.1.1` is announced from hundreds of cities (the
     database says Sydney), so its own web server is asked which site
     answered; airport codes come with the background.
-  - *Honesty:* every place has a circle for how far off it may be, zooming
+  - *Not the user's place:* the public address is where the provider
+    registered it, often another city (satellite, mobile). It is labelled
+    so, not joined to the route, and no step is judged by it. The first
+    version called it "You", which was wrong for its first user.
+  - *Honesty:* every step has a circle for how far off it may be, zooming
     stops at a city's surroundings, places the response time rules out are
     left out, and the steps without a place are listed with the reason.
   - *Background:* outlines, cities and airports from Natural Earth and

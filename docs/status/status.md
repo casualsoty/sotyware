@@ -427,8 +427,10 @@ ADR-078. Run on native Ubuntu 26.04 in containers, on this change:
   Pacific, dragging and the wheel.
 - **The app** (test-profile release build, WebKitGTK, Xvfb + openbox,
   driven through AT-SPI by a script not committed): a real trace, the real
-  download with its progress, the route from Paris to London drawn, zoom,
-  reset, and the data deleted. `tests/desktop/virtual.sh`: 140/0/0.
+  download with its progress, the map drawn, zoom, reset, and the data
+  deleted. The public address was then labelled "You", though a
+  provider may register it in another city than its user's: relabelled,
+  taken off the line, and checked in the frontend tests and headless Chrome only. `tests/desktop/virtual.sh`: 140/0/0.
 
 Not run: Windows (only compiled) and macOS, dragging and the wheel in
 WebKitGTK or WebView2, a cancelled download in the app, the link to

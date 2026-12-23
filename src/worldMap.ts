@@ -39,13 +39,15 @@ export interface Point {
 
 /** A place on the map, with every step in a row that is there. */
 export interface Spot extends Point {
-  kind: "you" | "step" | "site";
+  /** `address`: where the provider registered this computer's public
+   * address. That is not where the computer is, nor a step of the route. */
+  kind: "address" | "step" | "site";
   title: string;
   place: string;
-  /** `null` for this computer. */
+  /** `null` for the public address. */
   steps: [number, number] | null;
   ms: number | null;
-  /** Roughly how far off it may be. */
+  /** Roughly how far off it may be; 0 where nothing can be said. */
   radiusKm: number;
 }
 
@@ -116,12 +118,12 @@ export function placeRoute(route: Route, places: ReadonlyMap<string, Place>, air
   const tooFar = (a: Point, b: Point, ms: number, slack: number): boolean => distanceKm(a, b) - slack > ms * KM_PER_MS;
   const radius = (p: Place): number => (p.city === null ? COUNTRY_KM : CITY_KM);
 
-  const found = route.publicIp === null ? undefined : places.get(route.publicIp);
-  const you = found !== undefined && site !== null && tooFar(found, site, target?.ms ?? Infinity, radius(found) + SITE_KM) ? undefined : found;
-  if (you !== undefined) {
-    spots.push({ kind: "you", title: "You", place: nameOf(you), latitude: you.latitude, longitude: you.longitude, steps: null, ms: null, radiusKm: radius(you) });
-  } else {
-    missing.push("Your own place is not known.");
+  // Not checked against the steps' times, nor they against it: a provider
+  // may register an address in a city far from its customer (satellite and
+  // mobile ones do).
+  const own = route.publicIp === null ? undefined : places.get(route.publicIp);
+  if (own !== undefined) {
+    spots.push({ kind: "address", title: "Your public address", place: nameOf(own), latitude: own.latitude, longitude: own.longitude, steps: null, ms: null, radiusKm: 0 });
   }
 
   const without = { silent: [] as number[], unlisted: [] as number[], private: [] as number[], wrong: [] as number[] };
@@ -143,10 +145,7 @@ export function placeRoute(route: Route, places: ReadonlyMap<string, Place>, air
       continue;
     }
     const ms = h.ms ?? Infinity;
-    if (
-      (you !== undefined && tooFar(p, you, ms, radius(p) + radius(you))) ||
-      (site !== null && tooFar(p, site, ms + (target?.ms ?? Infinity), radius(p) + SITE_KM))
-    ) {
+    if (site !== null && tooFar(p, site, ms + (target?.ms ?? Infinity), radius(p) + SITE_KM)) {
       without.wrong.push(h.step);
       continue;
     }
