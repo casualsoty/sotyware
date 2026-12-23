@@ -27,7 +27,9 @@ pub enum Kind {
     Passing,
     /// The target itself.
     Reached,
-    /// A router that says there is no way on.
+    /// A router that says there is no way on. Never seen where no route is
+    /// traced (macOS).
+    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
     Refused,
 }
 

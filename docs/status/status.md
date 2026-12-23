@@ -452,8 +452,11 @@ ADR-077. Run on native Ubuntu 26.04 in containers, on this change:
   trace by its button until Cloudflare answered.
   `tests/desktop/virtual.sh`: 140/0/0.
 
-Not run: Windows (only compiled) and macOS (no trace there; not compiled
-either), a VPN, a Linux desktop a person used.
+Not run: Windows (only compiled) and macOS (no trace there), a VPN, a
+Linux desktop a person used. The macOS CI run of this change (`5be1167`)
+failed in clippy: a case of `route.rs` that nothing constructs there;
+fixed the same day, checked with clippy for `aarch64-apple-darwin` in a
+crate of its own.
 
 ### The Network page (2026-12-22)
 
