@@ -161,6 +161,45 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Release 0.1.16 prepared (2026-12-24)
+
+The maintainer asked to release `v0.1.16` (`/release 0.1.16`) with what
+`main` holds since `v0.1.15`: the flat coin instead of the 3D one
+(ADR-086; [measurements](#the-flat-coin-again-2026-12-24)). No branch but
+`main` existed, locally or on GitHub, so none was merged; `main` equalled
+`origin/main` at `c2a324c`, whose `ci.yml` and `macos.yml` (Intel) runs had
+passed. A link in ADR-075 to the removed `design/coin-3d` was repaired
+(`f24850e`). The version is 0.1.16 in the five files `release.yml`
+compares (they agree, checked with its own commands for the tag
+`v0.1.16`); the account service keeps 0.1.0. Apart from the version, no
+file in `src-tauri/`, `server/` or `.github/` changed since `v0.1.15`.
+
+The nightly Apple Silicon run on `c2a324c`
+([51567606915](https://github.com/casualsoty/sotyware/actions/runs/51567606915))
+ended as failed because GitHub never gave it a runner: no test ran.
+`ci-plan.mjs release-gate`, run here, passes on the newest real result, a
+success at `b5cc04b`.
+
+Run on native Ubuntu 26.04 (Node 24.15.0; Rust 1.100.1 in a Debian 13
+container) at `c2a324c`, the release build and the complete `cargo test`
+at `f24850e`, the version files still at 0.1.15: `npm ci`, `npm run
+check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets
+-- -D warnings`, the same for the test-profile build; the parts of
+`test:headless` (every guard, Vitest 604/604, `cargo test` 1052 passed, 0
+failed, 38 ignored); `test:update-manifest` (21/21),
+`test:release-assemble` (5/5), `test:ci-plan` (10/10),
+`test:deb-drop-appindicator` (8/8), `check-key` and `release-repository
+--expect casualsoty/sotyware`. The first `cargo test` did not compile: the
+container ran out of memory; it passed with one compile job at a time.
+`npm run build:release -- --bundles deb` built and packaged the release
+binary (no test build, no local path). `npm audit` reports `ws` 8.22.2
+(GHSA-37g9-w4hg-h9qr), used only by the test dependency happy-dom, not in
+the app. Not run: Windows and macOS (left to the hosted runs), the desktop
+tests at this commit, `server/`'s own tests. Not done when this was
+written: the push, the hosted runs of this commit, the tag and its release
+notes, the installation test. The dashboard resting out of sight (ADR-083)
+has still never run on Windows.
+
 ### The flat coin again (2026-12-24)
 
 The 3D coin and its files are removed; the dashboard and the Backpack draw
