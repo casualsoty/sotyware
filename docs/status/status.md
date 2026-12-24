@@ -161,6 +161,51 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Release 0.1.15 (2026-12-24)
+
+**`v0.1.15` is published**, with the Performance page, the dashboard that
+rests out of sight, the coin's smoother and lighter animations and, on
+Linux, pages drawn without the graphics card. The version commit
+`3d9c2ff` passed `ci.yml`
+([51547963018](https://github.com/casualsoty/sotyware/actions/runs/51547963018))
+and `macos.yml` on Intel
+([51547963232](https://github.com/casualsoty/sotyware/actions/runs/51547963232)),
+then a rehearsal
+([51552749159](https://github.com/casualsoty/sotyware/actions/runs/51552749159),
+15 minutes), the first run of `release.yml` with its Apple Silicon check
+(ADR-082). Each passed at its first attempt.
+
+**Released without the Windows check** planned below: the maintainer had no
+access to the Windows 11 machine and chose not to hold the release for it.
+The resting dashboard (ADR-083) had therefore never run on Windows when it
+was published; the release notes say so and what to do if the dashboard
+comes back blank ([what to check](limitations.md#performance-page-and-resting)).
+
+The annotated tag `v0.1.15`, its message the release notes the maintainer
+approved (not GPG-signed, as `v0.1.14`), was pushed with the maintainer's
+approval. `release.yml` run
+[51556803736](https://github.com/casualsoty/sotyware/actions/runs/51556803736)
+passed at its first attempt in 16 minutes, without running any test job
+again. `server` installed `sotyware-server 0.1.15` (`822440a5…`) on the VM;
+`https://accounts.sotyware.com/healthz` answers
+`{"api":"v1","database":"ok","items":true,"status":"ok"}`. `publish` ran
+once the maintainer had approved it on GitHub, in 56 s; published at
+09:50:42 UTC.
+
+GitHub's latest release is `v0.1.15`, not a draft or pre-release,
+immutable, with 17 assets (no macOS package).
+
+Checked on native Ubuntu 26.04 without a token: every asset equals
+GitHub's SHA-256 digest, `SHA256SUMS` matches all 16 files,
+`releases/latest/download/latest.json` and its `.sig` are this release's
+own, byte for byte, and `update-manifest.mjs verify` passed with the
+committed key against the assets (`--current 0.1.14`; Windows NSIS and
+MSI, Linux AppImage, deb and rpm, the server); the notes in `latest.json`
+are the tag's message.
+
+Not done: the Windows check above, the installation test of the
+installers, an update to 0.1.15 seen on any computer.
+
 ### Release 0.1.15 prepared (2026-12-24)
 
 The maintainer asked to release `v0.1.15` (`/release 0.1.15`) with what
@@ -178,7 +223,7 @@ compares (they agree, checked with its own commands for the tag
 **The resting dashboard has never run on Windows**, the releases' only
 target. The maintainer decided on 2026-12-24 that it is tried there before
 the tag: hide, minimize and reopen the dashboard in a build of the version
-commit.
+commit. It was not, in the end ([above](#release-0115-2026-12-24)).
 
 Run on native Ubuntu 26.04 (Node 24.12.0; Rust 1.100.1 in a Debian 13
 container) at `b5cc04b`, its version files still at 0.1.14: `npm ci`,
@@ -196,7 +241,8 @@ Windows and macOS (left to the hosted runs), the desktop tests at this
 commit, `server/`'s tests (unchanged since `v0.1.14`). Not done when this
 was written: the Windows check above, the push, the hosted runs of this
 commit, a rehearsal of the changed `release.yml`, the tag and its release
-notes, the installation test.
+notes, the installation test. All but the Windows check and the
+installation test followed.
 
 ### The browser engine's memory (2026-12-23)
 
