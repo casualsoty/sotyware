@@ -241,8 +241,8 @@ Design and rationale: [features.md](../architecture/features.md),
 
 ## Performance page and resting
 
-- **On Windows neither has run**, though `v0.1.15` (2026-12-24) carries
-  both; its release notes say so. The code that lets the hidden or minimized
+- **On Windows neither has run**, though `v0.1.15` and `v0.1.16`
+  (2026-12-24) carry both; their release notes say so. The code that lets the hidden or minimized
   dashboard's WebView2 rest (`dashboard_rest.rs`, ADR-083) and reads the
   processes' counters there passes clippy for Windows, no more. To check on
   a real Windows 11: hide, minimize and show the dashboard (tray, second

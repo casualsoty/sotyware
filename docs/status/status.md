@@ -161,6 +161,44 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Release 0.1.16 (2026-12-24)
+
+**`v0.1.16` is published**, with the flat coin instead of the 3D one
+(ADR-086). The version commit `9e9cda1` passed `ci.yml`
+([51574347656](https://github.com/casualsoty/sotyware/actions/runs/51574347656))
+and `macos.yml` on Intel
+([51574347637](https://github.com/casualsoty/sotyware/actions/runs/51574347637)).
+No rehearsal: the maintainer chose to skip it, and no workflow had changed
+since `v0.1.15`.
+
+The annotated tag `v0.1.16`, its message the release notes the maintainer
+approved (not GPG-signed, as `v0.1.15`), was pushed with the maintainer's
+approval. `release.yml` run
+[51578008319](https://github.com/casualsoty/sotyware/actions/runs/51578008319)
+passed at its first attempt in 30 minutes, the wait for the approval
+included, without running any test job again. `server` installed
+`sotyware-server 0.1.16` (`688d7e71…`) on the VM;
+`https://accounts.sotyware.com/healthz` answers
+`{"api":"v1","database":"ok","items":true,"status":"ok"}`. `publish` ran
+once the maintainer had approved it on GitHub, in 58 s; published at
+12:14:42 UTC.
+
+GitHub's latest release is `v0.1.16`, not a draft or pre-release,
+immutable, with 17 assets (no macOS package).
+
+Checked on native Ubuntu 26.04 without a token: every asset equals
+GitHub's SHA-256 digest, `SHA256SUMS` matches all 16 files,
+`releases/latest/download/latest.json` and its `.sig` are this release's
+own, byte for byte, and `update-manifest.mjs verify` passed with the
+committed key against the assets (`--current 0.1.15`; Windows NSIS and
+MSI, Linux AppImage, deb and rpm, the server); the notes in `latest.json`
+are the tag's message.
+
+Not done: the resting dashboard on Windows
+([what to check](limitations.md#performance-page-and-resting); the release
+notes say so), the installation test of the installers, an update to
+0.1.16 seen on any computer.
+
 ### Release 0.1.16 prepared (2026-12-24)
 
 The maintainer asked to release `v0.1.16` (`/release 0.1.16`) with what
