@@ -39,7 +39,7 @@ const GATE_DAYS = 30;
 function desktopInput(path, workflow) {
   if (path.startsWith(".github/")) return path === `.github/workflows/${workflow}.yml`;
   if (path.endsWith(".md")) return false; // as in the workflows' paths-ignore
-  return !["docs/", "design/", ".claude/", "server/nas/", "server/ops/"].some((d) => path.startsWith(d));
+  return !["docs/", ".claude/", "server/nas/", "server/ops/"].some((d) => path.startsWith(d));
 }
 
 /** The account service: its folder and the two files it compiles in. */

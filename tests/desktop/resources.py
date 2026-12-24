@@ -35,7 +35,7 @@ import test_profile as tp  # noqa: E402
 
 HIDDEN_LIMIT = 1.0  # percent of one core
 SETTLE = 3
-COIN_RESTS = 33  # the coin plays 30 s after the window got the focus
+COIN_RESTS = 33  # long enough to catch a coin that goes on moving
 STARTUP = 12  # WebKit goes on drawing for a while after a start or a page change
 TICKS = os.sysconf("SC_CLK_TCK")
 BIN = os.path.abspath(sys.argv[1])

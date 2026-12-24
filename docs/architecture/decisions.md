@@ -4288,7 +4288,8 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
 
 ## ADR-075: The coin is a 3D model played as pre-rendered sprite sheets
 
-- **Status:** accepted, 2026-12-21; amended 2026-12-23 (60 fps, a new
+- **Status:** superseded by [ADR-086](#adr-086-the-coin-is-a-flat-picture-again).
+  Accepted 2026-12-21; amended 2026-12-23 (60 fps, a new
   `idle`, whole device pixels; sheets cut, ADR-084). Extends ADR-063 and ADR-074.
 - **Context:** the maintainer asked for a 3D coin made in Blender, looking
   as close as possible to `src/assets/coins/coin.png`, with animations for
@@ -4607,8 +4608,9 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
 
 ## ADR-083: A dashboard out of sight rests, a waiting coin rests, and a Performance page shows what sotyware uses
 
-- **Status:** accepted, 2026-12-23. The Windows part compiles; it has not
-  run yet.
+- **Status:** accepted, 2026-12-23; its rule for the coin is moot since
+  [ADR-086](#adr-086-the-coin-is-a-flat-picture-again). The Windows part
+  compiles; it has not run yet.
 - **Context:** the maintainer wants sotyware as light as possible and a page
   to watch what it uses. Measured first (`tests/desktop/resources.py`,
   [status](../status/status.md#what-sotyware-uses-2026-12-23)): once started,
@@ -4653,7 +4655,8 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
 
 ## ADR-084: The coin's sheets hold only what is drawn, cut on a 48 px grid
 
-- **Status:** accepted, 2026-12-23. Amends ADR-075.
+- **Status:** superseded by [ADR-086](#adr-086-the-coin-is-a-flat-picture-again).
+  Accepted 2026-12-23. Amends ADR-075.
 - **Context:** a browser keeps a decoded picture at 4 bytes a pixel, empty
   or not, and a waiting coin added about 100 MB to sotyware's memory. Most
   of every frame was empty: the frame has room for the fall, the toss and
@@ -4711,3 +4714,26 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   the variable, only the memory comes back. Windows and macOS
   are unchanged: there the engine gives memory back only while the dashboard
   is out of sight (Windows, ADR-083).
+
+## ADR-086: The coin is a flat picture again
+
+- **Status:** accepted, 2026-12-24. Supersedes ADR-075 and ADR-084.
+- **Context:** the 3D coin (ADR-075) was the heaviest thing on the
+  dashboard, also after its sheets were cut (ADR-084) and its loop made to
+  rest (ADR-083). The maintainer asked to take it back for performance.
+- **Decision:** the dashboard and the Backpack draw `coin.png` through
+  `src/Coin.svelte`, as before ADR-075, moved by CSS only: a coin grows in,
+  then holds still, and is brighter under the pointer. It no longer bobs
+  while it waits, so ADR-083's rule for a waiting coin has nothing left to
+  stop. The "+10" keeps its readable form. The sprite sheets, their
+  player, its tests and the Blender scripts in `design/` are removed; git
+  history keeps them (last at `e6d378c`).
+- **Rejected:** the endless bob of before ADR-075: on Linux, where the
+  processor draws, it cost more than the 3D coin's loop (28 % of a core
+  instead of 19), and little less without its shadow; a 3D coin that does not move
+  (the sheets' memory for a still picture).
+- **Consequences:** 1.76 MB of WebP less in the bundle, and one small decoded
+  picture instead of the sheets
+  ([measured](../status/status.md#the-flat-coin-again-2026-12-24)). No fall,
+  toss, lift, landing or bob. The origin and licence of `coin.png` matter again
+  for more than the sidebar (`src/assets/coins/README.md`).

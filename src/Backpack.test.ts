@@ -239,30 +239,6 @@ describe("the Backpack page", () => {
     expect(first.getAttribute("aria-label")).toBe("Slot 1, 100 Coins");
   });
 
-  it("shows Coins as the 3D coin: at rest, rising when picked up, landing when put down", async () => {
-    const root = await render();
-    const sheet = (i: number): string => slot(root, i).querySelector<HTMLElement>(".frame.coin")?.style.backgroundImage ?? "";
-    // The rest pose from the small sheet, not from the long waiting loop.
-    expect(sheet(0)).toContain("coin-hover");
-    // Carried over the page, the coin has no shadow; landing, it fades in.
-    const source = slot(root, 0);
-    document.elementFromPoint = vi.fn(() => slot(root, 9));
-    source.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, clientX: 10, clientY: 10 }));
-    source.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 60, clientY: 10 }));
-    flushSync();
-    const ghost = document.querySelector(".ghost-stack");
-    expect(ghost?.querySelector<HTMLElement>(".frame.coin")?.style.backgroundImage).toContain("coin-lift");
-    expect(ghost?.querySelector(".frame.shadow")).toBeNull();
-    source.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 60, clientY: 10 }));
-    await settle();
-    expect(sheet(9)).toContain("coin-drop");
-    expect(slot(root, 9).querySelector(".frame.shadow.fade-in")).not.toBeNull();
-    await key(slot(root, 9), " ");
-    expect(sheet(9)).toContain("coin-lift");
-    await key(slot(root, 9), "Escape");
-    expect(sheet(9)).toContain("coin-drop");
-  });
-
   it("says why nothing can be moved when the backpack cannot be kept", async () => {
     storageError = "cannot read the backpack: disk I/O error";
     const root = await render();

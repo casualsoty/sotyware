@@ -39,7 +39,7 @@ test("a removed file changes the fingerprint", () => {
 });
 
 test("what a job does not read leaves it alone", () => {
-  for (const path of ["docs/x.md", "README.md", "design/coin-3d/build_coin.py", "server/nas/build.sh", ".github/workflows/release.yml"]) {
+  for (const path of ["docs/x.md", "README.md", "server/nas/build.sh", ".github/workflows/release.yml"]) {
     assert.ok(!changes(mac, { [path]: "z" }), path);
     assert.ok(!changes(linux, { [path]: "z" }), path);
   }

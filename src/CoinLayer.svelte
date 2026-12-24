@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CoinSprite from "./CoinSprite.svelte";
+  import Coin from "./Coin.svelte";
   import { COIN_VALUE } from "./coins";
   import type { CoinsModel } from "./coinsModel.svelte";
 
@@ -7,11 +7,8 @@
   // the model chose, until it is clicked. A layer that lets every click
   // through except on the coin; under dialogs, so it never covers one.
   //
-  // The 3D coin's animations (ADR-075): it falls in from the top of the
-  // window, its shadow growing on its spot (spawn), waits (idle),
-  // rises toward the pointer or the keyboard focus (hover, reversed when
-  // they leave) and is tossed away when collected (collect, played by a
-  // copy left where the coin was, since the model forgets the coin at once).
+  // It grows in and then holds still (ADR-086): a coin can wait for hours,
+  // and moving it costs more than all the rest of sotyware.
 
   interface Props {
     model: CoinsModel;
@@ -19,16 +16,9 @@
 
   let { model }: Props = $props();
 
-  /** Width of the coin itself; its frame (shadow, fall, toss) is larger. */
-  const COIN_SIZE = 40;
-
   /** Where the last collected coin was, for its "+10" (until it fades). */
   let pop = $state<{ key: number; x: number; y: number } | null>(null);
   let pops = 0;
-  /** The collected coin, tossed away where it was (until its animation ends). */
-  let leaving = $state<{ key: number; x: number; y: number } | null>(null);
-  /** The pointer or the focus on the coin: null until it first came. */
-  let hovered = $state<boolean | null>(null);
 
   function collect(): void {
     const coin = model.coin;
@@ -37,20 +27,12 @@
     }
     pops += 1;
     pop = { key: pops, x: coin.x, y: coin.y };
-    leaving = { key: pops, x: coin.x, y: coin.y };
-    hovered = null;
     void model.collect();
   }
 
   function popDone(key: number): void {
     if (pop?.key === key) {
       pop = null;
-    }
-  }
-
-  function leavingDone(key: number): void {
-    if (leaving?.key === key) {
-      leaving = null;
     }
   }
 </script>
@@ -67,26 +49,7 @@
         aria-label="Collect a coin, {COIN_VALUE} Coins"
         title="Collect {COIN_VALUE} Coins"
         data-coin={coin.id}
-        onpointerenter={() => (hovered = true)}
-        onpointerleave={() => (hovered = false)}
-        onfocus={() => (hovered = true)}
-        onblur={() => (hovered = false)}
-        onclick={collect}
-        ><CoinSprite
-          size={COIN_SIZE}
-          animation={hovered === null ? "spawn" : "hover"}
-          reverse={hovered === false}
-          then={hovered === true ? null : "idle"}
-          fallFromTop
-        /></button
-      >
-    {/key}
-  {/if}
-  {#if leaving}
-    {@const l = leaving}
-    {#key l.key}
-      <span class="coin-leaving" style:--x={l.x} style:--y={l.y} aria-hidden="true"
-        ><CoinSprite size={COIN_SIZE} animation="collect" onend={() => leavingDone(l.key)} /></span
+        onclick={collect}><Coin size={40} /></button
       >
     {/key}
   {/if}
@@ -112,7 +75,6 @@
   }
 
   .coin-button,
-  .coin-leaving,
   .coin-pop {
     position: absolute;
     left: calc(var(--margin) + (100% - var(--coin) - 2 * var(--margin)) * var(--x));
@@ -130,20 +92,13 @@
     border-radius: 50%;
     background: transparent;
     cursor: pointer;
-    /* The coin's frame (its shadow, its fall) reaches past the button. */
-    overflow: visible;
+    filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.3));
+    animation: coin-in 300ms var(--ease) both;
   }
 
   .coin-button:hover {
     background: transparent;
-  }
-
-  .coin-leaving {
-    display: grid;
-    place-items: center;
-    width: var(--coin);
-    height: var(--coin);
-    pointer-events: none;
+    filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.35)) brightness(1.08);
   }
 
   .coin-button:focus-visible {
@@ -151,8 +106,8 @@
     outline-offset: 2px;
   }
 
-  /* Read over any page, in both themes, and over the bright coin tossed up
-     behind it: light gold on its own dark pill, still long enough to read. */
+  /* Read over any page, in both themes: light gold on its own dark pill,
+     still long enough to read. */
   .coin-pop {
     display: grid;
     justify-items: center;
@@ -172,6 +127,17 @@
     font-weight: var(--weight-semibold);
     line-height: 1.3;
     white-space: nowrap;
+  }
+
+  @keyframes coin-in {
+    from {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
   }
 
   @keyframes pop-up {
@@ -195,6 +161,10 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .coin-button {
+      animation: none;
+    }
+
     .coin-pop {
       animation: pop-fade 1400ms linear forwards;
     }

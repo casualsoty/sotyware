@@ -257,8 +257,7 @@ Design and rationale: [features.md](../architecture/features.md),
   tried, also before ADR-083). The cause was not looked for.
 - **Memory is mostly the browser engine's.** On Linux it is less since the
   processor draws the pages (ADR-085); on Windows and macOS nothing was
-  changed for a dashboard in sight, and nothing was measured. A coin adds
-  about 30 to 40 MB, also while it rests (100 before ADR-084).
+  changed for a dashboard in sight, and nothing was measured.
 - **Long scrolling costs more processor time on Linux** since ADR-085, more
   so in a large window or on a high-resolution screen (not measured).
   Starting sotyware with `WEBKIT_DISABLE_DMABUF_RENDERER=0` brings the

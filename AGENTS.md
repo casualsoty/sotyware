@@ -427,10 +427,7 @@ Implemented today (details in [docs/architecture/](docs/architecture/overview.md
   source `account::settings::CoinWallets` (per-device `gold:` records);
   page side `src/coinsModel.svelte.ts`, `src/CoinLayer.svelte` (the coin
   layer in `App.svelte`), `src/Coin.svelte` and the amount in
-  `src/Sidebar.svelte`; the 3D coin (ADR-075): sprite sheets in
-  `src/assets/coins/sprites/` rendered from `design/coin-3d/build_coin.py`,
-  played by `src/CoinSprite.svelte` with `src/coinSprite.ts`, on the
-  dashboard and in the Backpack.
+  `src/Sidebar.svelte`.
 - **Backpack** (ADR-074, [features.md](docs/architecture/features.md#backpack)):
   `src-tauri/src/backpack.rs` (`Backpack` managed state, not a feature:
   the arrangement of 40 slots; pure rules `arrange`, checked against the
@@ -728,7 +725,7 @@ Every coding agent must:
    (`Program`, `NoteSet`, `SetKey`) and `placement`, `FrontWindow`/
    `FrontEvent` with `Backend::watch_front`/`track_window`, and
    `automation::claims` (notes overlay), `Coins`/`CoinStore`/`CoinsModel`
-   and `CoinSprite`/`coinSprite` (Coins), `Backpack`/`BackpackStore` with `arrange`/`apply_move`
+   (Coins), `Backpack`/`BackpackStore` with `arrange`/`apply_move`
    (Backpack), `Calendar`/`Link`/`GoogleConfig` and the calendar `model`
    (calendar), `FolderSource`/`Preset`/`engine::Source` and the `gw2`
    `model` and `watch` (Guild Wars 2 backups), `VolumeMixer`/

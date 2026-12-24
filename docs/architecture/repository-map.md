@@ -21,7 +21,6 @@ Where things are. Generated and ignored paths are listed in
 │       ├── desktop-virtual.yml           Manual: Linux virtual-display test (Xvfb + openbox)
 │       ├── desktop-windows-isolated.yml  Manual, experimental: Windows private-desktop test
 │       └── release-build.yml  Manual or called by release.yml: Windows release binary + MSI + NSIS via npm run build:release (ADR-028), installers unpacked (never installed) and their sotyware.exe compared with the checked binary, then their icons checked (check-installer-icons.mjs); with upload: true the installers as the windows-installers artifact (signed for updates by release.yml)
-├── design/coin-3d/           The 3D coin (ADR-075): build_coin.py (Blender: model, animations, renders, glTF), export_app_sprites.py (the app's sheets), make_previews.py + preview_template.html (preview page), README.md; generated output is ignored
 ├── docs/
 │   ├── CONTEXT.md            Short session-start context for agents
 │   ├── architecture/         How it works and why (this file, overview, frontend, lifecycle, features, cloud storage and providers, single instance, decisions, threat model, backup, accounts, updates)
@@ -34,11 +33,9 @@ Where things are. Generated and ignored paths are listed in
 │   ├── main.ts               Loads the styles, applies the saved theme before the first paint, mounts App into #app
 │   ├── App.svelte            The shell (ADR-035, docs/architecture/frontend.md): sidebar + main area, navigation state, update notification, keyboard shortcuts
 │   ├── Sidebar.svelte        Sections (Overview to Volume Mixer), storage accounts (open their bucket), the Backpack with the Coins, Account and Settings
-│   ├── CoinLayer.svelte      The coin on top of the dashboard (ADR-063): one at a time, at a random spot, until clicked; played as the 3D coin (ADR-075)
-│   ├── Coin.svelte           The coin picture from assets/coins/coin.png (the sidebar's)
-│   ├── CoinSprite.svelte     The 3D coin (ADR-075): plays one of its sprite sheets, chains a loop after a one-shot, reverses from the frame shown
-│   ├── coinSprite.ts         The 3D coin's sheets and pure playback rules (+ coinSprite.test.ts)
-│   ├── assets/coins/         coin.png, the coin picture; sprites/: the 3D coin's sprite sheets and sprites.json (ADR-075, cut by ADR-084); README.md: sources
+│   ├── CoinLayer.svelte      The coin on top of the dashboard (ADR-063): one at a time, at a random spot, until clicked
+│   ├── Coin.svelte           The coin picture from assets/coins/coin.png (the sidebar's, the Backpack's and the clickable one)
+│   ├── assets/coins/         coin.png, the coin picture, and its README.md: source
 │   ├── coins.ts              Typed wrappers of the three Coins commands (ADR-063)
 │   ├── backpack.ts           Typed wrappers of the two Backpack commands, dropAction (move, split or refuse), slotFrom (arrow keys), slotCount (ADR-074)
 │   ├── Backpack.svelte       The Backpack page: 40 slots, drag with pointer events, Alt to split, keyboard moves, tooltips (ADR-074) (+ Backpack.test.ts)

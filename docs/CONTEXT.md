@@ -163,8 +163,7 @@ does not work is in [limitations.md](status/limitations.md).
   per-device record that only grows, so no coin is lost or counted twice;
   signed out, they stay on the computer until the next sync with an
   account. Syncs from 2027-01-09 (privacy notice), earlier with **Sync these too** (ADR-067). Cannot be spent.
-  The coin is a 3D model rendered in Blender, played as sprite sheets
-  (falls in, waits, rises on hover, tossed when collected; ADR-075). Feature `gold-coins`
+  The coin is a flat picture, `coin.png` (ADR-086). Feature `gold-coins`
   (the currency was called gold until ADR-071; stored names keep it).
   Released in `v0.1.9` (2026-12-10).
 - **Backpack** (ADR-074, [features.md](architecture/features.md#backpack)):
@@ -211,9 +210,8 @@ does not work is in [limitations.md](status/limitations.md).
   the **Performance** page (Ctrl+7): processor time and memory of sotyware
   itself, browser engine included, now and during its last time in the
   background; read only while the page is open. A dashboard out of sight
-  rests (on Windows its webview is told to; not run there yet), and a
-  waiting coin stops moving without the focus or after 30 s. On Linux the
-  processor draws the pages, not the graphics card (ADR-085).
+  rests (on Windows its webview is told to; not run there yet).
+  On Linux the processor draws the pages, not the graphics card (ADR-085).
 - **Disk space** (ADR-079): Settings › About & updates shows the size of
   the program, its data, the location data and the webview's cache.
 - **Feedback links** (ADR-049): GitHub issue forms and the privacy notice
