@@ -161,6 +161,43 @@ about another.
 "Earlier run" means it was recorded in the original README from a run whose
 script or procedure is not in the repository; it was not repeated.
 
+### Release 0.1.15 prepared (2026-12-24)
+
+The maintainer asked to release `v0.1.15` (`/release 0.1.15`) with what
+`main` holds since `v0.1.14`: the Performance page and the dashboard that
+rests out of sight (ADR-083), the coin's smoother animations, its readable
+"+10", its rest and its smaller sheets (ADR-075, ADR-084), pages drawn
+without the graphics card on Linux (ADR-085), and the Apple Silicon tests
+moved to the night (ADR-082). What each was tested on is in its own entry.
+No branch but `main` existed, locally or on GitHub, so none was merged;
+`main` equalled `origin/main` at `b5cc04b`, whose `ci.yml` and `macos.yml`
+runs had passed. The version is 0.1.15 in the five files `release.yml`
+compares (they agree, checked with its own commands for the tag
+`v0.1.15`); the account service keeps 0.1.0 and its code did not change.
+
+**The resting dashboard has never run on Windows**, the releases' only
+target. The maintainer decided on 2026-12-24 that it is tried there before
+the tag: hide, minimize and reopen the dashboard in a build of the version
+commit.
+
+Run on native Ubuntu 26.04 (Node 24.12.0; Rust 1.100.1 in a Debian 13
+container) at `b5cc04b`, its version files still at 0.1.14: `npm ci`,
+`npm run check`, `npm run build`, `cargo fmt --check`, `cargo clippy
+--all-targets -- -D warnings`, the same for the test-profile build, `cargo
+clippy --lib` for `x86_64-pc-windows-gnu` and the small macOS crate for
+`aarch64-apple-darwin`; the parts of `test:headless` (every guard, Vitest
+621/621, `cargo test` 1052 passed, 0 failed, 38 ignored);
+`test:update-manifest` (21/21), `test:release-assemble` (5/5),
+`test:ci-plan` (10/10), `test:deb-drop-appindicator` (8/8), actionlint
+1.7.12 (no finding), `check-key` and `release-repository --expect
+casualsoty/sotyware`. `npm run build:release -- --bundles deb` built and
+packaged the release binary (no test build, no local path). Not run:
+Windows and macOS (left to the hosted runs), the desktop tests at this
+commit, `server/`'s tests (unchanged since `v0.1.14`). Not done when this
+was written: the Windows check above, the push, the hosted runs of this
+commit, a rehearsal of the changed `release.yml`, the tag and its release
+notes, the installation test.
+
 ### The browser engine's memory (2026-12-23)
 
 On Linux the processor draws the pages (ADR-085). The real binary on native
