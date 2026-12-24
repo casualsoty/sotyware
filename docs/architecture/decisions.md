@@ -4355,7 +4355,8 @@ Mixer** (Ctrl+6). Commands: `volume_mixer`, `set_mixer_level`,
   on the dashboard, `idle` keeps an animation frame request running (its
   cost in the app is not measured). Changing the coin means running the
   script in Blender and exporting the sheets again
-  ([README](../../design/coin-3d/README.md)). The model was made to look
+  ([README in `v0.1.15`](https://github.com/casualsoty/sotyware/blob/v0.1.15/design/coin-3d/README.md),
+  removed by ADR-086). The model was made to look
   like `coin.png`, whose origin and licence are still not recorded
   (`src/assets/coins/README.md`).
 
